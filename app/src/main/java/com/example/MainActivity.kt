@@ -111,9 +111,11 @@ private fun ApexBlitzRoot() {
                             "APPLICATION_KEY missing from CreationExtras"
                         }
                         val databaseId = app.getString(R.string.firestore_database_id)
+                        val nexusDatabaseId = app.getString(R.string.nexus_firestore_database_id)
                         val db = FirebaseFirestore.getInstance(databaseId)
+                        val nexusDb = FirebaseFirestore.getInstance(nexusDatabaseId)
                         AppViewModel(
-                            repository = GameRepository(db),
+                            repository = GameRepository(db = db, nexusDb = nexusDb),
                             currentUserId = user.uid,
                             initialDisplayName = verifiedDisplayName ?: user.displayName
                         )

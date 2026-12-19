@@ -31,11 +31,15 @@ sealed interface NexusAuthCheckResult {
 
 class GameRepository(
     private val db: FirebaseFirestore,
+    private val nexusDb: FirebaseFirestore? = null,
     private val auth: FirebaseAuth = Firebase.auth
 ) {
     constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
+        db = FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
+        ),
+        nexusDb = FirebaseFirestore.getInstance(
+            context.applicationContext.getString(R.string.nexus_firestore_database_id)
         )
     )
 
@@ -43,6 +47,7 @@ class GameRepository(
 
     private fun gameDoc(): DocumentReference = db.collection("games").document(gameSlug)
     private fun nexusRef(uid: String): DocumentReference = db.collection("nexusAccounts").document(uid)
+    private fun sharedUsersRef(uid: String): DocumentReference? = nexusDb?.collection("users")?.document(uid)
     private fun playersCol() = gameDoc().collection("players")
     private fun roomsCol() = gameDoc().collection("onlineRooms")
     private fun leaderboardCol() = gameDoc().collection("leaderboard")
@@ -60,6 +65,81 @@ class GameRepository(
         val digest = MessageDigest.getInstance("SHA-256").digest("$prefix:$seed".toByteArray())
         val hex = digest.take(4).joinToString("") { "%02X".format(it) }
         return "$prefix-$hex"
+    }
+
+    private fun readStringField(snap: DocumentSnapshot, vararg keys: String): String? {
+        for (key in keys) {
+            val value = snap.getString(key)?.trim()
+            if (!value.isNullOrBlank()) return value
+        }
+        return null
+    }
+
+    private suspend fun fetchSharedNexusDoc(uid: String): DocumentSnapshot? {
+        val ref = sharedUsersRef(uid) ?: return null
+        return try {
+            val snap = ref.get().await()
+            if (snap.exists()) snap else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("NexusSync", "Lecture de users/$uid sur la base partagée impossible : ${e.message}")
+            null
+        }
+    }
+
+    private suspend fun tryLinkSharedNexusGame(
+        uid: String,
+        nexusId: String,
+        gamePlayerId: String,
+        displayName: String,
+        email: String,
+        createUserDocIfMissing: Boolean
+    ) {
+        val userDocRef = sharedUsersRef(uid) ?: return
+        if (createUserDocIfMissing) {
+            try {
+                val existing = userDocRef.get().await()
+                if (!existing.exists()) {
+                    userDocRef.set(
+                        mapOf(
+                            "uid" to uid,
+                            "userId" to uid,
+                            "nexusId" to nexusId,
+                            "displayName" to displayName,
+                            "pseudo" to displayName,
+                            "email" to email,
+                            "createdFromGame" to gameSlug,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("NexusSync", "Création miroir dans users/$uid ignorée (règles strictes Atelier) : ${e.message}")
+            }
+        }
+        // Register Apex Blitz strictly inside its own sub-document users/{uid}/games/apex_blitz
+        try {
+            val gameLinkRef = userDocRef.collection("games").document(gameSlug)
+            gameLinkRef.set(
+                mapOf(
+                    "gameId" to gameSlug,
+                    "gameName" to "Apex Blitz",
+                    "gamePlayerId" to gamePlayerId,
+                    "nexusId" to nexusId,
+                    "displayName" to displayName,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ),
+                com.google.firebase.firestore.SetOptions.merge()
+            ).await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("NexusSync", "Lien users/$uid/games/$gameSlug ignoré : ${e.message}")
+        }
     }
 
     // --- UNIVERSAL NEXUS ACCOUNT REGISTRY ---
@@ -104,14 +184,24 @@ class GameRepository(
         return try {
             val uid = requireUserId()
             check(uid == userId) { "Session Compte Nexus modifiée." }
+
+            // 1. Check the SHARED Nexus database (Atelier des Merveilles: users/{uid})
+            val sharedExisting = fetchSharedNexusDoc(uid)
+            if (sharedExisting != null) {
+                return NexusAuthCheckResult.AlreadyExistsInFamily
+            }
+
+            // 2. Check Apex Blitz local Nexus mirror (nexusAccounts/{uid})
             val ref = nexusRef(uid)
             val existingSnap = ref.get().await()
             if (existingSnap.exists()) {
                 return NexusAuthCheckResult.AlreadyExistsInFamily
             }
+
             val safeName = sanitizeName(requestedDisplayName)
             val safeEmail = email?.trim()?.lowercase(Locale.ROOT).orEmpty().ifBlank { "$uid@nexus.local" }.take(120)
             val nexusId = generateTaggedId("NX", uid)
+            val gamePlayerId = generateTaggedId("AB", uid)
             val payload = mapOf(
                 "userId" to uid,
                 "nexusId" to nexusId,
@@ -133,6 +223,17 @@ class GameRepository(
                 linkedGames = listOf(gameSlug)
             )
             ensurePlayerInitialized(uid, created).getOrThrow()
+
+            // Best-effort sync to shared Atelier des Merveilles database (users/{uid} + users/{uid}/games/apex_blitz)
+            tryLinkSharedNexusGame(
+                uid = uid,
+                nexusId = nexusId,
+                gamePlayerId = gamePlayerId,
+                displayName = safeName,
+                email = safeEmail,
+                createUserDocIfMissing = true
+            )
+
             NexusAuthCheckResult.Success(created)
         } catch (e: CancellationException) {
             throw e
@@ -147,20 +248,72 @@ class GameRepository(
         return try {
             val uid = requireUserId()
             check(uid == userId) { "Session Compte Nexus modifiée." }
+
+            // 1. Check BOTH the shared Nexus database (users/{uid}) and Apex Blitz mirror
+            val sharedDoc = fetchSharedNexusDoc(uid)
             val ref = nexusRef(uid)
-            val snap = ref.get().await()
-            if (!snap.exists()) {
+            val localSnap = ref.get().await()
+
+            if (sharedDoc == null && !localSnap.exists()) {
                 return NexusAuthCheckResult.AccountNotFound
             }
-            val account = snap.toObject(NexusAccount::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                ?: return NexusAuthCheckResult.AccountNotFound
 
-            val updatedGames = if (gameSlug in account.linkedGames) {
-                account.linkedGames
+            val localAccount = if (localSnap.exists()) {
+                localSnap.toObject(NexusAccount::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            } else null
+
+            val resolvedName = sanitizeName(
+                localAccount?.displayName
+                    ?: sharedDoc?.let { readStringField(it, "displayName", "pseudo", "username", "architectName", "name") }
+                    ?: auth.currentUser?.displayName
+            )
+            val resolvedEmail = (
+                localAccount?.email?.takeIf { it.isNotBlank() }
+                    ?: sharedDoc?.let { readStringField(it, "email") }
+                    ?: auth.currentUser?.email
+                    ?: "$uid@nexus.local"
+                ).trim().lowercase(Locale.ROOT).take(120)
+            val rawSharedNexusId = sharedDoc?.let { readStringField(it, "nexusId", "idNexus") }
+                ?.takeIf { Regex("^NX-[A-Za-z0-9]+$").matches(it) }
+            val resolvedNexusId = localAccount?.nexusId?.takeIf { Regex("^NX-[A-Za-z0-9]+$").matches(it) }
+                ?: rawSharedNexusId
+                ?: generateTaggedId("NX", uid)
+            val gamePlayerId = generateTaggedId("AB", uid)
+
+            val createdFrom = if (localAccount != null) {
+                localAccount.createdFromGame
             } else {
-                (account.linkedGames + gameSlug).take(20)
+                "atelier_des_merveilles"
             }
-            if (updatedGames.size != account.linkedGames.size) {
+
+            val baseGames = (localAccount?.linkedGames ?: listOf("atelier_des_merveilles")).toMutableList()
+            if (gameSlug !in baseGames) baseGames.add(gameSlug)
+            val updatedGames = baseGames.distinct().take(20)
+
+            val linkedAccount = NexusAccount(
+                id = uid,
+                userId = uid,
+                nexusId = resolvedNexusId,
+                displayName = resolvedName,
+                email = resolvedEmail,
+                createdFromGame = createdFrom,
+                linkedGames = updatedGames
+            )
+
+            if (!localSnap.exists()) {
+                ref.set(
+                    mapOf(
+                        "userId" to uid,
+                        "nexusId" to resolvedNexusId,
+                        "displayName" to resolvedName,
+                        "email" to resolvedEmail,
+                        "createdFromGame" to createdFrom,
+                        "linkedGames" to updatedGames,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else if (updatedGames.size != localAccount?.linkedGames?.size) {
                 ref.update(
                     mapOf(
                         "linkedGames" to updatedGames,
@@ -168,8 +321,20 @@ class GameRepository(
                     )
                 ).await()
             }
-            val linkedAccount = account.copy(linkedGames = updatedGames)
+
+            // Initialize strictly isolated Apex Blitz save & AB-... ID
             ensurePlayerInitialized(uid, linkedAccount).getOrThrow()
+
+            // Best-effort link under users/{uid}/games/apex_blitz on the shared Nexus DB
+            tryLinkSharedNexusGame(
+                uid = uid,
+                nexusId = resolvedNexusId,
+                gamePlayerId = gamePlayerId,
+                displayName = resolvedName,
+                email = resolvedEmail,
+                createUserDocIfMissing = false
+            )
+
             NexusAuthCheckResult.Success(linkedAccount)
         } catch (e: CancellationException) {
             throw e
