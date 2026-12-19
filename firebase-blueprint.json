@@ -1,0 +1,170 @@
+{
+  "entities": {
+    "NexusAccount": {
+      "title": "NexusAccount",
+      "description": "Universal Nexus Family account linked across games via Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID shared across all Nexus games." },
+        "nexusId": { "type": "string", "description": "Universal Nexus identifier (NX-XXXXXX)." },
+        "displayName": { "type": "string", "description": "Universal Nexus player callsign (1-32 chars)." },
+        "email": { "type": "string", "description": "Verified account email (strictly owner-private)." },
+        "createdFromGame": { "type": "string", "description": "Game slug where this Nexus account was created." },
+        "linkedGames": { "type": "array", "description": "List of game slugs joined with this Nexus account." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of account creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": ["userId", "nexusId", "displayName", "email", "createdFromGame", "linkedGames", "createdAt", "updatedAt"]
+    },
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Apex Blitz isolated player career profile and progression metrics.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID owning this profile." },
+        "nexusId": { "type": "string", "description": "Link to the universal Nexus account ID." },
+        "gamePlayerId": { "type": "string", "description": "Isolated per-game Apex Blitz identifier (AB-XXXXXX)." },
+        "displayName": { "type": "string", "description": "Public racer callsign (1-32 chars)." },
+        "credits": { "type": "integer", "description": "In-game credits for buying cars and upgrades." },
+        "fans": { "type": "integer", "description": "Blur-style Fan points earned from races and stunts." },
+        "xp": { "type": "integer", "description": "Cumulative experience points." },
+        "level": { "type": "integer", "description": "Player level (1-100)." },
+        "wins": { "type": "integer", "description": "Total race victories." },
+        "racesPlayed": { "type": "integer", "description": "Total races completed." },
+        "selectedCarId": { "type": "string", "description": "Active car model ID equipped in garage." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of profile creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": ["userId", "nexusId", "gamePlayerId", "displayName", "credits", "fans", "xp", "level", "wins", "racesPlayed", "selectedCarId", "createdAt", "updatedAt"]
+    },
+    "OwnedCar": {
+      "title": "OwnedCar",
+      "description": "Unlocked and customized vehicle inside the player's isolated Apex Blitz garage.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "carModelId": { "type": "string" },
+        "paintHex": { "type": "string" },
+        "rimHex": { "type": "string" },
+        "underglowHex": { "type": "string" },
+        "liveryIndex": { "type": "integer" },
+        "engineLevel": { "type": "integer" },
+        "turboLevel": { "type": "integer" },
+        "armorLevel": { "type": "integer" },
+        "handlingLevel": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "carModelId", "paintHex", "rimHex", "underglowHex", "liveryIndex", "engineLevel", "turboLevel", "armorLevel", "handlingLevel", "createdAt", "updatedAt"]
+    },
+    "CareerResult": {
+      "title": "CareerResult",
+      "description": "Best result for a completed Apex Blitz career event.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "eventId": { "type": "string" },
+        "bestPosition": { "type": "integer" },
+        "bestTimeMs": { "type": "integer" },
+        "stars": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "eventId", "bestPosition", "bestTimeMs", "stars", "createdAt", "updatedAt"]
+    },
+    "OnlineRoom": {
+      "title": "OnlineRoom",
+      "description": "Public online multiplayer race room isolated under Apex Blitz.",
+      "type": "object",
+      "properties": {
+        "roomName": { "type": "string" },
+        "hostUid": { "type": "string" },
+        "hostName": { "type": "string" },
+        "trackId": { "type": "string", "enum": ["NEON_BAY", "CANYON_RUN", "MIDNIGHT_DOCKS", "REDLINE_GORGE"] },
+        "laps": { "type": "integer" },
+        "maxPlayers": { "type": "integer" },
+        "status": { "type": "string", "enum": ["waiting", "racing", "finished"] },
+        "memberUids": { "type": "array" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "winnerUid": { "type": "string" },
+        "winnerName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomName", "hostUid", "hostName", "trackId", "laps", "maxPlayers", "status", "memberUids", "createdAt", "updatedAt"]
+    },
+    "OnlineRacer": {
+      "title": "OnlineRacer",
+      "description": "Real-time racer telemetry document inside an Apex Blitz online room.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "roomId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "carModelId": { "type": "string" },
+        "paintHex": { "type": "string" },
+        "rimHex": { "type": "string" },
+        "underglowHex": { "type": "string" },
+        "progress": { "type": "number" },
+        "lap": { "type": "integer" },
+        "lateralOffset": { "type": "number" },
+        "speedKmh": { "type": "number" },
+        "heading": { "type": "number" },
+        "shieldActive": { "type": "boolean" },
+        "finished": { "type": "boolean" },
+        "finishTimeMs": { "type": "integer" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "roomId", "displayName", "carModelId", "paintHex", "rimHex", "underglowHex", "progress", "lap", "lateralOffset", "speedKmh", "heading", "shieldActive", "finished", "finishTimeMs", "memberUids", "createdAt", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public Apex Blitz leaderboard ranking entry with zero PII.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "fans": { "type": "integer" },
+        "wins": { "type": "integer" },
+        "level": { "type": "integer" },
+        "carName": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "fans", "wins", "level", "carName", "visibility", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/nexusAccounts/{userId}": {
+      "schema": { "$ref": "NexusAccount" },
+      "description": "Owner-only universal Nexus family identity shared across games."
+    },
+    "/games/apex_blitz/players/{userId}": {
+      "schema": { "$ref": "PlayerProfile" },
+      "description": "Isolated Apex Blitz player career profile and game-specific ID."
+    },
+    "/games/apex_blitz/players/{userId}/cars/{carId}": {
+      "schema": { "$ref": "OwnedCar" },
+      "description": "Owner-isolated customized garage vehicles for Apex Blitz."
+    },
+    "/games/apex_blitz/players/{userId}/careerResults/{eventId}": {
+      "schema": { "$ref": "CareerResult" },
+      "description": "Owner-isolated career event best results for Apex Blitz."
+    },
+    "/games/apex_blitz/onlineRooms/{roomId}": {
+      "schema": { "$ref": "OnlineRoom" },
+      "description": "Online multiplayer race rooms isolated under Apex Blitz."
+    },
+    "/games/apex_blitz/onlineRooms/{roomId}/racers/{racerUid}": {
+      "schema": { "$ref": "OnlineRacer" },
+      "description": "Live telemetry and car state for racers inside an Apex Blitz room."
+    },
+    "/games/apex_blitz/leaderboard/{userId}": {
+      "schema": { "$ref": "LeaderboardEntry" },
+      "description": "Public Apex Blitz fan and victory rankings without PII."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Apex Blitz",
+  "description": "Course de combat urbaine 3D avec power-ups énergétiques, mode carrière complet, garage personnalisable et multijoueur en ligne.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

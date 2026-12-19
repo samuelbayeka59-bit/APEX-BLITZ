@@ -1,0 +1,384 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isHexColor(val) {
+      return val is string && val.size() >= 7 && val.size() <= 9 && val.matches('^#[0-9A-Fa-f]{6,8}$');
+    }
+
+    function isRecentTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidTrackId(trackId) {
+      return trackId in ['NEON_BAY', 'CANYON_RUN', 'MIDNIGHT_DOCKS', 'REDLINE_GORGE'];
+    }
+
+    function isValidCarModelId(carId) {
+      return carId in ['apex_gtr', 'vortex_sv', 'spectre_r8', 'fury_x1', 'valkyrie_z', 'phantom_rs'];
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidNexusAccount(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.nexusId is string && data.nexusId.size() >= 4 && data.nexusId.size() <= 40 &&
+             data.nexusId.matches('^NX-[A-Za-z0-9]+$') &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 32 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             data.createdFromGame is string && data.createdFromGame.size() >= 2 && data.createdFromGame.size() <= 40 &&
+             data.createdFromGame.matches('^[a-z0-9_\\-]+$') &&
+             data.linkedGames is list && data.linkedGames.size() >= 1 && data.linkedGames.size() <= 20 &&
+             data.linkedGames[0] is string;
+    }
+
+    function isValidPlayerProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.nexusId is string && data.nexusId.size() >= 4 && data.nexusId.size() <= 40 &&
+             data.nexusId.matches('^NX-[A-Za-z0-9]+$') &&
+             data.gamePlayerId is string && data.gamePlayerId.size() >= 4 && data.gamePlayerId.size() <= 40 &&
+             data.gamePlayerId.matches('^AB-[A-Za-z0-9]+$') &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 32 &&
+             data.credits is int && data.credits >= 0 && data.credits <= 100000000 &&
+             data.fans is int && data.fans >= 0 && data.fans <= 100000000 &&
+             data.xp is int && data.xp >= 0 && data.xp <= 100000000 &&
+             data.level is int && data.level >= 1 && data.level <= 100 &&
+             data.wins is int && data.wins >= 0 && data.wins <= 100000 &&
+             data.racesPlayed is int && data.racesPlayed >= 0 && data.racesPlayed <= 100000 &&
+             isValidCarModelId(data.selectedCarId);
+    }
+
+    function isValidOwnedCar(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidCarModelId(data.carModelId) &&
+             isHexColor(data.paintHex) &&
+             isHexColor(data.rimHex) &&
+             isHexColor(data.underglowHex) &&
+             data.liveryIndex is int && data.liveryIndex >= 0 && data.liveryIndex <= 3 &&
+             data.engineLevel is int && data.engineLevel >= 1 && data.engineLevel <= 5 &&
+             data.turboLevel is int && data.turboLevel >= 1 && data.turboLevel <= 5 &&
+             data.armorLevel is int && data.armorLevel >= 1 && data.armorLevel <= 5 &&
+             data.handlingLevel is int && data.handlingLevel >= 1 && data.handlingLevel <= 5;
+    }
+
+    function isValidCareerResult(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.eventId is string && data.eventId.size() >= 1 && data.eventId.size() <= 40 &&
+             data.eventId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.bestPosition is int && data.bestPosition >= 1 && data.bestPosition <= 8 &&
+             data.bestTimeMs is int && data.bestTimeMs >= 1000 && data.bestTimeMs <= 3600000 &&
+             data.stars is int && data.stars >= 1 && data.stars <= 3;
+    }
+
+    function isValidOnlineRoom(data) {
+      return data.roomName is string && data.roomName.size() >= 2 && data.roomName.size() <= 40 &&
+             data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+             data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 32 &&
+             isValidTrackId(data.trackId) &&
+             data.laps is int && data.laps >= 1 && data.laps <= 5 &&
+             data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 6 &&
+             data.status in ['waiting', 'racing', 'finished'] &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 6 &&
+             data.memberUids[0] is string &&
+             (!('startedAt' in data) || isRecentTimestamp(data.startedAt)) &&
+             (!('winnerUid' in data) || (data.winnerUid is string && data.winnerUid.size() >= 1 && data.winnerUid.size() <= 128)) &&
+             (!('winnerName' in data) || (data.winnerName is string && data.winnerName.size() >= 1 && data.winnerName.size() <= 32));
+    }
+
+    function isValidOnlineRacer(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.roomId is string && isValidId(data.roomId) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 32 &&
+             isValidCarModelId(data.carModelId) &&
+             isHexColor(data.paintHex) &&
+             isHexColor(data.rimHex) &&
+             isHexColor(data.underglowHex) &&
+             data.progress is number && data.progress >= -10.0 && data.progress <= 500.0 &&
+             data.lap is int && data.lap >= 1 && data.lap <= 6 &&
+             data.lateralOffset is number && data.lateralOffset >= -3.0 && data.lateralOffset <= 3.0 &&
+             data.speedKmh is number && data.speedKmh >= 0.0 && data.speedKmh <= 650.0 &&
+             data.heading is number && data.heading >= -20.0 && data.heading <= 20.0 &&
+             data.shieldActive is bool &&
+             data.finished is bool &&
+             data.finishTimeMs is int && data.finishTimeMs >= 0 && data.finishTimeMs <= 3600000 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 6 &&
+             data.memberUids[0] is string;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 32 &&
+             data.fans is int && data.fans >= 0 && data.fans <= 100000000 &&
+             data.wins is int && data.wins >= 0 && data.wins <= 100000 &&
+             data.level is int && data.level >= 1 && data.level <= 100 &&
+             data.carName is string && data.carName.size() >= 1 && data.carName.size() <= 40 &&
+             data.visibility == 'public';
+    }
+
+    // --- UNIVERSAL NEXUS ACCOUNTS (STRICT OWNER ISOLATION, CONTAINS EMAIL PII) ---
+    match /nexusAccounts/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidNexusAccount(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'nexusId', 'displayName', 'email', 'createdFromGame', 'linkedGames', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'nexusId', 'displayName', 'email', 'createdFromGame', 'linkedGames', 'createdAt', 'updatedAt']) &&
+                       isRecentTimestamp(incoming().createdAt) &&
+                       isRecentTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidNexusAccount(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().nexusId == existing().nexusId &&
+                       incoming().email == existing().email &&
+                       incoming().createdFromGame == existing().createdFromGame &&
+                       incoming().createdAt == existing().createdAt &&
+                       isRecentTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'linkedGames', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // --- ISOLATED APEX BLITZ GAME NAMESPACE ---
+    match /games/apex_blitz {
+
+      // Player Profiles (Strict Owner Isolation + Separate Game Player ID)
+      match /players/{userId} {
+        allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         request.auth.uid == userId &&
+                         isValidPlayerProfile(incoming()) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'nexusId', 'gamePlayerId', 'displayName', 'credits', 'fans', 'xp', 'level', 'wins', 'racesPlayed', 'selectedCarId', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'nexusId', 'gamePlayerId', 'displayName', 'credits', 'fans', 'xp', 'level', 'wins', 'racesPlayed', 'selectedCarId', 'createdAt', 'updatedAt']) &&
+                         isRecentTimestamp(incoming().createdAt) &&
+                         isRecentTimestamp(incoming().updatedAt);
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidPlayerProfile(incoming()) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == existing().userId &&
+                         incoming().nexusId == existing().nexusId &&
+                         incoming().gamePlayerId == existing().gamePlayerId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isRecentTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'credits', 'fans', 'xp', 'level', 'wins', 'racesPlayed', 'selectedCarId', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+        // Customized Garage Cars
+        match /cars/{carId} {
+          allow get: if isSignedIn() && isValidId(userId) && isValidId(carId) && request.auth.uid == userId;
+          allow list: if isSignedIn() && request.auth.uid == userId;
+
+          allow create: if isSignedIn() &&
+                           isValidId(userId) &&
+                           isValidId(carId) &&
+                           request.auth.uid == userId &&
+                           isValidOwnedCar(incoming()) &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().carModelId == carId &&
+                           incoming().keys().hasAll(['userId', 'carModelId', 'paintHex', 'rimHex', 'underglowHex', 'liveryIndex', 'engineLevel', 'turboLevel', 'armorLevel', 'handlingLevel', 'createdAt', 'updatedAt']) &&
+                           incoming().keys().hasOnly(['userId', 'carModelId', 'paintHex', 'rimHex', 'underglowHex', 'liveryIndex', 'engineLevel', 'turboLevel', 'armorLevel', 'handlingLevel', 'createdAt', 'updatedAt']) &&
+                           isRecentTimestamp(incoming().createdAt) &&
+                           isRecentTimestamp(incoming().updatedAt);
+
+          allow update: if isSignedIn() &&
+                           isValidId(userId) &&
+                           isValidId(carId) &&
+                           isValidOwnedCar(incoming()) &&
+                           request.auth.uid == userId &&
+                           incoming().userId == existing().userId &&
+                           incoming().carModelId == existing().carModelId &&
+                           incoming().createdAt == existing().createdAt &&
+                           isRecentTimestamp(incoming().updatedAt) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['paintHex', 'rimHex', 'underglowHex', 'liveryIndex', 'engineLevel', 'turboLevel', 'armorLevel', 'handlingLevel', 'updatedAt']);
+
+          allow delete: if isSignedIn() && isValidId(userId) && isValidId(carId) && request.auth.uid == userId;
+        }
+
+        // Career Event Results
+        match /careerResults/{eventId} {
+          allow get: if isSignedIn() && isValidId(userId) && isValidId(eventId) && request.auth.uid == userId;
+          allow list: if isSignedIn() && request.auth.uid == userId;
+
+          allow create: if isSignedIn() &&
+                           isValidId(userId) &&
+                           isValidId(eventId) &&
+                           request.auth.uid == userId &&
+                           isValidCareerResult(incoming()) &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().eventId == eventId &&
+                           incoming().keys().hasAll(['userId', 'eventId', 'bestPosition', 'bestTimeMs', 'stars', 'createdAt', 'updatedAt']) &&
+                           incoming().keys().hasOnly(['userId', 'eventId', 'bestPosition', 'bestTimeMs', 'stars', 'createdAt', 'updatedAt']) &&
+                           isRecentTimestamp(incoming().createdAt) &&
+                           isRecentTimestamp(incoming().updatedAt);
+
+          allow update: if isSignedIn() &&
+                           isValidId(userId) &&
+                           isValidId(eventId) &&
+                           isValidCareerResult(incoming()) &&
+                           request.auth.uid == userId &&
+                           incoming().userId == existing().userId &&
+                           incoming().eventId == existing().eventId &&
+                           incoming().createdAt == existing().createdAt &&
+                           isRecentTimestamp(incoming().updatedAt) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['bestPosition', 'bestTimeMs', 'stars', 'updatedAt']);
+
+          allow delete: if isSignedIn() && isValidId(userId) && isValidId(eventId) && request.auth.uid == userId;
+        }
+      }
+
+      // Online Multiplayer Rooms
+      match /onlineRooms/{roomId} {
+        allow get: if isSignedIn() && isValidId(roomId) && (existing().status == 'waiting' || request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() && (existing().status == 'waiting' || request.auth.uid in existing().memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(roomId) &&
+                         isValidOnlineRoom(incoming()) &&
+                         incoming().hostUid == request.auth.uid &&
+                         incoming().status == 'waiting' &&
+                         incoming().memberUids.size() == 1 &&
+                         incoming().memberUids[0] == request.auth.uid &&
+                         incoming().keys().hasAll(['roomName', 'hostUid', 'hostName', 'trackId', 'laps', 'maxPlayers', 'status', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['roomName', 'hostUid', 'hostName', 'trackId', 'laps', 'maxPlayers', 'status', 'memberUids', 'createdAt', 'updatedAt']) &&
+                         isRecentTimestamp(incoming().createdAt) &&
+                         isRecentTimestamp(incoming().updatedAt);
+
+        allow update: if isSignedIn() &&
+                         isValidId(roomId) &&
+                         isValidOnlineRoom(incoming()) &&
+                         existing().status != 'finished' &&
+                         incoming().hostUid == existing().hostUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         isRecentTimestamp(incoming().updatedAt) && (
+                           // Action 1: Join waiting room
+                           (existing().status == 'waiting' &&
+                            !(request.auth.uid in existing().memberUids) &&
+                            existing().memberUids.size() < existing().maxPlayers &&
+                            incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                            incoming().memberUids.hasAll(existing().memberUids) &&
+                            request.auth.uid in incoming().memberUids &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])) ||
+                           // Action 2: Leave waiting room (non-host)
+                           (existing().status == 'waiting' &&
+                            request.auth.uid in existing().memberUids &&
+                            request.auth.uid != existing().hostUid &&
+                            incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                            !(request.auth.uid in incoming().memberUids) &&
+                            existing().memberUids.hasAll(incoming().memberUids) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])) ||
+                           // Action 3: Host starts race
+                           (existing().status == 'waiting' &&
+                            request.auth.uid == existing().hostUid &&
+                            incoming().status == 'racing' &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'startedAt', 'updatedAt'])) ||
+                           // Action 4: Member finishes race first and declares outcome
+                           (existing().status == 'racing' &&
+                            request.auth.uid in existing().memberUids &&
+                            incoming().status == 'finished' &&
+                            incoming().winnerUid == request.auth.uid &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'winnerUid', 'winnerName', 'updatedAt']))
+                         );
+
+        allow delete: if isSignedIn() &&
+                         isValidId(roomId) &&
+                         existing().hostUid == request.auth.uid &&
+                         existing().status == 'waiting';
+
+        // Live Racer Telemetry Subcollection
+        match /racers/{racerUid} {
+          allow get: if isSignedIn() && isValidId(roomId) && isValidId(racerUid) && request.auth.uid in existing().memberUids;
+          allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+          allow create: if isSignedIn() &&
+                           isValidId(roomId) &&
+                           isValidId(racerUid) &&
+                           isValidOnlineRacer(incoming()) &&
+                           request.auth.uid == racerUid &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().roomId == roomId &&
+                           request.auth.uid in incoming().memberUids &&
+                           incoming().keys().hasAll(['userId', 'roomId', 'displayName', 'carModelId', 'paintHex', 'rimHex', 'underglowHex', 'progress', 'lap', 'lateralOffset', 'speedKmh', 'heading', 'shieldActive', 'finished', 'finishTimeMs', 'memberUids', 'createdAt', 'updatedAt']) &&
+                           incoming().keys().hasOnly(['userId', 'roomId', 'displayName', 'carModelId', 'paintHex', 'rimHex', 'underglowHex', 'progress', 'lap', 'lateralOffset', 'speedKmh', 'heading', 'shieldActive', 'finished', 'finishTimeMs', 'memberUids', 'createdAt', 'updatedAt']) &&
+                           isRecentTimestamp(incoming().createdAt) &&
+                           isRecentTimestamp(incoming().updatedAt) &&
+                           exists(/databases/$(database)/documents/games/apex_blitz/onlineRooms/$(roomId));
+
+          allow update: if isSignedIn() &&
+                           isValidId(roomId) &&
+                           isValidId(racerUid) &&
+                           isValidOnlineRacer(incoming()) &&
+                           request.auth.uid == racerUid &&
+                           incoming().userId == existing().userId &&
+                           incoming().roomId == existing().roomId &&
+                           incoming().createdAt == existing().createdAt &&
+                           request.auth.uid in incoming().memberUids &&
+                           isRecentTimestamp(incoming().updatedAt) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'carModelId', 'paintHex', 'rimHex', 'underglowHex', 'progress', 'lap', 'lateralOffset', 'speedKmh', 'heading', 'shieldActive', 'finished', 'finishTimeMs', 'memberUids', 'updatedAt']);
+
+          allow delete: if isSignedIn() && isValidId(roomId) && isValidId(racerUid) && request.auth.uid == racerUid;
+        }
+      }
+
+      // Public Leaderboard (No PII)
+      match /leaderboard/{userId} {
+        allow get: if isSignedIn() && isValidId(userId) && existing().visibility == 'public';
+        allow list: if isSignedIn() && existing().visibility == 'public';
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         request.auth.uid == userId &&
+                         isValidLeaderboardEntry(incoming()) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'displayName', 'fans', 'wins', 'level', 'carName', 'visibility', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'displayName', 'fans', 'wins', 'level', 'carName', 'visibility', 'createdAt', 'updatedAt']) &&
+                         isRecentTimestamp(incoming().createdAt) &&
+                         isRecentTimestamp(incoming().updatedAt);
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidLeaderboardEntry(incoming()) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isRecentTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'fans', 'wins', 'level', 'carName', 'visibility', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      }
+    }
+  }
+}

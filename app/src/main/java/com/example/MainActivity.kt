@@ -1,0 +1,225 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.GameRepository
+import com.example.data.performSignOut
+import com.example.ui.screens.ApexLandscapeNavRail
+import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.CareerScreen
+import com.example.ui.screens.GarageScreen
+import com.example.ui.screens.HomeHubScreen
+import com.example.ui.screens.MultiplayerScreen
+import com.example.ui.screens.RaceScreen
+import com.example.ui.theme.ApexBlitzTheme
+import com.example.ui.theme.CarbonSurface
+import com.example.ui.theme.NeonCyan
+import com.example.ui.theme.ObsidianBg
+import com.example.ui.theme.TextPrimary
+import com.example.viewmodel.AppScreen
+import com.example.viewmodel.AppViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            ApexBlitzTheme {
+                ApexBlitzRoot()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ApexBlitzRoot() {
+    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var isNexusVerified by remember { mutableStateOf(false) }
+    var verifiedDisplayName by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            val u = auth.currentUser
+            currentUser = u
+            if (u == null) {
+                isNexusVerified = false
+                verifiedDisplayName = null
+            }
+        }
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose {
+            Firebase.auth.removeAuthStateListener(listener)
+        }
+    }
+
+    val user = currentUser
+    if (user == null || !isNexusVerified) {
+        AuthScreen(
+            onAuthSuccess = { displayName ->
+                verifiedDisplayName = displayName
+                currentUser = Firebase.auth.currentUser
+                isNexusVerified = true
+            }
+        )
+    } else {
+        key(user.uid) {
+            val viewModel: AppViewModel = viewModel(
+                key = user.uid,
+                factory = viewModelFactory {
+                    initializer {
+                        val app = checkNotNull(this[APPLICATION_KEY]) {
+                            "APPLICATION_KEY missing from CreationExtras"
+                        }
+                        val databaseId = app.getString(R.string.firestore_database_id)
+                        val db = FirebaseFirestore.getInstance(databaseId)
+                        AppViewModel(
+                            repository = GameRepository(db),
+                            currentUserId = user.uid,
+                            initialDisplayName = verifiedDisplayName ?: user.displayName
+                        )
+                    }
+                }
+            )
+            ApexBlitzAuthenticatedApp(
+                viewModel = viewModel,
+                onSignedOut = {
+                    isNexusVerified = false
+                    verifiedDisplayName = null
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ApexBlitzAuthenticatedApp(
+    viewModel: AppViewModel,
+    onSignedOut: () -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember { CredentialManager.create(context) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val screen by viewModel.currentScreen.collectAsStateWithLifecycle()
+    val activeRaceConfig by viewModel.activeRaceConfig.collectAsStateWithLifecycle()
+    val statusMsg by viewModel.statusMessage.collectAsStateWithLifecycle()
+
+    // Pause / resume continuous audio streams cleanly with Android lifecycle
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> viewModel.audioEngine.pauseAudio()
+                Lifecycle.Event.ON_RESUME -> viewModel.audioEngine.resumeAudio()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    LaunchedEffect(statusMsg) {
+        val msg = statusMsg
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearStatusMessage()
+        }
+    }
+
+    if (screen == AppScreen.RACE && activeRaceConfig != null) {
+        RaceScreen(config = activeRaceConfig!!, viewModel = viewModel)
+    } else {
+        Scaffold(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ObsidianBg),
+            containerColor = ObsidianBg,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = {
+                SnackbarHost(snackbarHostState) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        containerColor = CarbonSurface,
+                        contentColor = TextPrimary,
+                        actionColor = NeonCyan
+                    )
+                }
+            }
+        ) { _ ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Vertical + WindowInsetsSides.Horizontal
+                        )
+                    )
+            ) {
+                ApexLandscapeNavRail(
+                    currentScreen = screen,
+                    onNavigate = { viewModel.navigateTo(it) },
+                    modifier = Modifier.fillMaxHeight()
+                )
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    when (screen) {
+                        AppScreen.HOME -> HomeHubScreen(
+                            viewModel = viewModel,
+                            onSignOut = {
+                                performSignOut(credentialManager, scope) {
+                                    onSignedOut()
+                                }
+                            }
+                        )
+                        AppScreen.CAREER -> CareerScreen(viewModel = viewModel)
+                        AppScreen.GARAGE -> GarageScreen(viewModel = viewModel)
+                        AppScreen.MULTIPLAYER -> MultiplayerScreen(viewModel = viewModel)
+                        AppScreen.RACE -> Unit
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,247 @@
+package com.example.data
+
+import androidx.annotation.Keep
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.ServerTimestamp
+
+enum class TrackId(val label: String, val subtitle: String) {
+    NEON_BAY("Baie Néon", "Autoroute côtière nocturne"),
+    CANYON_RUN("Canyon Crépuscule", "Virages en épingle au coucher du soleil"),
+    MIDNIGHT_DOCKS("Docks Minuit", "Zone portuaire industrielle"),
+    REDLINE_GORGE("Gorge Ligne Rouge", "Descente alpine haute vitesse");
+
+    companion object {
+        fun fromRaw(raw: String): TrackId = entries.firstOrNull { it.name == raw } ?: NEON_BAY
+    }
+}
+
+enum class PowerUpType(
+    val label: String,
+    val shortLabel: String,
+    val hexColor: Long,
+    val maxCharges: Int,
+    val canFireRear: Boolean
+) {
+    NITRO("Nitro", "NTR", 0xFF00E5FF, 1, false),
+    SHUNT("Shunt", "SHN", 0xFFFF1E8A, 1, true),
+    BOLT("Éclair", "BLT", 0xFF9C4DFF, 3, true),
+    BARGE("Onde", "BRG", 0xFFFF9E00, 1, false),
+    MINE("Mine", "MIN", 0xFFFF3358, 1, true),
+    SHIELD("Bouclier", "SHD", 0xFF7CE8FF, 1, false),
+    REPAIR("Réparation", "REP", 0xFF00E676, 1, false),
+    SHOCK("Orage EMP", "EMP", 0xFFFFEA00, 1, false)
+}
+
+enum class EventType(val label: String) {
+    RACE("Course"),
+    DESTRUCTION("Destruction"),
+    TIME_ATTACK("Chrono"),
+    BOSS("Duel Boss")
+}
+
+enum class ControlMode(val label: String) {
+    TOUCH("Tactile"),
+    TILT("Gyroscope")
+}
+
+enum class BodyStyle {
+    COUPE_GT,
+    HYPER_WEDGE,
+    MUSCLE_BEAST,
+    PROTO_X,
+    CYBER_GT,
+    TRACK_MONSTER
+}
+
+data class CarSpec(
+    val id: String,
+    val name: String,
+    val category: String,
+    val bodyStyle: BodyStyle,
+    val unlockCost: Int,
+    val unlockFans: Int,
+    val baseSpeed: Float,      // 0..100
+    val baseAccel: Float,      // 0..100
+    val baseHandling: Float,   // 0..100
+    val baseArmor: Float,      // 0..100
+    val defaultPaint: String,
+    val defaultRim: String,
+    val defaultUnderglow: String
+)
+
+data class TrackDef(
+    val id: TrackId,
+    val difficulty: Int,       // 1..4
+    val defaultLaps: Int,
+    val trackLengthM: Int,
+    val ambientTheme: Int      // 0=night harbor, 1=dusk canyon, 2=midnight docks, 3=alpine sunset
+)
+
+data class CareerEventDef(
+    val id: String,
+    val chapter: Int,          // 1..4
+    val chapterName: String,
+    val title: String,
+    val trackId: TrackId,
+    val type: EventType,
+    val laps: Int,
+    val requiredFans: Int,
+    val rewardCredits: Int,
+    val rewardFans: Int,
+    val rewardXp: Int,
+    val targetTimeSec: Int
+)
+
+@Keep
+@IgnoreExtraProperties
+data class NexusAccount(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val nexusId: String = "",
+    val displayName: String = "Pilote Nexus",
+    val email: String = "",
+    val createdFromGame: String = "apex_blitz",
+    val linkedGames: List<String> = emptyList(),
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class PlayerProfile(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val nexusId: String = "",
+    val gamePlayerId: String = "",
+    val displayName: String = "Pilote",
+    val credits: Long = 3500L,
+    val fans: Long = 0L,
+    val xp: Long = 0L,
+    val level: Long = 1L,
+    val wins: Long = 0L,
+    val racesPlayed: Long = 0L,
+    val selectedCarId: String = "apex_gtr",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class OwnedCar(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val carModelId: String = "apex_gtr",
+    val paintHex: String = "#00E5FF",
+    val rimHex: String = "#E5EEFF",
+    val underglowHex: String = "#FF1E8A",
+    val liveryIndex: Long = 0L,
+    val engineLevel: Long = 1L,
+    val turboLevel: Long = 1L,
+    val armorLevel: Long = 1L,
+    val handlingLevel: Long = 1L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CareerResult(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val eventId: String = "",
+    val bestPosition: Long = 6L,
+    val bestTimeMs: Long = 0L,
+    val stars: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class OnlineRoom(
+    @DocumentId val id: String = "",
+    val roomName: String = "",
+    val hostUid: String = "",
+    val hostName: String = "",
+    val trackId: String = TrackId.NEON_BAY.name,
+    val laps: Long = 2L,
+    val maxPlayers: Long = 4L,
+    val status: String = "waiting",
+    val memberUids: List<String> = emptyList(),
+    @ServerTimestamp val startedAt: Timestamp? = null,
+    val winnerUid: String? = null,
+    val winnerName: String? = null,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class OnlineRacer(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val roomId: String = "",
+    val displayName: String = "Pilote",
+    val carModelId: String = "apex_gtr",
+    val paintHex: String = "#00E5FF",
+    val rimHex: String = "#E5EEFF",
+    val underglowHex: String = "#FF1E8A",
+    val progress: Double = 0.0,
+    val lap: Long = 1L,
+    val lateralOffset: Double = 0.0,
+    val speedKmh: Double = 0.0,
+    val heading: Double = 0.0,
+    val shieldActive: Boolean = false,
+    val finished: Boolean = false,
+    val finishTimeMs: Long = 0L,
+    val memberUids: List<String> = emptyList(),
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class LeaderboardEntry(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val displayName: String = "Pilote",
+    val fans: Long = 0L,
+    val wins: Long = 0L,
+    val level: Long = 1L,
+    val carName: String = "APEX GT-R",
+    val visibility: String = "public",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+sealed interface UiState<out T> {
+    data object Loading : UiState<Nothing>
+    data class Success<T>(val data: T) : UiState<T>
+    data class Error(val message: String) : UiState<Nothing>
+}
+
+data class RaceConfig(
+    val trackId: TrackId,
+    val laps: Int,
+    val carSpec: CarSpec,
+    val ownedCar: OwnedCar,
+    val eventDef: CareerEventDef? = null,
+    val onlineRoomId: String? = null,
+    val isOnlineHost: Boolean = false,
+    val onlineMemberUids: List<String> = emptyList(),
+    val playerName: String = "Pilote"
+)
+
+data class RaceOutcome(
+    val position: Int,
+    val totalRacers: Int,
+    val raceTimeMs: Long,
+    val fansEarned: Int,
+    val creditsEarned: Int,
+    val xpEarned: Int,
+    val takedowns: Int,
+    val driftScore: Int,
+    val config: RaceConfig
+)

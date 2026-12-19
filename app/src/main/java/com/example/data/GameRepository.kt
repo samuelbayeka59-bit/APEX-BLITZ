@@ -1,0 +1,905 @@
+package com.example.data
+
+import android.content.Context
+import com.example.R
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.UUID
+
+sealed interface NexusAuthCheckResult {
+    data class Success(val account: NexusAccount) : NexusAuthCheckResult
+    data object AlreadyExistsInFamily : NexusAuthCheckResult
+    data object AccountNotFound : NexusAuthCheckResult
+    data class Error(val message: String) : NexusAuthCheckResult
+}
+
+class GameRepository(
+    private val db: FirebaseFirestore,
+    private val auth: FirebaseAuth = Firebase.auth
+) {
+    constructor(context: Context) : this(
+        FirebaseFirestore.getInstance(
+            context.applicationContext.getString(R.string.firestore_database_id)
+        )
+    )
+
+    private val gameSlug = "apex_blitz"
+
+    private fun gameDoc(): DocumentReference = db.collection("games").document(gameSlug)
+    private fun nexusRef(uid: String): DocumentReference = db.collection("nexusAccounts").document(uid)
+    private fun playersCol() = gameDoc().collection("players")
+    private fun roomsCol() = gameDoc().collection("onlineRooms")
+    private fun leaderboardCol() = gameDoc().collection("leaderboard")
+
+    private fun requireUserId(): String =
+        auth.currentUser?.uid
+            ?: throw IllegalStateException("Connectez-vous avec votre Compte Nexus.")
+
+    private fun sanitizeName(raw: String?): String {
+        val cleaned = raw?.trim().orEmpty().replace(Regex("[\\r\\n]"), " ")
+        return if (cleaned.isBlank()) "Pilote Nexus" else cleaned.take(32)
+    }
+
+    private fun generateTaggedId(prefix: String, seed: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest("$prefix:$seed".toByteArray())
+        val hex = digest.take(4).joinToString("") { "%02X".format(it) }
+        return "$prefix-$hex"
+    }
+
+    // --- UNIVERSAL NEXUS ACCOUNT REGISTRY ---
+
+    suspend fun getNexusAccount(userId: String): Result<NexusAccount?> {
+        val path = "nexusAccounts/$userId"
+        return try {
+            val snap = nexusRef(userId).get().await()
+            val account = if (!snap.exists()) null
+            else snap.toObject(NexusAccount::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            Result.success(account)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeNexusAccount(userId: String): Flow<NexusAccount?> = flow {
+        val path = "nexusAccounts/$userId"
+        emitAll(
+            nexusRef(userId)
+                .snapshots()
+                .map { snap ->
+                    if (!snap.exists()) null
+                    else snap.toObject(NexusAccount::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .catch { error ->
+                    logStreamError(error, OperationType.GET, path, userId)
+                    throw error
+                }
+        )
+    }
+
+    suspend fun registerNexusAccount(
+        userId: String,
+        requestedDisplayName: String?,
+        email: String?
+    ): NexusAuthCheckResult {
+        val path = "nexusAccounts/$userId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "Session Compte Nexus modifiée." }
+            val ref = nexusRef(uid)
+            val existingSnap = ref.get().await()
+            if (existingSnap.exists()) {
+                return NexusAuthCheckResult.AlreadyExistsInFamily
+            }
+            val safeName = sanitizeName(requestedDisplayName)
+            val safeEmail = email?.trim()?.lowercase(Locale.ROOT).orEmpty().ifBlank { "$uid@nexus.local" }.take(120)
+            val nexusId = generateTaggedId("NX", uid)
+            val payload = mapOf(
+                "userId" to uid,
+                "nexusId" to nexusId,
+                "displayName" to safeName,
+                "email" to safeEmail,
+                "createdFromGame" to gameSlug,
+                "linkedGames" to listOf(gameSlug),
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            ref.set(payload).await()
+            val created = NexusAccount(
+                id = uid,
+                userId = uid,
+                nexusId = nexusId,
+                displayName = safeName,
+                email = safeEmail,
+                createdFromGame = gameSlug,
+                linkedGames = listOf(gameSlug)
+            )
+            ensurePlayerInitialized(uid, created).getOrThrow()
+            NexusAuthCheckResult.Success(created)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            NexusAuthCheckResult.Error(e.localizedMessage ?: "Création du Compte Nexus impossible.")
+        }
+    }
+
+    suspend fun verifyAndLinkExistingNexusAccount(userId: String): NexusAuthCheckResult {
+        val path = "nexusAccounts/$userId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "Session Compte Nexus modifiée." }
+            val ref = nexusRef(uid)
+            val snap = ref.get().await()
+            if (!snap.exists()) {
+                return NexusAuthCheckResult.AccountNotFound
+            }
+            val account = snap.toObject(NexusAccount::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                ?: return NexusAuthCheckResult.AccountNotFound
+
+            val updatedGames = if (gameSlug in account.linkedGames) {
+                account.linkedGames
+            } else {
+                (account.linkedGames + gameSlug).take(20)
+            }
+            if (updatedGames.size != account.linkedGames.size) {
+                ref.update(
+                    mapOf(
+                        "linkedGames" to updatedGames,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            val linkedAccount = account.copy(linkedGames = updatedGames)
+            ensurePlayerInitialized(uid, linkedAccount).getOrThrow()
+            NexusAuthCheckResult.Success(linkedAccount)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, path)
+            NexusAuthCheckResult.Error(e.localizedMessage ?: "Vérification du Compte Nexus impossible.")
+        }
+    }
+
+    // --- ISOLATED APEX BLITZ PLAYER PROFILE ---
+
+    fun observeProfile(userId: String): Flow<PlayerProfile?> = flow {
+        val path = "games/$gameSlug/players/$userId"
+        emitAll(
+            playersCol().document(userId)
+                .snapshots()
+                .map { snap ->
+                    if (!snap.exists()) null
+                    else snap.toObject(PlayerProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .catch { error ->
+                    logStreamError(error, OperationType.GET, path, userId)
+                    throw error
+                }
+        )
+    }
+
+    suspend fun ensurePlayerInitialized(userId: String, nexusAccount: NexusAccount? = null): Result<Unit> {
+        val path = "games/$gameSlug/players/$userId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "Session utilisateur modifiée." }
+            val resolvedNexus = nexusAccount
+                ?: nexusRef(uid).get().await().toObject(NexusAccount::class.java)
+            val safeName = sanitizeName(resolvedNexus?.displayName ?: auth.currentUser?.displayName)
+            val nexusId = resolvedNexus?.nexusId?.takeIf { it.startsWith("NX-") } ?: generateTaggedId("NX", uid)
+            val gamePlayerId = generateTaggedId("AB", uid)
+
+            val profileRef = playersCol().document(uid)
+            val snap = profileRef.get().await()
+            if (!snap.exists()) {
+                val payload = mapOf(
+                    "userId" to uid,
+                    "nexusId" to nexusId,
+                    "gamePlayerId" to gamePlayerId,
+                    "displayName" to safeName,
+                    "credits" to 4500L,
+                    "fans" to 0L,
+                    "xp" to 0L,
+                    "level" to 1L,
+                    "wins" to 0L,
+                    "racesPlayed" to 0L,
+                    "selectedCarId" to "apex_gtr",
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                profileRef.set(payload).await()
+            }
+            val starterCarRef = profileRef.collection("cars").document("apex_gtr")
+            val starterSnap = starterCarRef.get().await()
+            if (!starterSnap.exists()) {
+                val starter = GameCatalog.carById("apex_gtr")
+                val carPayload = mapOf(
+                    "userId" to uid,
+                    "carModelId" to starter.id,
+                    "paintHex" to starter.defaultPaint,
+                    "rimHex" to starter.defaultRim,
+                    "underglowHex" to starter.defaultUnderglow,
+                    "liveryIndex" to 0L,
+                    "engineLevel" to 1L,
+                    "turboLevel" to 1L,
+                    "armorLevel" to 1L,
+                    "handlingLevel" to 1L,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                starterCarRef.set(carPayload).await()
+            }
+            val lbRef = leaderboardCol().document(uid)
+            val lbSnap = lbRef.get().await()
+            if (!lbSnap.exists()) {
+                lbRef.set(
+                    mapOf(
+                        "userId" to uid,
+                        "displayName" to safeName,
+                        "fans" to 0L,
+                        "wins" to 0L,
+                        "level" to 1L,
+                        "carName" to "APEX GT-R",
+                        "visibility" to "public",
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateDisplayName(userId: String, newName: String): Result<Unit> {
+        val safeName = sanitizeName(newName)
+        val path = "games/$gameSlug/players/$userId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            val batch = db.batch()
+            batch.update(
+                nexusRef(uid),
+                mapOf("displayName" to safeName, "updatedAt" to FieldValue.serverTimestamp())
+            )
+            batch.update(
+                playersCol().document(uid),
+                mapOf("displayName" to safeName, "updatedAt" to FieldValue.serverTimestamp())
+            )
+            batch.update(
+                leaderboardCol().document(uid),
+                mapOf("displayName" to safeName, "updatedAt" to FieldValue.serverTimestamp())
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    // --- GARAGE CARS ---
+
+    fun observeOwnedCars(userId: String): Flow<List<OwnedCar>> = flow {
+        val path = "games/$gameSlug/players/$userId/cars"
+        emitAll(
+            playersCol().document(userId).collection("cars")
+                .snapshots()
+                .map { snap -> snap.toObjects(OwnedCar::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+                .catch { error ->
+                    logStreamError(error, OperationType.LIST, path, userId)
+                    throw error
+                }
+        )
+    }
+
+    suspend fun buyCar(userId: String, spec: CarSpec, currentCredits: Long): Result<Unit> {
+        val path = "games/$gameSlug/players/$userId/cars/${spec.id}"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            require(currentCredits >= spec.unlockCost) { "Crédits insuffisants." }
+            val newCredits = (currentCredits - spec.unlockCost).coerceAtLeast(0L)
+            val batch = db.batch()
+            val playerRef = playersCol().document(uid)
+            val carRef = playerRef.collection("cars").document(spec.id)
+            val lbRef = leaderboardCol().document(uid)
+
+            batch.set(
+                carRef,
+                mapOf(
+                    "userId" to uid,
+                    "carModelId" to spec.id,
+                    "paintHex" to spec.defaultPaint,
+                    "rimHex" to spec.defaultRim,
+                    "underglowHex" to spec.defaultUnderglow,
+                    "liveryIndex" to 0L,
+                    "engineLevel" to 1L,
+                    "turboLevel" to 1L,
+                    "armorLevel" to 1L,
+                    "handlingLevel" to 1L,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.update(
+                playerRef,
+                mapOf(
+                    "credits" to newCredits,
+                    "selectedCarId" to spec.id,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.update(
+                lbRef,
+                mapOf(
+                    "carName" to spec.name,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun selectCar(userId: String, spec: CarSpec): Result<Unit> {
+        val path = "games/$gameSlug/players/$userId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            val batch = db.batch()
+            batch.update(
+                playersCol().document(uid),
+                mapOf("selectedCarId" to spec.id, "updatedAt" to FieldValue.serverTimestamp())
+            )
+            batch.update(
+                leaderboardCol().document(uid),
+                mapOf("carName" to spec.name, "updatedAt" to FieldValue.serverTimestamp())
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun customizeCar(
+        userId: String,
+        carModelId: String,
+        paintHex: String,
+        rimHex: String,
+        underglowHex: String,
+        liveryIndex: Int
+    ): Result<Unit> {
+        val path = "games/$gameSlug/players/$userId/cars/$carModelId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            playersCol().document(uid).collection("cars").document(carModelId).update(
+                mapOf(
+                    "paintHex" to paintHex,
+                    "rimHex" to rimHex,
+                    "underglowHex" to underglowHex,
+                    "liveryIndex" to liveryIndex.coerceIn(0, 3).toLong(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun upgradeCarStat(
+        userId: String,
+        car: OwnedCar,
+        statField: String,
+        currentCredits: Long
+    ): Result<Unit> {
+        val path = "games/$gameSlug/players/$userId/cars/${car.carModelId}"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            require(statField in listOf("engineLevel", "turboLevel", "armorLevel", "handlingLevel"))
+            val currentLvl = when (statField) {
+                "engineLevel" -> car.engineLevel.toInt()
+                "turboLevel" -> car.turboLevel.toInt()
+                "armorLevel" -> car.armorLevel.toInt()
+                else -> car.handlingLevel.toInt()
+            }
+            require(currentLvl < 5) { "Niveau maximum atteint." }
+            val cost = GameCatalog.upgradeCost(currentLvl)
+            require(currentCredits >= cost) { "Crédits insuffisants." }
+
+            val batch = db.batch()
+            val playerRef = playersCol().document(uid)
+            val carRef = playerRef.collection("cars").document(car.carModelId)
+            batch.update(
+                carRef,
+                mapOf(statField to (currentLvl + 1).toLong(), "updatedAt" to FieldValue.serverTimestamp())
+            )
+            batch.update(
+                playerRef,
+                mapOf("credits" to (currentCredits - cost).coerceAtLeast(0L), "updatedAt" to FieldValue.serverTimestamp())
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    // --- CAREER RESULTS & RACE REWARDS ---
+
+    fun observeCareerResults(userId: String): Flow<List<CareerResult>> = flow {
+        val path = "games/$gameSlug/players/$userId/careerResults"
+        emitAll(
+            playersCol().document(userId).collection("careerResults")
+                .snapshots()
+                .map { snap -> snap.toObjects(CareerResult::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+                .catch { error ->
+                    logStreamError(error, OperationType.LIST, path, userId)
+                    throw error
+                }
+        )
+    }
+
+    suspend fun recordRaceOutcome(
+        userId: String,
+        profile: PlayerProfile,
+        outcome: RaceOutcome
+    ): Result<Unit> {
+        val path = "games/$gameSlug/players/$userId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            val newCredits = (profile.credits + outcome.creditsEarned).coerceAtMost(100_000_000L)
+            val newFans = (profile.fans + outcome.fansEarned).coerceAtMost(100_000_000L)
+            val newXp = (profile.xp + outcome.xpEarned).coerceAtMost(100_000_000L)
+            val newLevel = GameCatalog.levelFromXp(newXp)
+            val newWins = profile.wins + if (outcome.position == 1) 1L else 0L
+            val newRaces = profile.racesPlayed + 1L
+
+            val batch = db.batch()
+            val playerRef = playersCol().document(uid)
+            batch.update(
+                playerRef,
+                mapOf(
+                    "credits" to newCredits,
+                    "fans" to newFans,
+                    "xp" to newXp,
+                    "level" to newLevel,
+                    "wins" to newWins,
+                    "racesPlayed" to newRaces,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            val lbRef = leaderboardCol().document(uid)
+            batch.update(
+                lbRef,
+                mapOf(
+                    "displayName" to sanitizeName(profile.displayName),
+                    "fans" to newFans,
+                    "wins" to newWins,
+                    "level" to newLevel,
+                    "carName" to outcome.config.carSpec.name,
+                    "visibility" to "public",
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+
+            val eventDef = outcome.config.eventDef
+            if (eventDef != null) {
+                val resRef = playerRef.collection("careerResults").document(eventDef.id)
+                val existing = resRef.get().await()
+                val starsEarned = when (outcome.position) {
+                    1 -> 3L
+                    2 -> 2L
+                    else -> 1L
+                }
+                val safeTime = outcome.raceTimeMs.coerceIn(1000L, 3_600_000L)
+                val safePos = outcome.position.coerceIn(1, 8).toLong()
+                if (!existing.exists()) {
+                    batch.set(
+                        resRef,
+                        mapOf(
+                            "userId" to uid,
+                            "eventId" to eventDef.id,
+                            "bestPosition" to safePos,
+                            "bestTimeMs" to safeTime,
+                            "stars" to starsEarned,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                } else {
+                    val prevPos = existing.getLong("bestPosition") ?: 8L
+                    val prevTime = existing.getLong("bestTimeMs") ?: safeTime
+                    val prevStars = existing.getLong("stars") ?: 1L
+                    batch.update(
+                        resRef,
+                        mapOf(
+                            "bestPosition" to minOf(prevPos, safePos),
+                            "bestTimeMs" to minOf(prevTime, safeTime),
+                            "stars" to maxOf(prevStars, starsEarned),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    // --- ONLINE MULTIPLAYER ---
+
+    fun observeWaitingRooms(userId: String): Flow<List<OnlineRoom>> = flow {
+        val path = "games/$gameSlug/onlineRooms"
+        emitAll(
+            roomsCol()
+                .whereEqualTo("status", "waiting")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(OnlineRoom::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                }
+                .catch { error ->
+                    logStreamError(error, OperationType.LIST, path, userId)
+                    throw error
+                }
+        )
+    }
+
+    fun observeRoom(roomId: String, userId: String): Flow<OnlineRoom?> = flow {
+        val path = "games/$gameSlug/onlineRooms/$roomId"
+        emitAll(
+            roomsCol().document(roomId)
+                .snapshots()
+                .map { snap ->
+                    if (!snap.exists()) null
+                    else snap.toObject(OnlineRoom::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .catch { error ->
+                    logStreamError(error, OperationType.GET, path, userId)
+                    throw error
+                }
+        )
+    }
+
+    fun observeRoomRacers(roomId: String, userId: String): Flow<List<OnlineRacer>> = flow {
+        val path = "games/$gameSlug/onlineRooms/$roomId/racers"
+        emitAll(
+            roomsCol().document(roomId).collection("racers")
+                .whereArrayContains("memberUids", userId)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(OnlineRacer::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .catch { error ->
+                    logStreamError(error, OperationType.LIST, path, userId)
+                    throw error
+                }
+        )
+    }
+
+    suspend fun createOnlineRoom(
+        userId: String,
+        hostName: String,
+        roomName: String,
+        trackId: TrackId,
+        laps: Int,
+        maxPlayers: Int,
+        car: OwnedCar
+    ): Result<String> {
+        val roomId = "room_" + UUID.randomUUID().toString().replace("-", "").take(12)
+        val path = "games/$gameSlug/onlineRooms/$roomId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            val safeRoomName = roomName.trim().ifBlank { "Salon Apex" }.take(40).let {
+                if (it.length < 2) "Salon Apex" else it
+            }
+            val safeHost = sanitizeName(hostName)
+            val batch = db.batch()
+            val roomRef = roomsCol().document(roomId)
+            val racerRef = roomRef.collection("racers").document(uid)
+
+            batch.set(
+                roomRef,
+                mapOf(
+                    "roomName" to safeRoomName,
+                    "hostUid" to uid,
+                    "hostName" to safeHost,
+                    "trackId" to trackId.name,
+                    "laps" to laps.coerceIn(1, 5).toLong(),
+                    "maxPlayers" to maxPlayers.coerceIn(2, 6).toLong(),
+                    "status" to "waiting",
+                    "memberUids" to listOf(uid),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.set(racerRef, initialRacerMap(uid, roomId, safeHost, car, listOf(uid)))
+            batch.commit().await()
+            Result.success(roomId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun joinOnlineRoom(
+        userId: String,
+        displayName: String,
+        room: OnlineRoom,
+        car: OwnedCar
+    ): Result<Unit> {
+        val path = "games/$gameSlug/onlineRooms/${room.id}"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            val updatedMembers = if (uid in room.memberUids) room.memberUids else room.memberUids + uid
+            val roomRef = roomsCol().document(room.id)
+            if (uid !in room.memberUids) {
+                roomRef.update(
+                    mapOf(
+                        "memberUids" to updatedMembers,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            val racerRef = roomRef.collection("racers").document(uid)
+            val racerSnap = racerRef.get().await()
+            if (!racerSnap.exists()) {
+                racerRef.set(initialRacerMap(uid, room.id, sanitizeName(displayName), car, updatedMembers)).await()
+            } else {
+                racerRef.update(
+                    mapOf(
+                        "memberUids" to updatedMembers,
+                        "displayName" to sanitizeName(displayName),
+                        "carModelId" to car.carModelId,
+                        "paintHex" to car.paintHex,
+                        "rimHex" to car.rimHex,
+                        "underglowHex" to car.underglowHex,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun leaveOnlineRoom(userId: String, room: OnlineRoom): Result<Unit> {
+        val path = "games/$gameSlug/onlineRooms/${room.id}"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            val roomRef = roomsCol().document(room.id)
+            if (room.hostUid == uid && room.status == "waiting") {
+                try {
+                    roomRef.collection("racers").document(uid).delete().await()
+                } catch (_: Exception) {
+                }
+                roomRef.delete().await()
+            } else if (room.status == "waiting" && uid in room.memberUids) {
+                val nextMembers = room.memberUids.filterNot { it == uid }
+                roomRef.update(
+                    mapOf(
+                        "memberUids" to nextMembers,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+                try {
+                    roomRef.collection("racers").document(uid).delete().await()
+                } catch (_: Exception) {
+                }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun startOnlineRoom(userId: String, roomId: String): Result<Unit> {
+        val path = "games/$gameSlug/onlineRooms/$roomId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            roomsCol().document(roomId).update(
+                mapOf(
+                    "status" to "racing",
+                    "startedAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun publishRacerTelemetry(
+        userId: String,
+        roomId: String,
+        memberUids: List<String>,
+        displayName: String,
+        car: OwnedCar,
+        progress: Double,
+        lap: Int,
+        lateralOffset: Double,
+        speedKmh: Double,
+        heading: Double,
+        shieldActive: Boolean,
+        finished: Boolean,
+        finishTimeMs: Long
+    ): Result<Unit> {
+        val path = "games/$gameSlug/onlineRooms/$roomId/racers/$userId"
+        return try {
+            val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Signed out"))
+            if (uid != userId || memberUids.isEmpty()) return Result.success(Unit)
+            roomsCol().document(roomId).collection("racers").document(uid).update(
+                mapOf(
+                    "displayName" to sanitizeName(displayName),
+                    "carModelId" to car.carModelId,
+                    "paintHex" to car.paintHex,
+                    "rimHex" to car.rimHex,
+                    "underglowHex" to car.underglowHex,
+                    "progress" to progress.coerceIn(-10.0, 500.0),
+                    "lap" to lap.coerceIn(1, 6).toLong(),
+                    "lateralOffset" to lateralOffset.coerceIn(-3.0, 3.0),
+                    "speedKmh" to speedKmh.coerceIn(0.0, 650.0),
+                    "heading" to heading.coerceIn(-20.0, 20.0),
+                    "shieldActive" to shieldActive,
+                    "finished" to finished,
+                    "finishTimeMs" to finishTimeMs.coerceIn(0L, 3_600_000L),
+                    "memberUids" to memberUids.take(6),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun finishOnlineRoom(userId: String, roomId: String, winnerName: String): Result<Unit> {
+        val path = "games/$gameSlug/onlineRooms/$roomId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            roomsCol().document(roomId).update(
+                mapOf(
+                    "status" to "finished",
+                    "winnerUid" to uid,
+                    "winnerName" to sanitizeName(winnerName),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    // --- PUBLIC LEADERBOARD ---
+
+    fun observeLeaderboard(userId: String): Flow<List<LeaderboardEntry>> = flow {
+        val path = "games/$gameSlug/leaderboard"
+        emitAll(
+            leaderboardCol()
+                .whereEqualTo("visibility", "public")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(LeaderboardEntry::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.fans }
+                        .take(30)
+                }
+                .catch { error ->
+                    logStreamError(error, OperationType.LIST, path, userId)
+                    throw error
+                }
+        )
+    }
+
+    private fun initialRacerMap(
+        uid: String,
+        roomId: String,
+        displayName: String,
+        car: OwnedCar,
+        memberUids: List<String>
+    ): Map<String, Any> = mapOf(
+        "userId" to uid,
+        "roomId" to roomId,
+        "displayName" to displayName,
+        "carModelId" to car.carModelId,
+        "paintHex" to car.paintHex,
+        "rimHex" to car.rimHex,
+        "underglowHex" to car.underglowHex,
+        "progress" to 0.0,
+        "lap" to 1L,
+        "lateralOffset" to 0.0,
+        "speedKmh" to 0.0,
+        "heading" to 0.0,
+        "shieldActive" to false,
+        "finished" to false,
+        "finishTimeMs" to 0L,
+        "memberUids" to memberUids.take(6),
+        "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+
+    private fun logStreamError(error: Throwable, op: OperationType, path: String, expectedUid: String) {
+        val firestoreError = generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+        if (firestoreError == null && error is CancellationException) return
+        val ex = firestoreError ?: (error as? Exception)
+        if (ex != null && auth.currentUser?.uid == expectedUid) {
+            handleFirestoreError(ex, op, path)
+        }
+    }
+}

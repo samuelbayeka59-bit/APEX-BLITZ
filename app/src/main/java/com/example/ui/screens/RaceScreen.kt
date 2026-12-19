@@ -1,0 +1,757 @@
+package com.example.ui.screens
+
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.opengl.GLSurfaceView
+import android.view.MotionEvent
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.MusicOff
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.data.ControlMode
+import com.example.data.RaceConfig
+import com.example.data.UiState
+import com.example.game.Race3DRenderer
+import com.example.game.RaceEngine
+import com.example.game.RaceHudSnapshot
+import com.example.game.TrackGeometry
+import com.example.ui.theme.CarbonBorder
+import com.example.ui.theme.CarbonSurface
+import com.example.ui.theme.DangerCrimson
+import com.example.ui.theme.NeonCyan
+import com.example.ui.theme.NeonEmerald
+import com.example.ui.theme.NitroAmber
+import com.example.ui.theme.ObsidianBg
+import com.example.ui.theme.PlasmaMagenta
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.viewmodel.AppViewModel
+import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun RaceScreen(
+    config: RaceConfig,
+    viewModel: AppViewModel
+) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val controlMode by viewModel.controlMode.collectAsStateWithLifecycle()
+    val musicMuted by viewModel.musicMuted.collectAsStateWithLifecycle()
+    val sfxMuted by viewModel.sfxMuted.collectAsStateWithLifecycle()
+    val onlineRacersState by viewModel.activeRoomRacersState.collectAsStateWithLifecycle()
+
+    val track = remember(config.trackId) { TrackGeometry(config.trackId) }
+    val engine = remember(config) { RaceEngine(config, track, viewModel.audioEngine, viewModel.currentUserId) }
+    val renderer = remember(engine) { Race3DRenderer(engine, track) }
+
+    // Launch track-specific racing music + per-car continuous engine synthesis
+    DisposableEffect(config.trackId, config.carSpec.bodyStyle) {
+        viewModel.audioEngine.startRaceMusic(config.trackId)
+        viewModel.audioEngine.startEngine(config.carSpec.bodyStyle)
+        onDispose {
+            viewModel.audioEngine.stopEngine()
+        }
+    }
+
+    var hud by remember { mutableStateOf(engine.snapshot()) }
+    var outcomeSaved by remember { mutableStateOf(false) }
+    var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
+
+    // Keep control mode synced with engine
+    LaunchedEffect(controlMode) {
+        engine.useTiltControls = (controlMode == ControlMode.TILT)
+    }
+
+    // Back button pauses race cleanly
+    BackHandler {
+        if (hud.finished) viewModel.navigateBack()
+        else engine.isPaused = !engine.isPaused
+    }
+
+    // Sync online rivals into the 3D scene
+    LaunchedEffect(onlineRacersState) {
+        if (config.onlineRoomId != null && onlineRacersState is UiState.Success) {
+            engine.syncRemoteRacers((onlineRacersState as UiState.Success).data)
+        }
+    }
+
+    // Lightweight 30Hz HUD snapshot polling + online telemetry publishing every 260ms
+    LaunchedEffect(engine) {
+        var teleTimer = 0L
+        while (true) {
+            val snap = engine.snapshot()
+            hud = snap
+            if (snap.finished && snap.outcome != null && !outcomeSaved) {
+                outcomeSaved = true
+                viewModel.submitRaceOutcome(snap.outcome)
+            }
+            if (config.onlineRoomId != null && engine.raceStarted && teleTimer >= 260L) {
+                teleTimer = 0L
+                val p = engine.player
+                viewModel.publishOnlineTelemetry(
+                    roomId = config.onlineRoomId,
+                    memberUids = config.onlineMemberUids,
+                    progress = (p.totalDistance / track.totalLength).toDouble(),
+                    lap = p.lap,
+                    lateralOffset = p.lateral.toDouble(),
+                    speedKmh = (p.speedMs * 3.6f).toDouble(),
+                    heading = p.steeringInput.toDouble(),
+                    shieldActive = p.shieldTimer > 0f,
+                    finished = p.finished,
+                    finishTimeMs = p.finishTimeMs
+                )
+            }
+            delay(33L)
+            teleTimer += 33L
+        }
+    }
+
+    // Optional Gyroscope/Accelerometer steering listener
+    DisposableEffect(controlMode) {
+        val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                val rawX = -event.values[0] / 4.2f
+                engine.tiltSteerValue = rawX.coerceIn(-1f, 1f)
+            }
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        }
+        if (controlMode == ControlMode.TILT && accel != null) {
+            sm.registerListener(listener, accel, SensorManager.SENSOR_DELAY_GAME)
+        }
+        onDispose {
+            sm.unregisterListener(listener)
+            glViewRef?.onPause()
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(ObsidianBg)) {
+        // FULL-BLEED 3D OpenGL ES 2.0 VIEWPORT
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                GLSurfaceView(ctx).apply {
+                    setEGLContextClientVersion(2)
+                    setRenderer(renderer)
+                    renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+                    glViewRef = this
+                }
+            }
+        )
+
+        // Speed lines + impact flash overlay Canvas
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            if (hud.nitroActive || hud.speedKmh > 205) {
+                val intensity = if (hud.nitroActive) 0.55f else ((hud.speedKmh - 205) / 120f).coerceIn(0f, 0.35f)
+                val cx = size.width * 0.5f
+                val cy = size.height * 0.45f
+                val outerR = size.maxDimension * 0.65f
+                val innerR = size.minDimension * 0.38f
+                for (i in 0 until 18) {
+                    val ang = (i.toFloat() / 18f) * 2f * PI.toFloat()
+                    val sx = cx + cos(ang) * innerR
+                    val sy = cy + sin(ang) * innerR
+                    val ex = cx + cos(ang) * outerR
+                    val ey = cy + sin(ang) * outerR
+                    drawLine(
+                        color = if (hud.nitroActive) NeonCyan.copy(alpha = intensity) else Color.White.copy(alpha = intensity * 0.7f),
+                        start = Offset(sx, sy),
+                        end = Offset(ex, ey),
+                        strokeWidth = if (hud.nitroActive) 3.5f else 2f,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+            if (hud.impactFlash > 0.02f) {
+                drawRect(color = PlasmaMagenta.copy(alpha = hud.impactFlash * 0.36f))
+            }
+            if (hud.shieldActive) {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color.Transparent, NeonCyan.copy(alpha = 0.24f)),
+                        radius = size.maxDimension * 0.7f
+                    )
+                )
+            }
+        }
+
+        // 3D-Projected Target Lock Reticles (classic Blur targeting!)
+        if (!hud.finished && !hud.paused && hud.reticles.isNotEmpty()) {
+            androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val wPx = constraints.maxWidth.toFloat()
+                val hPx = constraints.maxHeight.toFloat()
+                hud.reticles.forEach { ret ->
+                    Box(
+                        modifier = Modifier
+                            .offset {
+                                IntOffset(
+                                    x = (ret.screenX * wPx - 24.dp.toPx()).roundToInt(),
+                                    y = (ret.screenY * hPx - 24.dp.toPx()).roundToInt()
+                                )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .border(2.dp, PlasmaMagenta, RoundedCornerShape(8.dp))
+                            )
+                            Text(
+                                text = "${ret.distanceM}m",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = PlasmaMagenta
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // SAFE AREA HUD LAYER
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            // Top Telemetry Bar
+            Row(
+                modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                // Position + Lap + Integrity
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(ObsidianBg.copy(alpha = 0.72f))
+                            .border(1.dp, NeonCyan.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        Text("${hud.position}", style = MaterialTheme.typography.displayMedium, color = NeonCyan)
+                        Text("/${hud.totalRacers}", style = MaterialTheme.typography.titleMedium, color = TextSecondary, modifier = Modifier.padding(bottom = 3.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text("TOUR ${hud.lap}/${hud.totalLaps}", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+                            Text(formatRaceTime(hud.elapsedMs), style = MaterialTheme.typography.labelSmall, color = NitroAmber)
+                        }
+                    }
+                    // Armor / Integrity bar
+                    Box(
+                        modifier = Modifier
+                            .width(150.dp)
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(ObsidianBg.copy(alpha = 0.8f))
+                            .border(1.dp, CarbonBorder, RoundedCornerShape(4.dp))
+                    ) {
+                        val barColor = if (hud.integrityRatio > 0.45f) NeonEmerald else DangerCrimson
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(hud.integrityRatio)
+                                .height(8.dp)
+                                .background(barColor)
+                        )
+                    }
+                }
+
+                // Minimap + Quick Utility Icons
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // Compact live minimap
+                    Canvas(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(ObsidianBg.copy(alpha = 0.7f))
+                            .border(1.dp, CarbonBorder, RoundedCornerShape(12.dp))
+                            .padding(8.dp)
+                    ) {
+                        val path = Path()
+                        track.minimapPoints.forEachIndexed { i, (px, pz) ->
+                            val x = px * size.width
+                            val y = pz * size.height
+                            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                        }
+                        path.close()
+                        drawPath(path, color = NeonCyan.copy(alpha = 0.55f), style = Stroke(width = 3f))
+                        hud.racersMinimap.forEach { (px, pz, isPlayer) ->
+                            drawCircle(
+                                color = if (isPlayer) Color.White else PlasmaMagenta,
+                                radius = if (isPlayer) 5f else 3.5f,
+                                center = Offset(px * size.width, pz * size.height)
+                            )
+                        }
+                    }
+                    Column {
+                        IconButton(
+                            onClick = { viewModel.toggleControlMode() },
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(ObsidianBg.copy(alpha = 0.72f))
+                                .testTag("race_tilt_toggle")
+                        ) {
+                            Icon(
+                                imageVector = if (controlMode == ControlMode.TILT) Icons.Filled.ScreenRotation else Icons.Filled.TouchApp,
+                                contentDescription = stringResource(R.string.cd_tilt_toggle),
+                                tint = NeonCyan
+                            )
+                        }
+                        IconButton(
+                            onClick = { engine.isPaused = !engine.isPaused },
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(ObsidianBg.copy(alpha = 0.72f))
+                                .testTag("race_pause_button")
+                        ) {
+                            Icon(Icons.Filled.Pause, contentDescription = stringResource(R.string.pause), tint = TextPrimary)
+                        }
+                    }
+                }
+            }
+
+            // Center Countdown OR Fan Combo Popup OR Incoming Threat Warning
+            Column(
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 84.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (hud.countdownValue >= 0) {
+                    Text(
+                        text = if (hud.countdownValue == 0) "GO !" else "${hud.countdownValue}",
+                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 68.sp),
+                        color = if (hud.countdownValue == 0) NeonEmerald else NitroAmber
+                    )
+                } else if (hud.fanPopup != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50.dp))
+                            .background(PlasmaMagenta.copy(alpha = 0.85f))
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                    ) {
+                        Text(hud.fanPopup ?: "", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                    }
+                }
+                if (hud.incomingThreat && !hud.finished) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50.dp))
+                            .background(DangerCrimson.copy(alpha = 0.88f))
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.Warning, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("DANGER !", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                    }
+                }
+            }
+
+            // Bottom Racing Controls + Speedometer + Blur 3-Slot Power-Up Deck
+            if (!hud.finished && !hud.paused) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // Right-aligned Speedometer + Blur 3-Slot Power-Up Deck
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        // Digital Speedometer
+                        Column(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(ObsidianBg.copy(alpha = 0.72f))
+                                .border(1.dp, if (hud.nitroActive) NeonCyan else CarbonBorder, RoundedCornerShape(14.dp))
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = "${hud.speedKmh}",
+                                style = MaterialTheme.typography.displayMedium,
+                                color = if (hud.nitroActive) NeonCyan else TextPrimary
+                            )
+                            Text("KM/H", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                        }
+
+                        // Blur 3-Slot Power-Up Deck
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                // Swap Slot Button
+                                if (hud.slots.size > 1) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(CircleShape)
+                                            .background(ObsidianBg.copy(alpha = 0.78f))
+                                            .border(1.dp, CarbonBorder, CircleShape)
+                                            .clickable { engine.swapActiveSlot() }
+                                            .testTag("swap_powerup_button"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Filled.SwapHoriz, contentDescription = stringResource(R.string.cd_swap_powerup), tint = TextPrimary)
+                                    }
+                                }
+                                // Rear Fire Button
+                                val activeSlot = hud.slots.getOrNull(hud.activeSlotIndex)
+                                if (activeSlot != null && activeSlot.type.canFireRear) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(CircleShape)
+                                            .background(DangerCrimson.copy(alpha = 0.35f))
+                                            .border(1.5.dp, DangerCrimson, CircleShape)
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                engine.triggerPowerUp(reverse = true)
+                                            }
+                                            .testTag("reverse_fire_button"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Filled.ArrowDownward, contentDescription = stringResource(R.string.cd_fire_reverse), tint = Color.White)
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for (i in 0 until 3) {
+                                    val slot = hud.slots.getOrNull(i)
+                                    val active = i == hud.activeSlotIndex && slot != null
+                                    val col = if (slot != null) Color(slot.type.hexColor) else CarbonBorder
+                                    Box(
+                                        modifier = Modifier
+                                            .size(if (active) 62.dp else 50.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(if (slot != null) col.copy(alpha = if (active) 0.35f else 0.16f) else ObsidianBg.copy(alpha = 0.5f))
+                                            .border(if (active) 2.5.dp else 1.dp, col, RoundedCornerShape(14.dp))
+                                            .clickable(enabled = slot != null) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                engine.selectSlot(i)
+                                            }
+                                            .testTag("powerup_slot_$i"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (slot != null) {
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                Icon(powerUpIcon(slot.type), contentDescription = stringResource(R.string.cd_powerup_slot), tint = col, modifier = Modifier.size(22.dp))
+                                                Text(
+                                                    text = if (slot.charges > 1) "${slot.type.shortLabel} x${slot.charges}" else slot.type.shortLabel,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = Color.White
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Bottom Touch Controls Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (controlMode == ControlMode.TOUCH) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                SteeringHoldButton(
+                                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDesc = stringResource(R.string.cd_steer_left),
+                                    tag = "steer_left_button",
+                                    onHeld = { engine.steerLeftHeld = it }
+                                )
+                                SteeringHoldButton(
+                                    icon = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDesc = stringResource(R.string.cd_steer_right),
+                                    tag = "steer_right_button",
+                                    onHeld = { engine.steerRightHeld = it }
+                                )
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(ObsidianBg.copy(alpha = 0.6f))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Text("INCLINEZ POUR TOURNER", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                            }
+                        }
+
+                        // Drift / Brake Thumb Button
+                        Box(
+                            modifier = Modifier
+                                .height(64.dp)
+                                .width(116.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (hud.driftActive) PlasmaMagenta.copy(alpha = 0.7f) else ObsidianBg.copy(alpha = 0.74f))
+                                .border(2.dp, PlasmaMagenta, RoundedCornerShape(16.dp))
+                                .pointerInteropFilter { event ->
+                                    when (event.action) {
+                                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                                            engine.driftHeld = true
+                                            true
+                                        }
+                                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                            engine.driftHeld = false
+                                            true
+                                        }
+                                        else -> false
+                                    }
+                                }
+                                .testTag("drift_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("DRIFT", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+                        }
+                    }
+                }
+            }
+        }
+
+        // PAUSE OVERLAY
+        if (hud.paused && !hud.finished) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(ObsidianBg.copy(alpha = 0.80f)),
+                contentAlignment = Alignment.Center
+            ) {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(0.62f),
+                    borderColor = NeonCyan
+                ) {
+                    Text("PAUSE", style = MaterialTheme.typography.headlineLarge, color = NeonCyan, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(10.dp))
+                    NeonActionButton("Reprendre", Icons.Filled.PlayArrow, testTag = "pause_resume_button", onClick = { engine.isPaused = false }, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        NeonActionButton(
+                            text = if (musicMuted) "Mus. Off" else "Mus. On",
+                            icon = if (musicMuted) Icons.Filled.MusicOff else Icons.Filled.MusicNote,
+                            accent = NitroAmber,
+                            secondaryAccent = NeonCyan,
+                            testTag = "pause_music_button",
+                            onClick = { viewModel.toggleMusic() },
+                            modifier = Modifier.weight(1f)
+                        )
+                        NeonActionButton(
+                            text = if (sfxMuted) "SFX Off" else "SFX On",
+                            icon = if (sfxMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                            accent = NeonCyan,
+                            secondaryAccent = PlasmaMagenta,
+                            testTag = "pause_mute_button",
+                            onClick = { viewModel.toggleSfx() },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    NeonActionButton(
+                        text = "Quitter",
+                        accent = DangerCrimson,
+                        secondaryAccent = PlasmaMagenta,
+                        testTag = "pause_exit_button",
+                        onClick = { viewModel.navigateBack() },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+
+        // FINISH PODIUM OVERLAY
+        if (hud.finished && hud.outcome != null) {
+            val out = hud.outcome!!
+            val win = out.position == 1
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(ObsidianBg.copy(alpha = 0.86f)),
+                contentAlignment = Alignment.Center
+            ) {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(0.68f),
+                    borderColor = if (win) NitroAmber else NeonCyan,
+                    accentGlow = if (win) NitroAmber else NeonCyan
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.EmojiEvents,
+                            contentDescription = null,
+                            tint = if (win) NitroAmber else NeonCyan,
+                            modifier = Modifier.size(34.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = if (win) "VICTOIRE !" else "${out.position}e PLACE",
+                                style = MaterialTheme.typography.headlineLarge,
+                                color = if (win) NitroAmber else TextPrimary
+                            )
+                            Text(
+                                text = "Temps : ${formatRaceTime(out.raceTimeMs)}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = NeonCyan
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        HeaderStatPill("Crédits", "+${out.creditsEarned}", NitroAmber, Modifier.weight(1f))
+                        HeaderStatPill("Fans", "+${out.fansEarned}", PlasmaMagenta, Modifier.weight(1f))
+                        HeaderStatPill("XP", "+${out.xpEarned}", NeonEmerald, Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Dérapage : ${out.driftScore} pts • Destructions : ${out.takedowns}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        if (config.onlineRoomId == null) {
+                            NeonActionButton(
+                                text = "Recommencer",
+                                icon = Icons.Filled.Refresh,
+                                accent = NeonCyan,
+                                secondaryAccent = PlasmaMagenta,
+                                testTag = "finish_restart_button",
+                                onClick = { viewModel.launchQuickRace(config.trackId) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        NeonActionButton(
+                            text = "Continuer",
+                            icon = Icons.Filled.PlayArrow,
+                            accent = NeonEmerald,
+                            secondaryAccent = NeonCyan,
+                            testTag = "finish_continue_button",
+                            onClick = { viewModel.navigateBack() },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun SteeringHoldButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDesc: String,
+    tag: String,
+    onHeld: (Boolean) -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(70.dp)
+            .clip(CircleShape)
+            .background(ObsidianBg.copy(alpha = 0.72f))
+            .border(2.dp, NeonCyan.copy(alpha = 0.85f), CircleShape)
+            .pointerInteropFilter { event ->
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                        onHeld(true)
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        onHeld(false)
+                        true
+                    }
+                    else -> false
+                }
+            }
+            .testTag(tag),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = contentDesc, tint = NeonCyan, modifier = Modifier.size(30.dp))
+    }
+}
