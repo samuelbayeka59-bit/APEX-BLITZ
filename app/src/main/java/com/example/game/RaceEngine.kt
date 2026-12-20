@@ -668,22 +668,22 @@ class RaceEngine(
                     r.velX -= flatRight.x * (vIntoWall * (1f + bounce) * sideSign)
                     r.velZ -= flatRight.z * (vIntoWall * (1f + bounce) * sideSign)
 
-                    // Gently nudge heading along wall tangent when scraping hard so car doesn't glue forever
+                    // Smoothly guide heading along wall tangent when scraping so car doesn't glue & stall
                     val wallYaw = atan2(flatFwd.x, flatFwd.z)
                     val angErr = wrapAngle(wallYaw - r.headingRad)
-                    r.headingRad = wrapAngle(r.headingRad + angErr * (dt * (4.5f + impactRatio * 6f)).coerceAtMost(0.45f))
+                    r.headingRad = wrapAngle(r.headingRad + angErr * (dt * (5.5f + impactRatio * 7f)).coerceAtMost(0.55f))
 
-                    if (r.lastHitCooldown <= 0f && vIntoWall > 4.5f) {
-                        val hardImpact = impactRatio > 0.45f && vIntoWall > 9.5f
-                        r.speedMs *= if (hardImpact) 0.42f else 0.72f
-                        applyDamage(r, if (hardImpact) 12f else 4.5f, pushLateral = 0f, isWall = true)
-                        r.lastHitCooldown = 0.45f
+                    if (r.lastHitCooldown <= 0f && vIntoWall > 6.0f) {
+                        val hardImpact = impactRatio > 0.60f && vIntoWall > 14.0f
+                        r.speedMs *= if (hardImpact) 0.58f else 0.84f
+                        applyDamage(r, if (hardImpact) 11f else 3.5f, pushLateral = 0f, isWall = true)
+                        r.lastHitCooldown = 0.52f
                         if (r.isPlayer) {
-                            shakeIntensity = maxOf(shakeIntensity, if (hardImpact) 0.55f else 0.22f)
+                            shakeIntensity = maxOf(shakeIntensity, if (hardImpact) 0.48f else 0.18f)
                             audio.playImpact()
                         }
                     } else {
-                        r.speedMs *= (1f - dt * 1.8f).coerceAtLeast(0.84f)
+                        r.speedMs *= (1f - dt * 0.9f).coerceAtLeast(0.92f)
                     }
                     // Emit bright thin sparks at the guardrail scrape point
                     val spX = r.worldX + flatRight.x * sideSign * 1.0f

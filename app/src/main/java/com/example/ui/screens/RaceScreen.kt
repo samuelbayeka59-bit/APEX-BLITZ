@@ -8,10 +8,15 @@ import android.hardware.SensorManager
 import android.opengl.GLSurfaceView
 import android.view.MotionEvent
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -73,6 +78,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -86,6 +92,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.ControlMode
@@ -232,7 +241,24 @@ fun RaceScreen(
         }
     }
 
-    // Optional Gyroscope/Accelerometer steering listener
+    // Separate GLSurfaceView lifecycle from controlMode so switching controllers NEVER pauses/freezes OpenGL!
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> glViewRef?.onResume()
+                Lifecycle.Event.ON_PAUSE -> glViewRef?.onPause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            glViewRef?.onPause()
+        }
+    }
+
+    // Optional Gyroscope/Accelerometer steering listener (ONLY manages the sensor, never glViewRef!)
     DisposableEffect(controlMode) {
         val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
         val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
@@ -245,10 +271,11 @@ fun RaceScreen(
         }
         if (controlMode == ControlMode.TILT && accel != null) {
             sm.registerListener(listener, accel, SensorManager.SENSOR_DELAY_GAME)
+        } else {
+            engine.tiltSteerValue = 0f
         }
         onDispose {
             sm.unregisterListener(listener)
-            glViewRef?.onPause()
         }
     }
 
@@ -692,12 +719,18 @@ fun RaceScreen(
                             }
                         }
 
-                        // Right side: Brake/Drift pedal + Manual Accelerate pedal (no auto-gas!)
+                        // Right side: Brake/Drift pedal + Manual Accelerate pedal (true multi-touch isolated per button!)
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.Bottom
                         ) {
                             var brakePressed by remember { mutableStateOf(false) }
+                            DisposableEffect(Unit) {
+                                onDispose {
+                                    engine.brakeHeld = false
+                                    engine.driftHeld = false
+                                }
+                            }
                             Box(
                                 modifier = Modifier
                                     .height(62.dp)
@@ -705,21 +738,23 @@ fun RaceScreen(
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(if (brakePressed || hud.driftActive) PlasmaMagenta.copy(alpha = 0.72f) else ObsidianBg.copy(alpha = 0.76f))
                                     .border(2.dp, PlasmaMagenta, RoundedCornerShape(16.dp))
-                                    .pointerInteropFilter { event ->
-                                        when (event.action) {
-                                            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                                                brakePressed = true
-                                                engine.brakeHeld = true
-                                                engine.driftHeld = true
-                                                true
-                                            }
-                                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                    .pointerInput(Unit) {
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            down.consume()
+                                            brakePressed = true
+                                            engine.brakeHeld = true
+                                            engine.driftHeld = true
+                                            try {
+                                                do {
+                                                    val ev = awaitPointerEvent()
+                                                    val active = ev.changes.firstOrNull { it.id == down.id }
+                                                } while (active != null && active.pressed)
+                                            } finally {
                                                 brakePressed = false
                                                 engine.brakeHeld = false
                                                 engine.driftHeld = false
-                                                true
                                             }
-                                            else -> false
                                         }
                                     }
                                     .testTag("drift_button"),
@@ -732,6 +767,11 @@ fun RaceScreen(
                             }
 
                             var gasPressed by remember { mutableStateOf(false) }
+                            DisposableEffect(Unit) {
+                                onDispose {
+                                    engine.throttleHeld = false
+                                }
+                            }
                             Box(
                                 modifier = Modifier
                                     .height(84.dp)
@@ -739,19 +779,21 @@ fun RaceScreen(
                                     .clip(RoundedCornerShape(18.dp))
                                     .background(if (gasPressed) NeonEmerald.copy(alpha = 0.72f) else ObsidianBg.copy(alpha = 0.78f))
                                     .border(2.5.dp, NeonEmerald, RoundedCornerShape(18.dp))
-                                    .pointerInteropFilter { event ->
-                                        when (event.action) {
-                                            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                                                gasPressed = true
-                                                engine.throttleHeld = true
-                                                true
-                                            }
-                                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                    .pointerInput(Unit) {
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            down.consume()
+                                            gasPressed = true
+                                            engine.throttleHeld = true
+                                            try {
+                                                do {
+                                                    val ev = awaitPointerEvent()
+                                                    val active = ev.changes.firstOrNull { it.id == down.id }
+                                                } while (active != null && active.pressed)
+                                            } finally {
                                                 gasPressed = false
                                                 engine.throttleHeld = false
-                                                true
                                             }
-                                            else -> false
                                         }
                                     }
                                     .testTag("throttle_button"),
@@ -1148,7 +1190,6 @@ private fun formatGapMs(gapMs: Long): String {
     return "${secs}.${tenths}s"
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun SteeringHoldButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -1156,29 +1197,37 @@ private fun SteeringHoldButton(
     tag: String,
     onHeld: (Boolean) -> Unit
 ) {
+    var pressed by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        onDispose { onHeld(false) }
+    }
     Box(
         modifier = Modifier
-            .size(70.dp)
+            .size(72.dp)
             .clip(CircleShape)
-            .background(ObsidianBg.copy(alpha = 0.72f))
-            .border(2.dp, NeonCyan.copy(alpha = 0.85f), CircleShape)
-            .pointerInteropFilter { event ->
-                when (event.action) {
-                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                        onHeld(true)
-                        true
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            .background(if (pressed) NeonCyan.copy(alpha = 0.36f) else ObsidianBg.copy(alpha = 0.72f))
+            .border(2.dp, NeonCyan.copy(alpha = if (pressed) 1f else 0.85f), CircleShape)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    pressed = true
+                    onHeld(true)
+                    try {
+                        do {
+                            val ev = awaitPointerEvent()
+                            val active = ev.changes.firstOrNull { it.id == down.id }
+                        } while (active != null && active.pressed)
+                    } finally {
+                        pressed = false
                         onHeld(false)
-                        true
                     }
-                    else -> false
                 }
             }
             .testTag(tag),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = contentDesc, tint = NeonCyan, modifier = Modifier.size(30.dp))
+        Icon(icon, contentDescription = contentDesc, tint = if (pressed) Color.White else NeonCyan, modifier = Modifier.size(30.dp))
     }
 }
 
@@ -1211,40 +1260,78 @@ private fun ControlChoiceCard(
     }
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun SteeringJoystick(
     onSteerChange: (Float) -> Unit
 ) {
-    var knobFracX by remember { mutableStateOf(0f) }
-    var knobFracY by remember { mutableStateOf(0f) }
+    var targetX by remember { mutableStateOf(0f) }
+    var targetY by remember { mutableStateOf(0f) }
+    var isDragging by remember { mutableStateOf(false) }
     var sizePx by remember { mutableStateOf(androidx.compose.ui.unit.IntSize(300, 300)) }
+
+    // Smoothly spring the handle straight back to exact center (0, 0) the instant the thumb lifts!
+    val animatedX by animateFloatAsState(
+        targetValue = targetX,
+        animationSpec = if (isDragging) spring(stiffness = Spring.StiffnessHigh) else spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "joystick_x"
+    )
+    val animatedY by animateFloatAsState(
+        targetValue = targetY,
+        animationSpec = if (isDragging) spring(stiffness = Spring.StiffnessHigh) else spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "joystick_y"
+    )
+
+    DisposableEffect(Unit) {
+        onDispose {
+            targetX = 0f
+            targetY = 0f
+            onSteerChange(0f)
+        }
+    }
+
     Box(
         modifier = Modifier
-            .size(116.dp)
+            .size(120.dp)
             .clip(CircleShape)
             .background(ObsidianBg.copy(alpha = 0.65f))
-            .border(2.dp, NeonEmerald.copy(alpha = 0.72f), CircleShape)
+            .border(2.dp, NeonEmerald.copy(alpha = if (isDragging) 1f else 0.72f), CircleShape)
             .onSizeChanged { sizePx = it }
-            .pointerInteropFilter { event ->
-                val halfW = (sizePx.width * 0.5f).coerceAtLeast(1f)
-                val halfH = (sizePx.height * 0.5f).coerceAtLeast(1f)
-                when (event.action) {
-                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                        val normX = ((event.x - halfW) / (halfW * 0.78f)).coerceIn(-1f, 1f)
-                        val normY = ((event.y - halfH) / (halfH * 0.78f)).coerceIn(-0.45f, 0.45f)
-                        knobFracX = normX
-                        knobFracY = normY
-                        onSteerChange(normX)
-                        true
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    isDragging = true
+                    fun applyPos(pos: Offset) {
+                        val halfW = (sizePx.width * 0.5f).coerceAtLeast(1f)
+                        val halfH = (sizePx.height * 0.5f).coerceAtLeast(1f)
+                        val rawX = ((pos.x - halfW) / (halfW * 0.80f)).coerceIn(-1f, 1f)
+                        val rawY = ((pos.y - halfH) / (halfH * 0.80f)).coerceIn(-0.40f, 0.40f)
+                        // Subtle deadzone + progressive sensitivity curve for smooth straight driving
+                        val absX = kotlin.math.abs(rawX)
+                        val curvedSteer = if (absX < 0.08f) 0f else {
+                            val t = ((absX - 0.08f) / 0.92f).coerceIn(0f, 1f)
+                            kotlin.math.sign(rawX) * (t * t * 0.60f + t * 0.40f)
+                        }
+                        targetX = rawX
+                        targetY = rawY
+                        onSteerChange(curvedSteer)
                     }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        knobFracX = 0f
-                        knobFracY = 0f
+                    applyPos(down.position)
+                    try {
+                        do {
+                            val ev = awaitPointerEvent()
+                            val active = ev.changes.firstOrNull { it.id == down.id }
+                            if (active != null && active.pressed) {
+                                active.consume()
+                                applyPos(active.position)
+                            }
+                        } while (active != null && active.pressed)
+                    } finally {
+                        isDragging = false
+                        targetX = 0f
+                        targetY = 0f
                         onSteerChange(0f)
-                        true
                     }
-                    else -> false
                 }
             }
             .testTag("steering_joystick"),
@@ -1258,9 +1345,16 @@ private fun SteeringJoystick(
                 radius = size.width * 0.38f,
                 center = c
             )
-            val knob = Offset(c.x + knobFracX * maxMove, c.y + knobFracY * maxMove * 0.4f)
+            // Subtle center guide ring so the neutral deadzone is clearly visible
             drawCircle(
-                color = NeonEmerald.copy(alpha = 0.92f),
+                color = Color.White.copy(alpha = 0.22f),
+                radius = size.width * 0.08f,
+                center = c,
+                style = Stroke(width = 2f)
+            )
+            val knob = Offset(c.x + animatedX * maxMove, c.y + animatedY * maxMove * 0.35f)
+            drawCircle(
+                color = NeonEmerald.copy(alpha = if (isDragging) 1f else 0.88f),
                 radius = size.width * 0.20f,
                 center = knob
             )
