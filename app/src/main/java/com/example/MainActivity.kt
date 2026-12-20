@@ -73,9 +73,19 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun ApexBlitzRoot() {
+    val context = LocalContext.current
+    val sessionPrefs = remember {
+        context.getSharedPreferences("apex_blitz_session", android.content.Context.MODE_PRIVATE)
+    }
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-    var isNexusVerified by remember { mutableStateOf(false) }
-    var verifiedDisplayName by remember { mutableStateOf<String?>(null) }
+    var isNexusVerified by remember {
+        val u = Firebase.auth.currentUser
+        val cachedUid = sessionPrefs.getString("verified_uid", null)
+        mutableStateOf(u != null && cachedUid == u.uid)
+    }
+    var verifiedDisplayName by remember {
+        mutableStateOf(sessionPrefs.getString("verified_display_name", null))
+    }
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -96,6 +106,13 @@ private fun ApexBlitzRoot() {
     if (user == null || !isNexusVerified) {
         AuthScreen(
             onAuthSuccess = { displayName ->
+                val activeUid = Firebase.auth.currentUser?.uid
+                if (activeUid != null) {
+                    sessionPrefs.edit()
+                        .putString("verified_uid", activeUid)
+                        .putString("verified_display_name", displayName)
+                        .apply()
+                }
                 verifiedDisplayName = displayName
                 currentUser = Firebase.auth.currentUser
                 isNexusVerified = true
@@ -125,6 +142,7 @@ private fun ApexBlitzRoot() {
             ApexBlitzAuthenticatedApp(
                 viewModel = viewModel,
                 onSignedOut = {
+                    sessionPrefs.edit().clear().apply()
                     isNexusVerified = false
                     verifiedDisplayName = null
                 }

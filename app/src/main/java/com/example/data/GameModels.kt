@@ -6,11 +6,23 @@ import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 
-enum class TrackId(val label: String, val subtitle: String) {
-    NEON_BAY("Baie Néon", "Autoroute côtière nocturne"),
-    CANYON_RUN("Canyon Crépuscule", "Virages en épingle au coucher du soleil"),
-    MIDNIGHT_DOCKS("Docks Minuit", "Zone portuaire industrielle"),
-    REDLINE_GORGE("Gorge Ligne Rouge", "Descente alpine haute vitesse");
+enum class TrackId(
+    val label: String,
+    val subtitle: String,
+    val timeLabel: String,
+    val featureTags: List<String>,
+    val hasTunnel: Boolean,
+    val hasBridge: Boolean,
+    val hasRain: Boolean
+) {
+    NEON_BAY("Baie Néon", "Autoroute côtière nocturne", "Nuit", listOf("Pont", "Tunnel"), true, true, false),
+    CANYON_RUN("Canyon Crépuscule", "Virages en épingle au coucher du soleil", "Crépuscule", listOf("Tunnel", "Falaise"), true, false, false),
+    MIDNIGHT_DOCKS("Docks Minuit", "Zone portuaire industrielle", "Minuit", listOf("Pont", "Pluie"), false, true, true),
+    REDLINE_GORGE("Gorge Ligne Rouge", "Descente alpine haute vitesse", "Soir", listOf("Tunnel", "Pont"), true, true, false),
+    METRO_TUNNEL("Tunnel Métro", "Galeries souterraines illuminées", "Souterrain", listOf("Grand Tunnel"), true, false, false),
+    SKY_BRIDGE("Pont Suspendu", "Viaduc géant au-dessus de l'océan", "Aube", listOf("Grand Pont", "Mer"), false, true, false),
+    SOLAR_DESERT("Autoroute Solaire", "Ligne droite désertique dorée", "Jour", listOf("Panneaux", "Sable"), false, true, false),
+    STORM_COAST("Côte Orageuse", "Corniche sous la pluie et l'orage", "Orage", listOf("Pluie", "Tunnel", "Pont"), true, true, true);
 
     companion object {
         fun fromRaw(raw: String): TrackId = entries.firstOrNull { it.name == raw } ?: NEON_BAY
@@ -25,9 +37,9 @@ enum class PowerUpType(
     val canFireRear: Boolean
 ) {
     NITRO("Nitro", "NTR", 0xFF00E5FF, 1, false),
-    SHUNT("Shunt", "SHN", 0xFFFF1E8A, 1, true),
-    BOLT("Éclair", "BLT", 0xFF9C4DFF, 3, true),
-    BARGE("Onde", "BRG", 0xFFFF9E00, 1, false),
+    SHUNT("Missile", "MSL", 0xFFFF1E8A, 1, true),
+    BOLT("Éclair", "BLT", 0xFFB366FF, 3, true),
+    BARGE("Onde", "OND", 0xFFFF9E00, 1, false),
     MINE("Mine", "MIN", 0xFFFF3358, 1, true),
     SHIELD("Bouclier", "SHD", 0xFF7CE8FF, 1, false),
     REPAIR("Réparation", "REP", 0xFF00E676, 1, false),
@@ -52,7 +64,11 @@ enum class BodyStyle {
     MUSCLE_BEAST,
     PROTO_X,
     CYBER_GT,
-    TRACK_MONSTER
+    TRACK_MONSTER,
+    DRIFT_COUPE,
+    RALLY_HATCH,
+    ARMORED_SUV,
+    FORMULA_OPEN
 }
 
 data class CarSpec(
@@ -66,6 +82,7 @@ data class CarSpec(
     val baseAccel: Float,      // 0..100
     val baseHandling: Float,   // 0..100
     val baseArmor: Float,      // 0..100
+    val baseNitro: Float,      // 0..100
     val defaultPaint: String,
     val defaultRim: String,
     val defaultUnderglow: String
@@ -76,7 +93,7 @@ data class TrackDef(
     val difficulty: Int,       // 1..4
     val defaultLaps: Int,
     val trackLengthM: Int,
-    val ambientTheme: Int      // 0=night harbor, 1=dusk canyon, 2=midnight docks, 3=alpine sunset
+    val ambientTheme: Int      // 0=night harbor, 1=dusk canyon, 2=midnight docks, 3=alpine sunset, 4=metro, 5=sky bridge, 6=solar day, 7=storm coast
 )
 
 data class CareerEventDef(
@@ -216,6 +233,32 @@ data class LeaderboardEntry(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+@Keep
+@IgnoreExtraProperties
+data class FriendCode(
+    @DocumentId val id: String = "",
+    val code: String = "",
+    val ownerUid: String = "",
+    val ownerName: String = "Pilote",
+    val gamePlayerId: String = "",
+    val carName: String = "APEX GT-R",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class FriendEntry(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val friendUid: String = "",
+    val friendName: String = "Pilote",
+    val friendCode: String = "",
+    val friendCarName: String = "APEX GT-R",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
 sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
     data class Success<T>(val data: T) : UiState<T>
@@ -231,7 +274,9 @@ data class RaceConfig(
     val onlineRoomId: String? = null,
     val isOnlineHost: Boolean = false,
     val onlineMemberUids: List<String> = emptyList(),
-    val playerName: String = "Pilote"
+    val playerName: String = "Pilote",
+    val isFriendlyRace: Boolean = false,
+    val totalRacersCount: Int = 10
 )
 
 data class RaceOutcome(

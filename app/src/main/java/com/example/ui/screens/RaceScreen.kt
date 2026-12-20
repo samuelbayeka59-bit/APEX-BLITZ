@@ -320,19 +320,36 @@ fun RaceScreen(
                     // Armor / Integrity bar
                     Box(
                         modifier = Modifier
-                            .width(150.dp)
-                            .height(8.dp)
+                            .width(156.dp)
+                            .height(9.dp)
                             .clip(RoundedCornerShape(4.dp))
                             .background(ObsidianBg.copy(alpha = 0.8f))
                             .border(1.dp, CarbonBorder, RoundedCornerShape(4.dp))
                     ) {
-                        val barColor = if (hud.integrityRatio > 0.45f) NeonEmerald else DangerCrimson
+                        val barColor = when {
+                            hud.integrityRatio > 0.55f -> NeonEmerald
+                            hud.integrityRatio > 0.28f -> NitroAmber
+                            else -> DangerCrimson
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(hud.integrityRatio)
-                                .height(8.dp)
+                                .height(9.dp)
                                 .background(barColor)
                         )
+                    }
+                    // Context badges: tunnel/bridge, online pack size
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        if (config.onlineRoomId != null) {
+                            MiniBadge(
+                                if (config.isFriendlyRace) "AMICAL • ${hud.totalRacers} PILOTES"
+                                else "EN LIGNE • ${hud.totalRacers} PILOTES",
+                                NeonCyan
+                            )
+                        }
+                        if (hud.inTunnel) MiniBadge("TUNNEL", NitroAmber)
+                        if (hud.onBridge) MiniBadge("PONT", PlasmaMagenta)
+                        if (hud.slipstreamActive) MiniBadge("ASPIRATION !", NeonEmerald)
                     }
                 }
 
@@ -401,11 +418,20 @@ fun RaceScreen(
                         style = MaterialTheme.typography.displayLarge.copy(fontSize = 68.sp),
                         color = if (hud.countdownValue == 0) NeonEmerald else NitroAmber
                     )
+                } else if (hud.isWrecked) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50.dp))
+                            .background(DangerCrimson.copy(alpha = 0.90f))
+                            .padding(horizontal = 18.dp, vertical = 7.dp)
+                    ) {
+                        Text("VÉHICULE DÉTRUIT • RELANCE...", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                    }
                 } else if (hud.fanPopup != null) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50.dp))
-                            .background(PlasmaMagenta.copy(alpha = 0.85f))
+                            .background(PlasmaMagenta.copy(alpha = 0.88f))
                             .padding(horizontal = 16.dp, vertical = 6.dp)
                     ) {
                         Text(hud.fanPopup ?: "", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
@@ -513,7 +539,11 @@ fun RaceScreen(
                                     ) {
                                         if (slot != null) {
                                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                Icon(powerUpIcon(slot.type), contentDescription = stringResource(R.string.cd_powerup_slot), tint = col, modifier = Modifier.size(22.dp))
+                                                PowerUpGlyphCanvas(
+                                                    type = slot.type,
+                                                    accent = col,
+                                                    modifier = Modifier.size(if (active) 30.dp else 24.dp)
+                                                )
                                                 Text(
                                                     text = if (slot.charges > 1) "${slot.type.shortLabel} x${slot.charges}" else slot.type.shortLabel,
                                                     style = MaterialTheme.typography.labelSmall,
@@ -753,5 +783,18 @@ private fun SteeringHoldButton(
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription = contentDesc, tint = NeonCyan, modifier = Modifier.size(30.dp))
+    }
+}
+
+@Composable
+private fun MiniBadge(text: String, accent: Color) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(ObsidianBg.copy(alpha = 0.78f))
+            .border(1.dp, accent.copy(alpha = 0.75f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+    ) {
+        Text(text, style = MaterialTheme.typography.labelSmall, color = accent, maxLines = 1)
     }
 }

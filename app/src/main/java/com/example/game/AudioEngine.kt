@@ -65,6 +65,10 @@ class AudioEngine {
         BodyStyle.PROTO_X -> EngineProfile(88f, 315f, 2.5f, 0.30f, 1.5f, 0.55f, 7)
         BodyStyle.CYBER_GT -> EngineProfile(96f, 360f, 4.0f, 0.22f, 1.3f, 0.72f, 6)
         BodyStyle.TRACK_MONSTER -> EngineProfile(64f, 250f, 2.0f, 0.50f, 2.8f, 0.38f, 6)
+        BodyStyle.DRIFT_COUPE -> EngineProfile(68f, 265f, 2.5f, 0.38f, 2.3f, 0.62f, 6)
+        BodyStyle.RALLY_HATCH -> EngineProfile(62f, 240f, 2.0f, 0.42f, 2.6f, 0.68f, 6)
+        BodyStyle.ARMORED_SUV -> EngineProfile(38f, 142f, 1.5f, 0.72f, 3.4f, 0.18f, 5)
+        BodyStyle.FORMULA_OPEN -> EngineProfile(115f, 420f, 3.5f, 0.18f, 1.4f, 0.85f, 8)
     }
 
     // --- MUSIC CONTROL ---
@@ -246,6 +250,62 @@ class AudioEngine {
             padRoots = doubleArrayOf(185.0, 185.0, 146.83, 164.81),
             bright = 1.0f,
             kickPunch = 1.0f
+        )
+        TrackId.METRO_TUNNEL -> TrackScore(
+            bpm = 142.0,
+            bassNotes = doubleArrayOf(
+                65.41, 65.41, 98.0, 65.41, 77.78, 77.78, 98.0, 116.54,
+                58.27, 58.27, 87.31, 58.27, 73.42, 73.42, 87.31, 98.0
+            ),
+            leadNotes = doubleArrayOf(
+                261.63, 0.0, 392.0, 311.13, 0.0, 466.16, 392.0, 311.13,
+                523.25, 0.0, 466.16, 392.0, 311.13, 0.0, 392.0, 523.25
+            ),
+            padRoots = doubleArrayOf(130.81, 155.56, 116.54, 146.83),
+            bright = 0.88f,
+            kickPunch = 1.05f
+        )
+        TrackId.SKY_BRIDGE -> TrackScore(
+            bpm = 134.0,
+            bassNotes = doubleArrayOf(
+                123.47, 123.47, 146.83, 123.47, 98.0, 98.0, 123.47, 146.83,
+                110.0, 110.0, 130.81, 146.83, 98.0, 98.0, 110.0, 123.47
+            ),
+            leadNotes = doubleArrayOf(
+                493.88, 659.25, 0.0, 739.99, 659.25, 587.33, 493.88, 0.0,
+                587.33, 0.0, 739.99, 880.0, 739.99, 659.25, 587.33, 493.88
+            ),
+            padRoots = doubleArrayOf(246.94, 196.0, 220.0, 196.0),
+            bright = 0.96f,
+            kickPunch = 0.88f
+        )
+        TrackId.SOLAR_DESERT -> TrackScore(
+            bpm = 138.0,
+            bassNotes = doubleArrayOf(
+                110.0, 110.0, 146.83, 110.0, 130.81, 130.81, 146.83, 164.81,
+                98.0, 98.0, 130.81, 98.0, 110.0, 110.0, 130.81, 146.83
+            ),
+            leadNotes = doubleArrayOf(
+                440.0, 587.33, 659.25, 0.0, 783.99, 659.25, 587.33, 440.0,
+                523.25, 0.0, 659.25, 783.99, 659.25, 587.33, 523.25, 440.0
+            ),
+            padRoots = doubleArrayOf(220.0, 261.63, 196.0, 220.0),
+            bright = 1.0f,
+            kickPunch = 0.92f
+        )
+        TrackId.STORM_COAST -> TrackScore(
+            bpm = 146.0,
+            bassNotes = doubleArrayOf(
+                82.41, 82.41, 98.0, 110.0, 73.42, 73.42, 98.0, 123.47,
+                65.41, 65.41, 82.41, 98.0, 73.42, 92.5, 110.0, 123.47
+            ),
+            leadNotes = doubleArrayOf(
+                659.25, 0.0, 587.33, 493.88, 659.25, 783.99, 0.0, 659.25,
+                587.33, 493.88, 440.0, 0.0, 493.88, 587.33, 659.25, 783.99
+            ),
+            padRoots = doubleArrayOf(164.81, 146.83, 130.81, 185.0),
+            bright = 0.92f,
+            kickPunch = 1.05f
         )
     }
 

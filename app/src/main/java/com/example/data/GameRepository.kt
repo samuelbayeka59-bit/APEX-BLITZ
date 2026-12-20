@@ -51,6 +51,8 @@ class GameRepository(
     private fun playersCol() = gameDoc().collection("players")
     private fun roomsCol() = gameDoc().collection("onlineRooms")
     private fun leaderboardCol() = gameDoc().collection("leaderboard")
+    private fun friendCodesCol() = gameDoc().collection("friendCodes")
+    private fun friendsCol(userId: String) = playersCol().document(userId).collection("friends")
 
     private fun requireUserId(): String =
         auth.currentUser?.uid
@@ -702,7 +704,7 @@ class GameRepository(
                     else -> 1L
                 }
                 val safeTime = outcome.raceTimeMs.coerceIn(1000L, 3_600_000L)
-                val safePos = outcome.position.coerceIn(1, 8).toLong()
+                val safePos = outcome.position.coerceIn(1, 10).toLong()
                 if (!existing.exists()) {
                     batch.set(
                         resRef,
@@ -822,7 +824,7 @@ class GameRepository(
                     "hostName" to safeHost,
                     "trackId" to trackId.name,
                     "laps" to laps.coerceIn(1, 5).toLong(),
-                    "maxPlayers" to maxPlayers.coerceIn(2, 6).toLong(),
+                    "maxPlayers" to maxPlayers.coerceIn(2, 10).toLong(),
                     "status" to "waiting",
                     "memberUids" to listOf(uid),
                     "createdAt" to FieldValue.serverTimestamp(),
@@ -975,7 +977,7 @@ class GameRepository(
                     "shieldActive" to shieldActive,
                     "finished" to finished,
                     "finishTimeMs" to finishTimeMs.coerceIn(0L, 3_600_000L),
-                    "memberUids" to memberUids.take(6),
+                    "memberUids" to memberUids.take(10),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -1052,10 +1054,238 @@ class GameRepository(
         "shieldActive" to false,
         "finished" to false,
         "finishTimeMs" to 0L,
-        "memberUids" to memberUids.take(6),
+        "memberUids" to memberUids.take(10),
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
     )
+
+    /**
+     * Real Firebase 10-player matchmaking:
+     * Searches waiting onlineRooms with open seats (< maxPlayers, <= 10).
+     * Joins the fullest waiting room with real players, or creates a new 10-player room.
+     */
+    suspend fun findOrCreateMatchmakingRoom(
+        userId: String,
+        displayName: String,
+        preferredTrack: TrackId,
+        car: OwnedCar
+    ): Result<String> {
+        val path = "games/$gameSlug/onlineRooms"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            val waitingSnap = roomsCol()
+                .whereEqualTo("status", "waiting")
+                .limit(25)
+                .get()
+                .await()
+            val waitingRooms = waitingSnap.toObjects(
+                OnlineRoom::class.java,
+                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+            ).filter {
+                !it.roomName.startsWith("Amical •") &&
+                    it.memberUids.size < it.maxPlayers.toInt().coerceAtMost(10) &&
+                    uid !in it.memberUids
+            }.sortedByDescending { it.memberUids.size }
+
+            val candidate = waitingRooms.firstOrNull { it.roomName.startsWith("Match 10J") }
+                ?: waitingRooms.firstOrNull()
+
+            if (candidate != null) {
+                val joinRes = joinOnlineRoom(userId, displayName, candidate, car)
+                if (joinRes.isSuccess) return Result.success(candidate.id)
+            }
+
+            createOnlineRoom(
+                userId = userId,
+                hostName = displayName,
+                roomName = "Match 10J • ${preferredTrack.label.take(20)}",
+                trackId = preferredTrack,
+                laps = 2,
+                maxPlayers = 10,
+                car = car
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    // --- FRIENDS & FRIEND CODES (100% ONLINE) ---
+
+    fun observeFriends(userId: String): Flow<List<FriendEntry>> = flow {
+        val path = "games/$gameSlug/players/$userId/friends"
+        emitAll(
+            friendsCol(userId)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(FriendEntry::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedBy { it.friendName.lowercase(Locale.ROOT) }
+                }
+                .catch { error ->
+                    logStreamError(error, OperationType.LIST, path, userId)
+                    throw error
+                }
+        )
+    }
+
+    fun observeMyFriendCode(userId: String): Flow<FriendCode?> = flow {
+        val path = "games/$gameSlug/friendCodes"
+        emitAll(
+            friendCodesCol()
+                .whereEqualTo("ownerUid", userId)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(FriendCode::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .maxByOrNull { it.updatedAt?.seconds ?: 0L }
+                }
+                .catch { error ->
+                    logStreamError(error, OperationType.LIST, path, userId)
+                    throw error
+                }
+        )
+    }
+
+    private fun buildUniqueFriendCode(): String {
+        val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        val sb = StringBuilder(6)
+        val rng = java.security.SecureRandom()
+        repeat(6) { sb.append(alphabet[rng.nextInt(alphabet.length)]) }
+        return sb.toString()
+    }
+
+    suspend fun generateFriendCode(
+        userId: String,
+        displayName: String,
+        gamePlayerId: String,
+        carName: String
+    ): Result<String> {
+        val path = "games/$gameSlug/friendCodes"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            val existingSnap = friendCodesCol().whereEqualTo("ownerUid", uid).limit(1).get().await()
+            val safeName = sanitizeName(displayName)
+            val safeGameId = gamePlayerId.ifBlank { generateTaggedId("AB", uid) }.take(40)
+            val safeCar = carName.ifBlank { "APEX GT-R" }.take(40)
+            val existingDoc = existingSnap.documents.firstOrNull()
+            if (existingDoc != null) {
+                val existingCode = existingDoc.getString("code") ?: existingDoc.id
+                existingDoc.reference.update(
+                    mapOf(
+                        "ownerName" to safeName,
+                        "carName" to safeCar,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+                return Result.success(existingCode)
+            }
+            val code = buildUniqueFriendCode()
+            friendCodesCol().document(code).set(
+                mapOf(
+                    "code" to code,
+                    "ownerUid" to uid,
+                    "ownerName" to safeName,
+                    "gamePlayerId" to safeGameId,
+                    "carName" to safeCar,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(code)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun redeemFriendCode(
+        userId: String,
+        displayName: String,
+        carName: String,
+        rawCode: String
+    ): Result<FriendEntry> {
+        val normalized = rawCode.trim().uppercase(Locale.ROOT).filter { it.isLetterOrDigit() }
+        val path = "games/$gameSlug/friendCodes/$normalized"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            require(normalized.length in 4..12) { "Code ami invalide (ex: K7M2P9)." }
+            val snap = friendCodesCol().document(normalized).get().await()
+            require(snap.exists()) { "Aucun joueur trouvé avec ce code." }
+            val codeDoc = snap.toObject(FriendCode::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                ?: throw IllegalStateException("Code ami illisible.")
+            require(codeDoc.ownerUid != uid) { "Vous ne pouvez pas ajouter votre propre code." }
+
+            val safeMyName = sanitizeName(displayName)
+            val safeMyCar = carName.ifBlank { "APEX GT-R" }.take(40)
+            val batch = db.batch()
+            // My friends list gets them
+            batch.set(
+                friendsCol(uid).document(codeDoc.ownerUid),
+                mapOf(
+                    "userId" to uid,
+                    "friendUid" to codeDoc.ownerUid,
+                    "friendName" to sanitizeName(codeDoc.ownerName),
+                    "friendCode" to normalized,
+                    "friendCarName" to codeDoc.carName.ifBlank { "APEX GT-R" }.take(40),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            // Their friends list gets me (verified securely by friendCode owner rule)
+            batch.set(
+                friendsCol(codeDoc.ownerUid).document(uid),
+                mapOf(
+                    "userId" to codeDoc.ownerUid,
+                    "friendUid" to uid,
+                    "friendName" to safeMyName,
+                    "friendCode" to normalized,
+                    "friendCarName" to safeMyCar,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
+            Result.success(
+                FriendEntry(
+                    id = codeDoc.ownerUid,
+                    userId = uid,
+                    friendUid = codeDoc.ownerUid,
+                    friendName = sanitizeName(codeDoc.ownerName),
+                    friendCode = normalized,
+                    friendCarName = codeDoc.carName
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun removeFriend(userId: String, friendUid: String): Result<Unit> {
+        val path = "games/$gameSlug/players/$userId/friends/$friendUid"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            val batch = db.batch()
+            batch.delete(friendsCol(uid).document(friendUid))
+            batch.delete(friendsCol(friendUid).document(uid))
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
 
     private fun logStreamError(error: Throwable, op: OperationType, path: String, expectedUid: String) {
         val firestoreError = generateSequence(error) { it.cause }

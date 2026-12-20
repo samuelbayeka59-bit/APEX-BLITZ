@@ -12,7 +12,6 @@ import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.PI
 import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -39,8 +38,13 @@ class Race3DRenderer(
     private var sZenith = 0; private var sHorizon = 0; private var sGlow = 0
 
     private var trackMesh: GlMesh? = null
+    private var structuresMesh: GlMesh? = null
     private var sceneryMesh: GlMesh? = null
-    private var diamondMesh: GlMesh? = null
+    private val powerUpMeshes = HashMap<PowerUpType, GlMesh>()
+    private var barrelMesh: GlMesh? = null
+    private var coneMesh: GlMesh? = null
+    private var missileMesh: GlMesh? = null
+    private var mineMesh: GlMesh? = null
     private var cubeMesh: GlMesh? = null
     private var shieldMesh: GlMesh? = null
     private var ringMesh: GlMesh? = null
@@ -91,16 +95,23 @@ class Race3DRenderer(
         sHorizon = GLES20.glGetUniformLocation(skyProgram, "uHorizonColor")
         sGlow = GLES20.glGetUniformLocation(skyProgram, "uGlowColor")
 
-        diamondMesh = MeshBuilder.buildDiamondMesh()
+        // Prebuild all 8 distinct 3D power-up emblem meshes!
+        PowerUpType.entries.forEach { t -> powerUpMeshes[t] = MeshBuilder.buildPowerUpMesh(t) }
+        barrelMesh = MeshBuilder.buildBarrelMesh()
+        coneMesh = MeshBuilder.buildConeMesh()
+        missileMesh = MeshBuilder.buildMissileMesh()
+        mineMesh = MeshBuilder.buildSpikedMineMesh()
         cubeMesh = MeshBuilder.buildUnitCubeMesh()
         shieldMesh = MeshBuilder.buildShieldDomeMesh()
         ringMesh = MeshBuilder.buildRingMesh(0.76f, 1.0f)
+
         val sky = MeshBuilder.buildSkyDome()
         skyBuf = sky
         skyVertCount = sky.capacity() / 3
 
         if (track != null) {
             trackMesh = MeshBuilder.buildTrackMesh(track)
+            structuresMesh = MeshBuilder.buildStructuresMesh(track)
             sceneryMesh = MeshBuilder.buildSceneryMesh(track)
         }
         lastFrameNs = System.nanoTime()
@@ -132,7 +143,7 @@ class Race3DRenderer(
         if (autoSpin) turntableYawDeg = (turntableYawDeg + dt * 22f) % 360f
         val aspect = viewportW.toFloat() / viewportH.toFloat()
         Matrix.perspectiveM(projMatrix, 0, 42f, aspect, 0.2f, 120f)
-        val camPos = Vec3(0f, 2.35f, 6.2f)
+        val camPos = Vec3(0f, 2.25f, 6.4f)
         Matrix.setLookAtM(viewMatrix, 0, camPos.x, camPos.y, camPos.z, 0f, 0.65f, 0f, 0f, 1f, 0f)
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
@@ -141,16 +152,14 @@ class Race3DRenderer(
         GLES20.glUseProgram(litProgram)
         setLighting(TrackId.NEON_BAY, camPos)
 
-        // Glowing showroom turntable ring underneath the car
         ringMesh?.let { ring ->
             val glow = MeshBuilder.hexToRgb(owned.underglowHex, floatArrayOf(0f, 0.9f, 1f))
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, 0f, 0.02f, 0f)
-            Matrix.scaleM(modelMatrix, 0, 3.25f, 1f, 3.25f)
-            drawMeshTinted(ring, modelMatrix, glow[0], glow[1], glow[2], 0.85f)
+            Matrix.scaleM(modelMatrix, 0, 3.35f, 1f, 3.35f)
+            drawMeshTinted(ring, modelMatrix, glow[0], glow[1], glow[2], 0.88f)
         }
 
-        // Supercar mesh rotated interactively
         val spec = GameCatalog.carById(owned.carModelId)
         val key = "${spec.id}|${owned.paintHex}|${owned.rimHex}|${owned.underglowHex}|${owned.liveryIndex}"
         val mesh = carMeshCache.getOrPut(key) {
@@ -166,17 +175,17 @@ class Race3DRenderer(
         val pSample = track.sampleAtDistance(p.totalDistance)
         val pPos = pSample.pos + pSample.right * (p.lateral * track.roadHalfWidth)
 
-        // Dynamic Blur chase camera with speed FOV punch & banking shake
+        // Dynamic Blur chase camera with speed FOV punch + smooth steering lateral offset
         val aspect = viewportW.toFloat() / viewportH.toFloat()
         val speedNorm = (p.speedMs / 85f).coerceIn(0f, 1.35f)
         val baseFov = if (aspect < 1f) 70f else 58f
         val fov = baseFov + speedNorm * 9f + (if (p.nitroTimer > 0f) 10f else 0f)
-        Matrix.perspectiveM(projMatrix, 0, fov, aspect, 0.35f, 360f)
+        Matrix.perspectiveM(projMatrix, 0, fov, aspect, 0.35f, 400f)
 
-        val camDistBack = 8.4f + (if (p.nitroTimer > 0f) 1.5f else 0f)
-        val camHeight = 3.55f + (if (aspect < 1f) 0.65f else 0f)
-        val desiredCam = pPos - pSample.forward * camDistBack + pSample.up * camHeight
-        val desiredLook = pPos + pSample.forward * 24f + pSample.up * 1.15f
+        val camDistBack = (if (pSample.inTunnel) 7.4f else 8.4f) + (if (p.nitroTimer > 0f) 1.35f else 0f)
+        val camHeight = (if (pSample.inTunnel) 3.05f else 3.55f) + (if (aspect < 1f) 0.55f else 0f)
+        val desiredCam = pPos - pSample.forward * camDistBack + pSample.up * camHeight + pSample.right * (-p.steeringInput * 0.75f)
+        val desiredLook = pPos + pSample.forward * 26f + pSample.up * 1.15f + pSample.right * (p.steeringInput * 0.85f)
 
         val lerp = 0.24f
         smoothCamPos = smoothCamPos * (1f - lerp) + desiredCam * lerp
@@ -199,67 +208,86 @@ class Race3DRenderer(
         GLES20.glUseProgram(litProgram)
         setLighting(track.trackId, smoothCamPos)
 
-        // Draw track road + curbs + neon rails + boost pads
+        // Draw track, tunnels, suspension bridges + water, and city/nature scenery
         Matrix.setIdentityM(modelMatrix, 0)
         trackMesh?.let { drawMesh(it, modelMatrix) }
+        structuresMesh?.let { drawMesh(it, modelMatrix) }
         sceneryMesh?.let { drawMesh(it, modelMatrix) }
 
-        // Draw spinning 3D power-up orbs
-        val diam = diamondMesh
-        val ring = ringMesh
-        if (diam != null) {
-            for (sp in track.powerUpSpawns) {
-                if (engine.spawnCooldowns.containsKey(sp.id)) continue
-                val wp = track.worldPos(sp.s, sp.lane, 1.45f + sin(timeSec * 3.5f + sp.id) * 0.25f)
-                if ((wp - smoothCamPos).length() > 175f) continue
-                val rgb = hexLongToRgb(sp.type.hexColor)
+        // Draw breakable roadside barrels & traffic cones
+        val bMesh = barrelMesh
+        val cMesh = coneMesh
+        if (bMesh != null && cMesh != null) {
+            for (bp in track.breakables) {
+                if (engine.destroyedProps.contains(bp.id)) continue
+                val wp = track.worldPos(bp.s, bp.lane, 0.04f)
+                if ((wp - smoothCamPos).length() > 165f) continue
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, wp.x, wp.y, wp.z)
-                Matrix.rotateM(modelMatrix, 0, timeSec * 120f + sp.id * 30f, 0f, 1f, 0f)
-                drawMeshTinted(diam, modelMatrix, rgb[0], rgb[1], rgb[2], 0.92f)
-                if (ring != null) {
-                    Matrix.setIdentityM(modelMatrix, 0)
-                    Matrix.translateM(modelMatrix, 0, wp.x, wp.y - 1.3f, wp.z)
-                    Matrix.scaleM(modelMatrix, 0, 1.55f, 1f, 1.55f)
-                    drawMeshTinted(ring, modelMatrix, rgb[0], rgb[1], rgb[2], 0.65f)
+                drawMesh(if (bp.isBarrel) bMesh else cMesh, modelMatrix)
+            }
+        }
+
+        // Draw 8 DISTINCT spinning 3D power-up emblems!
+        val ring = ringMesh
+        for (sp in track.powerUpSpawns) {
+            if (engine.spawnCooldowns.containsKey(sp.id)) continue
+            val wp = track.worldPos(sp.s, sp.lane, 1.55f + sin(timeSec * 3.5f + sp.id) * 0.25f)
+            if ((wp - smoothCamPos).length() > 175f) continue
+            val pMesh = powerUpMeshes[sp.type] ?: continue
+            val rgb = hexLongToRgb(sp.type.hexColor)
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, wp.x, wp.y, wp.z)
+            Matrix.rotateM(modelMatrix, 0, timeSec * 115f + sp.id * 35f, 0f, 1f, 0f)
+            drawMesh(pMesh, modelMatrix)
+            if (ring != null) {
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, wp.x, wp.y - 1.38f, wp.z)
+                Matrix.scaleM(modelMatrix, 0, 1.65f, 1f, 1.65f)
+                drawMeshTinted(ring, modelMatrix, rgb[0], rgb[1], rgb[2], 0.72f)
+            }
+        }
+
+        // Draw spiked mines & EMP traps
+        val mMesh = mineMesh
+        if (mMesh != null && ring != null) {
+            for (m in engine.mines) {
+                val wp = track.worldPos(m.totalDist, m.lateral, 0.1f)
+                val rgb = hexLongToRgb(m.type.hexColor)
+                val pulse = 1.0f + 0.25f * sin(timeSec * 12f)
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, wp.x, wp.y + 0.08f, wp.z)
+                Matrix.scaleM(modelMatrix, 0, 1.9f * pulse, 1f, 1.9f * pulse)
+                drawMeshTinted(ring, modelMatrix, rgb[0], rgb[1], rgb[2], 0.92f)
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, wp.x, wp.y, wp.z)
+                Matrix.rotateM(modelMatrix, 0, timeSec * 160f, 0f, 1f, 0f)
+                drawMesh(mMesh, modelMatrix)
+            }
+        }
+
+        // Draw 3D homing missiles & lightning bolts
+        val mis = missileMesh
+        val cube = cubeMesh
+        for (pr in engine.projectiles) {
+            val s = track.sampleAtDistance(pr.totalDist)
+            val wp = s.pos + s.right * (pr.lateral * track.roadHalfWidth) + s.up * 1.15f
+            val yawDeg = Math.toDegrees(atan2(s.forward.x, s.forward.z).toDouble()).toFloat()
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, wp.x, wp.y, wp.z)
+            Matrix.rotateM(modelMatrix, 0, yawDeg + (if (pr.dirSign < 0f) 180f else 0f), 0f, 1f, 0f)
+            if (pr.type == PowerUpType.SHUNT && mis != null) {
+                drawMesh(mis, modelMatrix)
+            } else {
+                val bolt = powerUpMeshes[PowerUpType.BOLT]
+                if (bolt != null) {
+                    Matrix.scaleM(modelMatrix, 0, 0.72f, 0.72f, 1.3f)
+                    drawMesh(bolt, modelMatrix)
                 }
             }
         }
 
-        // Draw mines & EMP shocks
-        val cube = cubeMesh
-        if (cube != null && ring != null) {
-            for (m in engine.mines) {
-                val wp = track.worldPos(m.totalDist, m.lateral, 0.35f)
-                val rgb = hexLongToRgb(m.type.hexColor)
-                val pulse = 1.0f + 0.25f * sin(timeSec * 12f)
-                Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, wp.x, wp.y, wp.z)
-                Matrix.scaleM(modelMatrix, 0, 1.8f * pulse, 1f, 1.8f * pulse)
-                drawMeshTinted(ring, modelMatrix, rgb[0], rgb[1], rgb[2], 0.95f)
-                Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, wp.x, wp.y + 0.35f, wp.z)
-                Matrix.rotateM(modelMatrix, 0, timeSec * 200f, 0f, 1f, 0f)
-                Matrix.scaleM(modelMatrix, 0, 0.9f, 0.7f, 0.9f)
-                drawMeshTinted(cube, modelMatrix, rgb[0], rgb[1], rgb[2], 1f)
-            }
-        }
-
-        // Draw projectiles (Shunt spheres / Bolt streaks)
-        if (diam != null && cube != null) {
-            for (pr in engine.projectiles) {
-                val wp = track.worldPos(pr.totalDist, pr.lateral, 1.15f)
-                val rgb = hexLongToRgb(pr.type.hexColor)
-                Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, wp.x, wp.y, wp.z)
-                Matrix.rotateM(modelMatrix, 0, timeSec * 360f, 1f, 1f, 0f)
-                val sc = if (pr.type == PowerUpType.SHUNT) 1.35f else 0.72f
-                Matrix.scaleM(modelMatrix, 0, sc, sc, sc * 1.4f)
-                drawMeshTinted(diam, modelMatrix, rgb[0], rgb[1], rgb[2], 1f)
-            }
-        }
-
-        // Draw shockwave pulse ring
+        // Shockwave ring
         if (engine.shockwaveTimer > 0f && ring != null) {
             val t = 1f - (engine.shockwaveTimer / 0.55f).coerceIn(0f, 1f)
             val rad = 3f + t * 24f
@@ -269,15 +297,22 @@ class Race3DRenderer(
             drawMeshTinted(ring, modelMatrix, engine.shockwaveColor[0], engine.shockwaveColor[1], engine.shockwaveColor[2], (1f - t) * 0.9f)
         }
 
-        // Draw all racers & collect 2D projected target reticles
+        // Draw all 10 sculpted 3D cars with FIXED natural steering, body roll, pitch, and damage effects!
         val reticles = ArrayList<TargetReticleHud>()
         val targetAhead = engine.findTargetAhead(p)
         for (r in engine.racers) {
             val s = track.sampleAtDistance(r.totalDistance)
             val wp = s.pos + s.right * (r.lateral * track.roadHalfWidth)
             val yawDeg = Math.toDegrees(atan2(s.forward.x, s.forward.z).toDouble()).toFloat()
-            val slipDeg = Math.toDegrees((r.driftSlip * 0.95f + r.steeringInput * 0.12f).toDouble()).toFloat()
+
+            // FIXED STEERING SIGN: in OpenGL right-handed coords, +Y rotation turns LEFT (+X),
+            // so positive steeringInput (RIGHT) must subtract slipDeg!
+            val slipDeg = Math.toDegrees((r.driftSlip * 0.95f + r.steeringInput * 0.24f).toDouble()).toFloat()
             val bankDeg = Math.toDegrees(s.bank.toDouble()).toFloat()
+            val dmgRatio = (1f - (r.integrity / r.maxIntegrity)).coerceIn(0f, 1f)
+            val wobble = if (r.damageWobble > 0.01f) sin(timeSec * 36f) * r.damageWobble * 4.5f else 0f
+            val rollDeg = (r.steeringInput * 4.8f) + (dmgRatio * 3.2f) + wobble
+            val pitchDeg = (if (r.nitroTimer > 0f) -2.8f else if (r.brakingNow) 2.5f else 0f) + (if (r.wreckTimer > 0f) -8f else 0f)
 
             val spec = GameCatalog.carById(r.carModelId)
             val key = "${spec.id}|${r.paintHex}|${r.rimHex}|${r.underglowHex}|${r.liveryIndex}"
@@ -286,25 +321,43 @@ class Race3DRenderer(
             }
 
             Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, wp.x, wp.y + 0.08f, wp.z)
-            Matrix.rotateM(modelMatrix, 0, yawDeg + slipDeg, 0f, 1f, 0f)
-            Matrix.rotateM(modelMatrix, 0, bankDeg, 0f, 0f, 1f)
-            drawMesh(mesh, modelMatrix)
+            Matrix.translateM(modelMatrix, 0, wp.x, wp.y + 0.05f, wp.z)
+            Matrix.rotateM(modelMatrix, 0, yawDeg - slipDeg, 0f, 1f, 0f)
+            Matrix.rotateM(modelMatrix, 0, -bankDeg + rollDeg, 0f, 0f, 1f)
+            Matrix.rotateM(modelMatrix, 0, pitchDeg, 1f, 0f, 0f)
 
-            // Nitro exhaust twin flames behind car
+            if (r.wreckTimer > 0f) {
+                drawMeshTinted(mesh, modelMatrix, 0.22f, 0.14f, 0.12f, 0.95f)
+            } else if (r.hitFlash > 0.25f) {
+                drawMeshTinted(mesh, modelMatrix, 1f, 0.42f, 0.25f, 1f)
+            } else {
+                drawMesh(mesh, modelMatrix)
+            }
+
+            // Dynamic glowing brake lights when braking or drifting
+            if (r.brakingNow && cube != null) {
+                val bPos = wp - s.forward * 2.38f + s.up * 0.72f
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, bPos.x, bPos.y, bPos.z)
+                Matrix.rotateM(modelMatrix, 0, yawDeg - slipDeg, 0f, 1f, 0f)
+                Matrix.scaleM(modelMatrix, 0, 1.85f, 0.22f, 0.16f)
+                drawMeshTinted(cube, modelMatrix, 1f, 0.08f, 0.12f, 0.95f)
+            }
+
+            // Nitro exhaust twin flames
             if (r.nitroTimer > 0f && cube != null) {
-                for (ex in listOf(-0.48f, 0.48f)) {
-                    val fPos = wp - s.forward * 2.95f + s.right * ex + s.up * 0.45f
+                for (ex in listOf(-0.46f, 0.46f)) {
+                    val fPos = wp - s.forward * 2.95f + s.right * ex + s.up * 0.44f
                     Matrix.setIdentityM(modelMatrix, 0)
                     Matrix.translateM(modelMatrix, 0, fPos.x, fPos.y, fPos.z)
-                    Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
-                    val flameLen = 1.6f + Random.nextFloat() * 1.4f
-                    Matrix.scaleM(modelMatrix, 0, 0.34f, 0.28f, flameLen)
-                    drawMeshTinted(cube, modelMatrix, 0.0f, 0.95f, 1.0f, 0.9f)
+                    Matrix.rotateM(modelMatrix, 0, yawDeg - slipDeg, 0f, 1f, 0f)
+                    val flameLen = 1.6f + Random.nextFloat() * 1.45f
+                    Matrix.scaleM(modelMatrix, 0, 0.32f, 0.24f, flameLen)
+                    drawMeshTinted(cube, modelMatrix, 0.0f, 0.95f, 1.0f, 0.92f)
                 }
             }
 
-            // Shield energy dome
+            // Shield dome
             if (r.shieldTimer > 0f && shieldMesh != null) {
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, wp.x, wp.y + 0.1f, wp.z)
@@ -312,11 +365,11 @@ class Race3DRenderer(
                 drawMesh(shieldMesh!!, modelMatrix)
             }
 
-            // Project lock reticle onto screen for target ahead
+            // Target reticle
             if (!r.isPlayer && r.id == targetAhead?.id) {
                 val distM = (r.totalDistance - p.totalDistance).toInt()
                 if (distM in 6..135) {
-                    val screenPt = projectToScreen(wp + Vec3(0f, 1.5f, 0f))
+                    val screenPt = projectToScreen(wp + Vec3(0f, 1.6f, 0f))
                     if (screenPt != null) {
                         reticles.add(TargetReticleHud(screenPt.first, screenPt.second, distM, r.name))
                     }
@@ -325,13 +378,26 @@ class Race3DRenderer(
         }
         engine.latestReticles = reticles
 
-        // Draw spark / explosion particles
+        // 3D Rain streaks for stormy/rainy tracks (outside tunnels!)
+        if (track.trackId.hasRain && !pSample.inTunnel && cube != null) {
+            for (i in 0 until 42) {
+                val rx = smoothCamPos.x + ((Random.nextFloat() - 0.5f) * 32f)
+                val ry = smoothCamPos.y + ((Random.nextFloat() - 0.1f) * 16f)
+                val rz = smoothCamPos.z + (Random.nextFloat() * 32f)
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, rx, ry, rz)
+                Matrix.scaleM(modelMatrix, 0, 0.04f, 1.35f, 0.04f)
+                drawMeshTinted(cube, modelMatrix, 0.65f, 0.85f, 1.0f, 0.42f)
+            }
+        }
+
+        // Particles (sparks, debris, smoke, fire, explosions!)
         if (cube != null) {
             for (pt in engine.particles) {
                 val alpha = (pt.life / pt.maxLife).coerceIn(0f, 1f)
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, pt.x, pt.y, pt.z)
-                Matrix.scaleM(modelMatrix, 0, pt.size * alpha, pt.size * alpha, pt.size * alpha)
+                Matrix.scaleM(modelMatrix, 0, pt.size * (0.4f + alpha * 0.6f), pt.size * (0.4f + alpha * 0.6f), pt.size * (0.4f + alpha * 0.6f))
                 drawMeshTinted(cube, modelMatrix, pt.r, pt.g, pt.b, alpha)
             }
         }
@@ -347,6 +413,10 @@ class Race3DRenderer(
             TrackId.CANYON_RUN -> Triple(floatArrayOf(0.11f, 0.06f, 0.22f), floatArrayOf(0.68f, 0.28f, 0.18f), floatArrayOf(1.0f, 0.62f, 0.08f))
             TrackId.MIDNIGHT_DOCKS -> Triple(floatArrayOf(0.02f, 0.06f, 0.09f), floatArrayOf(0.07f, 0.18f, 0.24f), floatArrayOf(1.0f, 0.45f, 0.12f))
             TrackId.REDLINE_GORGE -> Triple(floatArrayOf(0.06f, 0.03f, 0.14f), floatArrayOf(0.45f, 0.09f, 0.24f), floatArrayOf(1.0f, 0.15f, 0.48f))
+            TrackId.METRO_TUNNEL -> Triple(floatArrayOf(0.01f, 0.02f, 0.06f), floatArrayOf(0.04f, 0.09f, 0.18f), floatArrayOf(0.0f, 0.95f, 1.0f))
+            TrackId.SKY_BRIDGE -> Triple(floatArrayOf(0.18f, 0.34f, 0.62f), floatArrayOf(0.95f, 0.62f, 0.38f), floatArrayOf(1.0f, 0.85f, 0.45f))
+            TrackId.SOLAR_DESERT -> Triple(floatArrayOf(0.16f, 0.48f, 0.85f), floatArrayOf(0.96f, 0.82f, 0.56f), floatArrayOf(1.0f, 0.92f, 0.55f))
+            TrackId.STORM_COAST -> Triple(floatArrayOf(0.03f, 0.05f, 0.10f), floatArrayOf(0.12f, 0.18f, 0.26f), floatArrayOf(0.45f, 0.72f, 1.0f))
         }
         GLES20.glUniform3fv(sZenith, 1, zenith, 0)
         GLES20.glUniform3fv(sHorizon, 1, horizon, 0)
@@ -371,21 +441,36 @@ class Race3DRenderer(
             TrackId.CANYON_RUN -> floatArrayOf(0.28f, 0.14f, 0.22f)
             TrackId.MIDNIGHT_DOCKS -> floatArrayOf(0.05f, 0.12f, 0.16f)
             TrackId.REDLINE_GORGE -> floatArrayOf(0.22f, 0.07f, 0.16f)
+            TrackId.METRO_TUNNEL -> floatArrayOf(0.02f, 0.05f, 0.12f)
+            TrackId.SKY_BRIDGE -> floatArrayOf(0.55f, 0.44f, 0.42f)
+            TrackId.SOLAR_DESERT -> floatArrayOf(0.76f, 0.66f, 0.48f)
+            TrackId.STORM_COAST -> floatArrayOf(0.08f, 0.13f, 0.20f)
         }
         val lightCol = when (trackId) {
             TrackId.CANYON_RUN -> floatArrayOf(1.0f, 0.78f, 0.56f)
             TrackId.REDLINE_GORGE -> floatArrayOf(1.0f, 0.55f, 0.72f)
-            else -> floatArrayOf(0.75f, 0.92f, 1.0f)
+            TrackId.SKY_BRIDGE -> floatArrayOf(1.0f, 0.88f, 0.66f)
+            TrackId.SOLAR_DESERT -> floatArrayOf(1.0f, 0.96f, 0.82f)
+            else -> floatArrayOf(0.78f, 0.92f, 1.0f)
         }
-        val ambient = floatArrayOf(0.30f, 0.34f, 0.44f)
-        val lightDir = floatArrayOf(0.45f, 0.80f, 0.38f)
+        val ambient = when (trackId) {
+            TrackId.SOLAR_DESERT -> floatArrayOf(0.55f, 0.52f, 0.46f)
+            TrackId.SKY_BRIDGE -> floatArrayOf(0.46f, 0.44f, 0.48f)
+            else -> floatArrayOf(0.32f, 0.36f, 0.46f)
+        }
+        val fogDensity = when (trackId) {
+            TrackId.STORM_COAST -> 0.0068f
+            TrackId.SOLAR_DESERT -> 0.0038f
+            else -> 0.0050f
+        }
+        val lightDir = floatArrayOf(0.45f, 0.82f, 0.38f)
 
         GLES20.glUniform3f(uCamPos, camPos.x, camPos.y, camPos.z)
         GLES20.glUniform3fv(uLightDir, 1, lightDir, 0)
         GLES20.glUniform3fv(uLightColor, 1, lightCol, 0)
         GLES20.glUniform3fv(uAmbient, 1, ambient, 0)
         GLES20.glUniform3fv(uFogColor, 1, fogCol, 0)
-        GLES20.glUniform1f(uFogDensity, 0.0052f)
+        GLES20.glUniform1f(uFogDensity, fogDensity)
         GLES20.glUniform1f(uTime, timeSec)
     }
 

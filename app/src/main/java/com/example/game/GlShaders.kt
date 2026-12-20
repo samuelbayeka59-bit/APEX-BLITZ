@@ -51,26 +51,29 @@ object GlShaders {
             // Half-vector specular for glossy wet asphalt & metallic car clearcoat
             vec3 h = normalize(l + v);
             float diff = max(dot(n, l), 0.0);
-            float diffBack = max(dot(n, normalize(vec3(-l.x, 0.35, -l.z))), 0.0) * 0.32;
-            float specPow = (vEmissive < -0.5) ? 64.0 : 38.0;
+            float hemi = 0.5 + 0.5 * n.y;
+            float diffBack = max(dot(n, normalize(vec3(-l.x, 0.45, -l.z))), 0.0) * 0.38;
+            bool isCarPaint = (vEmissive < -0.5);
+            float specPow = isCarPaint ? 72.0 : (vEmissive < -0.1 ? 30.0 : 24.0);
             float spec = pow(max(dot(n, h), 0.0), specPow);
-            float rim = pow(1.0 - max(dot(n, v), 0.0), 2.8);
+            float rim = pow(1.0 - max(dot(n, v), 0.0), isCarPaint ? 2.4 : 3.2);
 
             vec3 base = vColor.rgb;
             vec3 lit;
             if (vEmissive > 0.5) {
                 float pulse = 0.90 + 0.10 * sin(uTime * 6.0);
-                lit = base * (1.15 * pulse);
+                lit = base * (1.20 * pulse);
             } else {
-                float specMult = (vEmissive < -0.5) ? 0.85 : 0.42;
-                lit = base * (uAmbientColor + uLightColor * diff + uLightColor * diffBack * 0.55)
+                float specMult = isCarPaint ? 1.05 : (vEmissive < -0.1 ? 0.55 : 0.30);
+                vec3 skyTint = uAmbientColor * (0.78 + 0.42 * hemi);
+                lit = base * (skyTint + uLightColor * diff + uLightColor * diffBack * 0.6)
                     + uLightColor * spec * specMult
-                    + vec3(0.0, 0.78, 1.0) * rim * (vEmissive < -0.5 ? 0.45 : 0.18);
+                    + mix(uFogColor, vec3(0.45, 0.85, 1.0), 0.5) * rim * (isCarPaint ? 0.55 : 0.14);
             }
 
             // Distance exponential fog for cinematic atmospheric depth
             float dist = length(uCamPos - vWorldPos);
-            float fogFactor = clamp(1.0 - exp(-pow(dist * uFogDensity, 1.45)), 0.0, 1.0);
+            float fogFactor = clamp(1.0 - exp(-pow(dist * uFogDensity, 1.40)), 0.0, 1.0);
             vec3 finalRgb = mix(lit, uFogColor, fogFactor);
             gl_FragColor = vec4(finalRgb, vColor.a);
         }

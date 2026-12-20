@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.CarSpec
 import com.example.data.CareerResult
 import com.example.data.ControlMode
+import com.example.data.FriendCode
+import com.example.data.FriendEntry
 import com.example.data.GameCatalog
 import com.example.data.GameRepository
 import com.example.data.LeaderboardEntry
@@ -79,6 +81,14 @@ class AppViewModel(
     private val _isBusy = MutableStateFlow(false)
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
 
+    private val _matchmakingActive = MutableStateFlow(false)
+    val matchmakingActive: StateFlow<Boolean> = _matchmakingActive.asStateFlow()
+
+    private val _matchmakingCountdownSec = MutableStateFlow(15)
+    val matchmakingCountdownSec: StateFlow<Int> = _matchmakingCountdownSec.asStateFlow()
+
+    private var matchmakingJob: kotlinx.coroutines.Job? = null
+
     val nexusAccountState: StateFlow<UiState<NexusAccount?>> = repository.observeNexusAccount(currentUserId)
         .map<NexusAccount?, UiState<NexusAccount?>> { UiState.Success(it) }
         .catch { error -> unwrapOrRethrow(error, "observeNexusAccount") { emit(UiState.Error(it)) } }
@@ -108,6 +118,16 @@ class AppViewModel(
         .map<List<LeaderboardEntry>, UiState<List<LeaderboardEntry>>> { UiState.Success(it) }
         .catch { error -> unwrapOrRethrow(error, "observeLeaderboard") { emit(UiState.Error(it)) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val friendsState: StateFlow<UiState<List<FriendEntry>>> = repository.observeFriends(currentUserId)
+        .map<List<FriendEntry>, UiState<List<FriendEntry>>> { UiState.Success(it) }
+        .catch { error -> unwrapOrRethrow(error, "observeFriends") { emit(UiState.Error(it)) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val myFriendCodeState: StateFlow<UiState<FriendCode?>> = repository.observeMyFriendCode(currentUserId)
+        .map<FriendCode?, UiState<FriendCode?>> { UiState.Success(it) }
+        .catch { error -> unwrapOrRethrow(error, "observeMyFriendCode") { emit(UiState.Error(it)) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Success(null))
 
     val activeRoomState: StateFlow<UiState<OnlineRoom?>> = _activeRoomId
         .flatMapLatest { roomId ->
@@ -247,6 +267,7 @@ class AppViewModel(
     fun launchOnlineRace(room: OnlineRoom) {
         val (spec, owned) = currentSelectedCarPair()
         val profile = currentProfile()
+        val isFriendly = room.roomName.startsWith("Amical •")
         _previousScreen.value = AppScreen.MULTIPLAYER
         _activeRaceConfig.value = RaceConfig(
             trackId = TrackId.fromRaw(room.trackId),
@@ -256,7 +277,9 @@ class AppViewModel(
             onlineRoomId = room.id,
             isOnlineHost = room.hostUid == currentUserId,
             onlineMemberUids = room.memberUids,
-            playerName = profile.displayName
+            playerName = profile.displayName,
+            isFriendlyRace = isFriendly,
+            totalRacersCount = if (isFriendly) room.maxPlayers.toInt().coerceIn(2, 10) else 10
         )
         _currentScreen.value = AppScreen.RACE
     }
@@ -406,6 +429,9 @@ class AppViewModel(
     }
 
     fun leaveRoom(room: OnlineRoom?) {
+        matchmakingJob?.cancel()
+        matchmakingJob = null
+        _matchmakingActive.value = false
         val idToLeave = room?.id ?: _activeRoomId.value
         _activeRoomId.value = null
         if (room != null && idToLeave != null) {
@@ -416,10 +442,152 @@ class AppViewModel(
     }
 
     fun startRoom(room: OnlineRoom) {
+        matchmakingJob?.cancel()
+        matchmakingJob = null
+        _matchmakingActive.value = false
         viewModelScope.launch {
             _isBusy.value = true
             repository.startOnlineRoom(currentUserId, room.id)
                 .onFailure { _statusMessage.value = "Démarrage impossible." }
+            _isBusy.value = false
+        }
+    }
+
+    /**
+     * Real Firebase 10-player matchmaking:
+     * Joins an existing waiting room or creates a 10-player room, counts down 15s
+     * while real humans join, then auto-launches with bots filling remaining seats!
+     */
+    fun startQuickMatchmaking(preferredTrack: TrackId = TrackId.NEON_BAY) {
+        val profile = currentProfile()
+        val (_, owned) = currentSelectedCarPair()
+        matchmakingJob?.cancel()
+        _matchmakingActive.value = true
+        _matchmakingCountdownSec.value = 15
+        matchmakingJob = viewModelScope.launch {
+            _isBusy.value = true
+            val res = repository.findOrCreateMatchmakingRoom(
+                userId = currentUserId,
+                displayName = profile.displayName,
+                preferredTrack = preferredTrack,
+                car = owned
+            )
+            _isBusy.value = false
+            val roomId = res.getOrNull()
+            if (roomId == null) {
+                _matchmakingActive.value = false
+                _statusMessage.value = "Recherche en ligne impossible. Vérifiez Internet."
+                return@launch
+            }
+            _activeRoomId.value = roomId
+            for (sec in 15 downTo 0) {
+                _matchmakingCountdownSec.value = sec
+                val room = (activeRoomState.value as? UiState.Success)?.data
+                if (room != null && room.status == "racing") {
+                    _matchmakingActive.value = false
+                    return@launch
+                }
+                if (room != null && room.memberUids.size >= 10) {
+                    if (room.hostUid == currentUserId) {
+                        repository.startOnlineRoom(currentUserId, room.id)
+                    }
+                    _matchmakingActive.value = false
+                    return@launch
+                }
+                kotlinx.coroutines.delay(1000L)
+            }
+            val finalRoom = (activeRoomState.value as? UiState.Success)?.data
+            _matchmakingActive.value = false
+            if (finalRoom != null && finalRoom.status == "waiting") {
+                if (finalRoom.hostUid == currentUserId) {
+                    repository.startOnlineRoom(currentUserId, finalRoom.id)
+                } else {
+                    launchOnlineRace(finalRoom)
+                }
+            }
+        }
+    }
+
+    fun cancelMatchmaking() {
+        val room = (activeRoomState.value as? UiState.Success)?.data
+        leaveRoom(room)
+    }
+
+    // --- FRIENDS & FRIENDLY RACES ---
+
+    fun generateMyFriendCode() {
+        val profile = currentProfile()
+        val (spec, _) = currentSelectedCarPair()
+        viewModelScope.launch {
+            _isBusy.value = true
+            repository.generateFriendCode(
+                userId = currentUserId,
+                displayName = profile.displayName,
+                gamePlayerId = profile.gamePlayerId,
+                carName = spec.name
+            ).onSuccess { code ->
+                audioEngine.playPurchaseChime()
+                _statusMessage.value = "Code ami prêt : $code"
+            }.onFailure { err ->
+                _statusMessage.value = err.message ?: "Impossible de générer le code."
+            }
+            _isBusy.value = false
+        }
+    }
+
+    fun redeemFriendCode(rawCode: String) {
+        if (rawCode.isBlank()) {
+            _statusMessage.value = "Collez d'abord le code ami reçu."
+            return
+        }
+        val profile = currentProfile()
+        val (spec, _) = currentSelectedCarPair()
+        viewModelScope.launch {
+            _isBusy.value = true
+            repository.redeemFriendCode(
+                userId = currentUserId,
+                displayName = profile.displayName,
+                carName = spec.name,
+                rawCode = rawCode
+            ).onSuccess { friend ->
+                audioEngine.playPurchaseChime()
+                _statusMessage.value = "${friend.friendName} est maintenant votre ami !"
+            }.onFailure { err ->
+                _statusMessage.value = err.message ?: "Code ami invalide ou introuvable."
+            }
+            _isBusy.value = false
+        }
+    }
+
+    fun removeFriend(friendUid: String) {
+        viewModelScope.launch {
+            repository.removeFriend(currentUserId, friendUid)
+                .onSuccess { _statusMessage.value = "Ami retiré de la liste." }
+                .onFailure { _statusMessage.value = "Impossible de retirer cet ami." }
+        }
+    }
+
+    fun createFriendlyRoom(trackId: TrackId, laps: Int, opponentCount: Int) {
+        val totalPlayers = (opponentCount + 1).coerceIn(2, 10)
+        val profile = currentProfile()
+        val (_, owned) = currentSelectedCarPair()
+        val shortTag = java.util.UUID.randomUUID().toString().replace("-", "").take(4).uppercase()
+        viewModelScope.launch {
+            _isBusy.value = true
+            repository.createOnlineRoom(
+                userId = currentUserId,
+                hostName = profile.displayName,
+                roomName = "Amical • $shortTag",
+                trackId = trackId,
+                laps = laps,
+                maxPlayers = totalPlayers,
+                car = owned
+            ).onSuccess { roomId ->
+                _activeRoomId.value = roomId
+                _statusMessage.value = "Course amicale créée ($totalPlayers pilotes) !"
+            }.onFailure {
+                _statusMessage.value = "Création de la course amicale impossible."
+            }
             _isBusy.value = false
         }
     }

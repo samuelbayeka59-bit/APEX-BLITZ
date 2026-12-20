@@ -294,6 +294,23 @@ fun GarageScreen(
                 }
 
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "PERFORMANCES",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                        Text(
+                            "${GameCatalog.topSpeedKmh(stats)} km/h • 0-100 : ${GameCatalog.zeroToHundredSec(stats)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NitroAmber
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatMeterRow("Vitesse", stats[0], NeonCyan, Modifier.weight(1f))
                         StatMeterRow("Accél.", stats[1], PlasmaMagenta, Modifier.weight(1f))
@@ -303,6 +320,8 @@ fun GarageScreen(
                         StatMeterRow("Tenue", stats[2], NitroAmber, Modifier.weight(1f))
                         StatMeterRow("Blindage", stats[3], NeonEmerald, Modifier.weight(1f))
                     }
+                    Spacer(Modifier.height(6.dp))
+                    StatMeterRow("Nitro", stats[4], PlasmaMagenta, Modifier.fillMaxWidth())
                 }
 
                 if (isOwned && owned != null) {

@@ -33,11 +33,11 @@ service cloud.firestore {
     }
 
     function isValidTrackId(trackId) {
-      return trackId in ['NEON_BAY', 'CANYON_RUN', 'MIDNIGHT_DOCKS', 'REDLINE_GORGE'];
+      return trackId in ['NEON_BAY', 'CANYON_RUN', 'MIDNIGHT_DOCKS', 'REDLINE_GORGE', 'METRO_TUNNEL', 'SKY_BRIDGE', 'SOLAR_DESERT', 'STORM_COAST'];
     }
 
     function isValidCarModelId(carId) {
-      return carId in ['apex_gtr', 'vortex_sv', 'spectre_r8', 'fury_x1', 'valkyrie_z', 'phantom_rs'];
+      return carId in ['apex_gtr', 'vortex_sv', 'spectre_r8', 'fury_x1', 'valkyrie_z', 'phantom_rs', 'drift_s15', 'rally_evo', 'atlas_suv', 'formula_x'];
     }
 
     // --- VALIDATION BLUEPRINTS ---
@@ -86,7 +86,7 @@ service cloud.firestore {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.eventId is string && data.eventId.size() >= 1 && data.eventId.size() <= 40 &&
              data.eventId.matches('^[a-zA-Z0-9_\\-]+$') &&
-             data.bestPosition is int && data.bestPosition >= 1 && data.bestPosition <= 8 &&
+             data.bestPosition is int && data.bestPosition >= 1 && data.bestPosition <= 10 &&
              data.bestTimeMs is int && data.bestTimeMs >= 1000 && data.bestTimeMs <= 3600000 &&
              data.stars is int && data.stars >= 1 && data.stars <= 3;
     }
@@ -97,9 +97,9 @@ service cloud.firestore {
              data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 32 &&
              isValidTrackId(data.trackId) &&
              data.laps is int && data.laps >= 1 && data.laps <= 5 &&
-             data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 6 &&
+             data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 10 &&
              data.status in ['waiting', 'racing', 'finished'] &&
-             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 6 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 10 &&
              data.memberUids[0] is string &&
              (!('startedAt' in data) || isRecentTimestamp(data.startedAt)) &&
              (!('winnerUid' in data) || (data.winnerUid is string && data.winnerUid.size() >= 1 && data.winnerUid.size() <= 128)) &&
@@ -122,7 +122,7 @@ service cloud.firestore {
              data.shieldActive is bool &&
              data.finished is bool &&
              data.finishTimeMs is int && data.finishTimeMs >= 0 && data.finishTimeMs <= 3600000 &&
-             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 6 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 10 &&
              data.memberUids[0] is string;
     }
 
@@ -134,6 +134,26 @@ service cloud.firestore {
              data.level is int && data.level >= 1 && data.level <= 100 &&
              data.carName is string && data.carName.size() >= 1 && data.carName.size() <= 40 &&
              data.visibility == 'public';
+    }
+
+    function isValidFriendCodeString(code) {
+      return code is string && code.size() >= 4 && code.size() <= 12 && code.matches('^[A-Z0-9]+$');
+    }
+
+    function isValidFriendCodeDoc(data) {
+      return isValidFriendCodeString(data.code) &&
+             data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 32 &&
+             data.gamePlayerId is string && data.gamePlayerId.size() >= 4 && data.gamePlayerId.size() <= 40 &&
+             data.carName is string && data.carName.size() >= 1 && data.carName.size() <= 40;
+    }
+
+    function isValidFriendEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.friendUid is string && data.friendUid.size() >= 1 && data.friendUid.size() <= 128 &&
+             data.friendName is string && data.friendName.size() >= 1 && data.friendName.size() <= 32 &&
+             isValidFriendCodeString(data.friendCode) &&
+             data.friendCarName is string && data.friendCarName.size() >= 1 && data.friendCarName.size() <= 40;
     }
 
     // --- UNIVERSAL NEXUS ACCOUNTS (STRICT OWNER ISOLATION, CONTAINS EMAIL PII) ---
@@ -258,11 +278,78 @@ service cloud.firestore {
 
           allow delete: if isSignedIn() && isValidId(userId) && isValidId(eventId) && request.auth.uid == userId;
         }
+
+        // Mutual Friends Subcollection (requires valid friendCode owned by targetUid when adding self to another user's list)
+        match /friends/{friendUid} {
+          allow get: if isSignedIn() && isValidId(userId) && isValidId(friendUid) && (request.auth.uid == userId || request.auth.uid == friendUid);
+          allow list: if isSignedIn() && request.auth.uid == userId;
+
+          allow create: if isSignedIn() &&
+                           isValidId(userId) &&
+                           isValidId(friendUid) &&
+                           userId != friendUid &&
+                           isValidFriendEntry(incoming()) &&
+                           incoming().userId == userId &&
+                           incoming().friendUid == friendUid &&
+                           incoming().keys().hasAll(['userId', 'friendUid', 'friendName', 'friendCode', 'friendCarName', 'createdAt', 'updatedAt']) &&
+                           incoming().keys().hasOnly(['userId', 'friendUid', 'friendName', 'friendCode', 'friendCarName', 'createdAt', 'updatedAt']) &&
+                           isRecentTimestamp(incoming().createdAt) &&
+                           isRecentTimestamp(incoming().updatedAt) &&
+                           (
+                             (request.auth.uid == userId &&
+                              exists(/databases/$(database)/documents/games/apex_blitz/friendCodes/$(incoming().friendCode)) &&
+                              get(/databases/$(database)/documents/games/apex_blitz/friendCodes/$(incoming().friendCode)).data.ownerUid == friendUid) ||
+                             (request.auth.uid == friendUid &&
+                              exists(/databases/$(database)/documents/games/apex_blitz/friendCodes/$(incoming().friendCode)) &&
+                              get(/databases/$(database)/documents/games/apex_blitz/friendCodes/$(incoming().friendCode)).data.ownerUid == userId)
+                           );
+
+          allow update: if isSignedIn() &&
+                           isValidId(userId) &&
+                           isValidId(friendUid) &&
+                           request.auth.uid == userId &&
+                           isValidFriendEntry(incoming()) &&
+                           incoming().userId == existing().userId &&
+                           incoming().friendUid == existing().friendUid &&
+                           incoming().createdAt == existing().createdAt &&
+                           isRecentTimestamp(incoming().updatedAt) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['friendName', 'friendCarName', 'updatedAt']);
+
+          allow delete: if isSignedIn() && isValidId(userId) && isValidId(friendUid) && (request.auth.uid == userId || request.auth.uid == friendUid);
+        }
+      }
+
+      // Shareable Friend Codes (lookup by exact code only; list restricted to owner)
+      match /friendCodes/{code} {
+        allow get: if isSignedIn() && isValidFriendCodeString(code);
+        allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+
+        allow create: if isSignedIn() &&
+                         isValidFriendCodeString(code) &&
+                         isValidFriendCodeDoc(incoming()) &&
+                         incoming().code == code &&
+                         incoming().ownerUid == request.auth.uid &&
+                         incoming().keys().hasAll(['code', 'ownerUid', 'ownerName', 'gamePlayerId', 'carName', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['code', 'ownerUid', 'ownerName', 'gamePlayerId', 'carName', 'createdAt', 'updatedAt']) &&
+                         isRecentTimestamp(incoming().createdAt) &&
+                         isRecentTimestamp(incoming().updatedAt);
+
+        allow update: if isSignedIn() &&
+                         isValidFriendCodeString(code) &&
+                         isValidFriendCodeDoc(incoming()) &&
+                         existing().ownerUid == request.auth.uid &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().code == existing().code &&
+                         incoming().createdAt == existing().createdAt &&
+                         isRecentTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['ownerName', 'carName', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidFriendCodeString(code) && existing().ownerUid == request.auth.uid;
       }
 
       // Online Multiplayer Rooms
       match /onlineRooms/{roomId} {
-        allow get: if isSignedIn() && isValidId(roomId) && (existing().status == 'waiting' || request.auth.uid in existing().memberUids);
+        allow get: if isSignedIn() && isValidId(roomId) && (resource == null || existing().status == 'waiting' || request.auth.uid in existing().memberUids);
         allow list: if isSignedIn() && (existing().status == 'waiting' || request.auth.uid in existing().memberUids);
 
         allow create: if isSignedIn() &&
@@ -320,7 +407,7 @@ service cloud.firestore {
 
         // Live Racer Telemetry Subcollection
         match /racers/{racerUid} {
-          allow get: if isSignedIn() && isValidId(roomId) && isValidId(racerUid) && request.auth.uid in existing().memberUids;
+          allow get: if isSignedIn() && isValidId(roomId) && isValidId(racerUid) && (request.auth.uid == racerUid || (resource != null && request.auth.uid in existing().memberUids));
           allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
 
           allow create: if isSignedIn() &&
@@ -335,7 +422,7 @@ service cloud.firestore {
                            incoming().keys().hasOnly(['userId', 'roomId', 'displayName', 'carModelId', 'paintHex', 'rimHex', 'underglowHex', 'progress', 'lap', 'lateralOffset', 'speedKmh', 'heading', 'shieldActive', 'finished', 'finishTimeMs', 'memberUids', 'createdAt', 'updatedAt']) &&
                            isRecentTimestamp(incoming().createdAt) &&
                            isRecentTimestamp(incoming().updatedAt) &&
-                           exists(/databases/$(database)/documents/games/apex_blitz/onlineRooms/$(roomId));
+                           existsAfter(/databases/$(database)/documents/games/apex_blitz/onlineRooms/$(roomId));
 
           allow update: if isSignedIn() &&
                            isValidId(roomId) &&
@@ -355,7 +442,7 @@ service cloud.firestore {
 
       // Public Leaderboard (No PII)
       match /leaderboard/{userId} {
-        allow get: if isSignedIn() && isValidId(userId) && existing().visibility == 'public';
+        allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || (resource != null && existing().visibility == 'public'));
         allow list: if isSignedIn() && existing().visibility == 'public';
 
         allow create: if isSignedIn() &&
