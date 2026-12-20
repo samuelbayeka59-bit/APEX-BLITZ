@@ -74,6 +74,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -121,6 +122,7 @@ fun RaceScreen(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val controlMode by viewModel.controlMode.collectAsStateWithLifecycle()
+    val hasChosenControls by viewModel.hasChosenControls.collectAsStateWithLifecycle()
     val musicMuted by viewModel.musicMuted.collectAsStateWithLifecycle()
     val sfxMuted by viewModel.sfxMuted.collectAsStateWithLifecycle()
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
@@ -169,9 +171,20 @@ fun RaceScreen(
         }
     }
 
-    // Keep control mode synced with engine
+    // Keep control mode synced with engine and pause during first-race control chooser
     LaunchedEffect(controlMode) {
         engine.useTiltControls = (controlMode == ControlMode.TILT)
+        engine.useJoystickControls = (controlMode == ControlMode.JOYSTICK)
+        if (controlMode != ControlMode.JOYSTICK) engine.joystickSteerValue = 0f
+        if (controlMode != ControlMode.TOUCH) {
+            engine.steerLeftHeld = false
+            engine.steerRightHeld = false
+        }
+    }
+    LaunchedEffect(hasChosenControls) {
+        if (!hasChosenControls) {
+            engine.isPaused = true
+        }
     }
 
     // Back button pauses race cleanly
@@ -466,7 +479,11 @@ fun RaceScreen(
                                 .testTag("race_tilt_toggle")
                         ) {
                             Icon(
-                                imageVector = if (controlMode == ControlMode.TILT) Icons.Filled.ScreenRotation else Icons.Filled.TouchApp,
+                                imageVector = when (controlMode) {
+                                    ControlMode.TILT -> Icons.Filled.ScreenRotation
+                                    ControlMode.JOYSTICK -> Icons.Filled.SwapHoriz
+                                    ControlMode.TOUCH -> Icons.Filled.TouchApp
+                                },
                                 contentDescription = stringResource(R.string.cd_tilt_toggle),
                                 tint = NeonCyan
                             )
@@ -634,63 +651,117 @@ fun RaceScreen(
                         }
                     }
 
-                    // Bottom Touch Controls Row
+                    // Bottom Touch Controls Row (Steering Left + Manual Brake/Drift & Accelerate Pedals Right)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.Bottom
                     ) {
-                        if (controlMode == ControlMode.TOUCH) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                SteeringHoldButton(
-                                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDesc = stringResource(R.string.cd_steer_left),
-                                    tag = "steer_left_button",
-                                    onHeld = { engine.steerLeftHeld = it }
-                                )
-                                SteeringHoldButton(
-                                    icon = Icons.AutoMirrored.Filled.ArrowForward,
-                                    contentDesc = stringResource(R.string.cd_steer_right),
-                                    tag = "steer_right_button",
-                                    onHeld = { engine.steerRightHeld = it }
+                        when (controlMode) {
+                            ControlMode.TOUCH -> {
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    SteeringHoldButton(
+                                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDesc = stringResource(R.string.cd_steer_left),
+                                        tag = "steer_left_button",
+                                        onHeld = { engine.steerLeftHeld = it }
+                                    )
+                                    SteeringHoldButton(
+                                        icon = Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDesc = stringResource(R.string.cd_steer_right),
+                                        tag = "steer_right_button",
+                                        onHeld = { engine.steerRightHeld = it }
+                                    )
+                                }
+                            }
+                            ControlMode.JOYSTICK -> {
+                                SteeringJoystick(
+                                    onSteerChange = { engine.joystickSteerValue = it }
                                 )
                             }
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(ObsidianBg.copy(alpha = 0.6f))
-                                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                            ) {
-                                Text("INCLINEZ POUR TOURNER", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                            ControlMode.TILT -> {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(ObsidianBg.copy(alpha = 0.65f))
+                                        .border(1.dp, NeonCyan.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Text("INCLINEZ POUR TOURNER", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                                }
                             }
                         }
 
-                        // Drift / Brake Thumb Button
-                        Box(
-                            modifier = Modifier
-                                .height(64.dp)
-                                .width(116.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(if (hud.driftActive) PlasmaMagenta.copy(alpha = 0.7f) else ObsidianBg.copy(alpha = 0.74f))
-                                .border(2.dp, PlasmaMagenta, RoundedCornerShape(16.dp))
-                                .pointerInteropFilter { event ->
-                                    when (event.action) {
-                                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                                            engine.driftHeld = true
-                                            true
-                                        }
-                                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                                            engine.driftHeld = false
-                                            true
-                                        }
-                                        else -> false
-                                    }
-                                }
-                                .testTag("drift_button"),
-                            contentAlignment = Alignment.Center
+                        // Right side: Brake/Drift pedal + Manual Accelerate pedal (no auto-gas!)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Bottom
                         ) {
-                            Text("DRIFT", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+                            var brakePressed by remember { mutableStateOf(false) }
+                            Box(
+                                modifier = Modifier
+                                    .height(62.dp)
+                                    .width(96.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(if (brakePressed || hud.driftActive) PlasmaMagenta.copy(alpha = 0.72f) else ObsidianBg.copy(alpha = 0.76f))
+                                    .border(2.dp, PlasmaMagenta, RoundedCornerShape(16.dp))
+                                    .pointerInteropFilter { event ->
+                                        when (event.action) {
+                                            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                                                brakePressed = true
+                                                engine.brakeHeld = true
+                                                engine.driftHeld = true
+                                                true
+                                            }
+                                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                                brakePressed = false
+                                                engine.brakeHeld = false
+                                                engine.driftHeld = false
+                                                true
+                                            }
+                                            else -> false
+                                        }
+                                    }
+                                    .testTag("drift_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("FREIN", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                                    Text("DRIFT", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = PlasmaMagenta)
+                                }
+                            }
+
+                            var gasPressed by remember { mutableStateOf(false) }
+                            Box(
+                                modifier = Modifier
+                                    .height(84.dp)
+                                    .width(104.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(if (gasPressed) NeonEmerald.copy(alpha = 0.72f) else ObsidianBg.copy(alpha = 0.78f))
+                                    .border(2.5.dp, NeonEmerald, RoundedCornerShape(18.dp))
+                                    .pointerInteropFilter { event ->
+                                        when (event.action) {
+                                            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                                                gasPressed = true
+                                                engine.throttleHeld = true
+                                                true
+                                            }
+                                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                                gasPressed = false
+                                                engine.throttleHeld = false
+                                                true
+                                            }
+                                            else -> false
+                                        }
+                                    }
+                                    .testTag("throttle_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(Icons.Filled.PlayArrow, contentDescription = "Accélérer", tint = if (gasPressed) Color.White else NeonEmerald, modifier = Modifier.size(26.dp))
+                                    Text("GAZ", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                                }
+                            }
                         }
                     }
                 }
@@ -753,8 +824,82 @@ fun RaceScreen(
             }
         }
 
-        // PAUSE OVERLAY (only when not locked offline)
-        if (hud.paused && !hud.finished && !(config.requiresInternet && !isOnline)) {
+        // FIRST-RACE CONTROL MODE CHOOSER (shown once before first race!)
+        if (!hasChosenControls && !hud.finished && !(config.requiresInternet && !isOnline)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(ObsidianBg.copy(alpha = 0.90f))
+                    .testTag("first_race_controls_dialog"),
+                contentAlignment = Alignment.Center
+            ) {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(0.84f),
+                    borderColor = NeonCyan,
+                    accentGlow = NeonCyan
+                ) {
+                    Text(
+                        text = "CHOISISSEZ VOS COMMANDES",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = NeonCyan,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = "À droite : pédales GAZ et FREIN / DRIFT. Choisissez comment tourner :",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ControlChoiceCard(
+                            title = "Boutons G / D",
+                            subtitle = "Flèches gauche et droite",
+                            icon = Icons.Filled.TouchApp,
+                            accent = NeonCyan,
+                            testTag = "choose_controls_touch",
+                            onClick = {
+                                viewModel.setControlMode(ControlMode.TOUCH)
+                                engine.isPaused = false
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        ControlChoiceCard(
+                            title = "Joystick",
+                            subtitle = "Stick directionnel fluide",
+                            icon = Icons.Filled.SwapHoriz,
+                            accent = NeonEmerald,
+                            testTag = "choose_controls_joystick",
+                            onClick = {
+                                viewModel.setControlMode(ControlMode.JOYSTICK)
+                                engine.isPaused = false
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        ControlChoiceCard(
+                            title = "Inclinaison",
+                            subtitle = "Tournez le téléphone",
+                            icon = Icons.Filled.ScreenRotation,
+                            accent = NitroAmber,
+                            testTag = "choose_controls_tilt",
+                            onClick = {
+                                viewModel.setControlMode(ControlMode.TILT)
+                                engine.isPaused = false
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // PAUSE OVERLAY (only when controls chosen and not locked offline)
+        if (hasChosenControls && hud.paused && !hud.finished && !(config.requiresInternet && !isOnline)) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -762,12 +907,37 @@ fun RaceScreen(
                 contentAlignment = Alignment.Center
             ) {
                 GlassCard(
-                    modifier = Modifier.fillMaxWidth(0.62f),
+                    modifier = Modifier.fillMaxWidth(0.66f),
                     borderColor = NeonCyan
                 ) {
                     Text("PAUSE", style = MaterialTheme.typography.headlineLarge, color = NeonCyan, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(10.dp))
                     NeonActionButton("Reprendre", Icons.Filled.PlayArrow, testTag = "pause_resume_button", onClick = { engine.isPaused = false }, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
+                    // Quick 3-mode steering selector
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        ControlMode.entries.forEach { mode ->
+                            val active = controlMode == mode
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (active) NeonCyan.copy(alpha = 0.28f) else ObsidianBg.copy(alpha = 0.7f))
+                                    .border(if (active) 2.dp else 1.dp, if (active) NeonCyan else CarbonBorder, RoundedCornerShape(10.dp))
+                                    .clickable { viewModel.setControlMode(mode) }
+                                    .testTag("pause_control_${mode.name.lowercase()}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = mode.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (active) Color.White else TextSecondary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         NeonActionButton(
@@ -1009,6 +1179,98 @@ private fun SteeringHoldButton(
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription = contentDesc, tint = NeonCyan, modifier = Modifier.size(30.dp))
+    }
+}
+
+@Composable
+private fun ControlChoiceCard(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accent: Color,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .heightIn(min = 104.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(accent.copy(alpha = 0.14f))
+            .border(1.5.dp, accent.copy(alpha = 0.85f), RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 14.dp)
+            .testTag(testTag),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(icon, contentDescription = title, tint = accent, modifier = Modifier.size(30.dp))
+        Spacer(Modifier.height(6.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1)
+        Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextSecondary, textAlign = TextAlign.Center, maxLines = 2)
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun SteeringJoystick(
+    onSteerChange: (Float) -> Unit
+) {
+    var knobFracX by remember { mutableStateOf(0f) }
+    var knobFracY by remember { mutableStateOf(0f) }
+    var sizePx by remember { mutableStateOf(androidx.compose.ui.unit.IntSize(300, 300)) }
+    Box(
+        modifier = Modifier
+            .size(116.dp)
+            .clip(CircleShape)
+            .background(ObsidianBg.copy(alpha = 0.65f))
+            .border(2.dp, NeonEmerald.copy(alpha = 0.72f), CircleShape)
+            .onSizeChanged { sizePx = it }
+            .pointerInteropFilter { event ->
+                val halfW = (sizePx.width * 0.5f).coerceAtLeast(1f)
+                val halfH = (sizePx.height * 0.5f).coerceAtLeast(1f)
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                        val normX = ((event.x - halfW) / (halfW * 0.78f)).coerceIn(-1f, 1f)
+                        val normY = ((event.y - halfH) / (halfH * 0.78f)).coerceIn(-0.45f, 0.45f)
+                        knobFracX = normX
+                        knobFracY = normY
+                        onSteerChange(normX)
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        knobFracX = 0f
+                        knobFracY = 0f
+                        onSteerChange(0f)
+                        true
+                    }
+                    else -> false
+                }
+            }
+            .testTag("steering_joystick"),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val c = Offset(size.width * 0.5f, size.height * 0.5f)
+            val maxMove = size.width * 0.30f
+            drawCircle(
+                color = NeonEmerald.copy(alpha = 0.14f),
+                radius = size.width * 0.38f,
+                center = c
+            )
+            val knob = Offset(c.x + knobFracX * maxMove, c.y + knobFracY * maxMove * 0.4f)
+            drawCircle(
+                color = NeonEmerald.copy(alpha = 0.92f),
+                radius = size.width * 0.20f,
+                center = knob
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.85f),
+                radius = size.width * 0.20f,
+                center = knob,
+                style = Stroke(width = 3f)
+            )
+        }
     }
 }
 

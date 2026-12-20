@@ -71,8 +71,22 @@ class AppViewModel(
     private val _activeRoomId = MutableStateFlow<String?>(null)
     val activeRoomId: StateFlow<String?> = _activeRoomId.asStateFlow()
 
-    private val _controlMode = MutableStateFlow(ControlMode.TOUCH)
+    private val prefs = try {
+        networkMonitor.appContextOrNull?.getSharedPreferences("apex_blitz_prefs", android.content.Context.MODE_PRIVATE)
+    } catch (_: Throwable) {
+        null
+    }
+
+    private val _controlMode = MutableStateFlow(
+        run {
+            val saved = prefs?.getString("control_mode", null)
+            ControlMode.entries.firstOrNull { it.name == saved } ?: ControlMode.TOUCH
+        }
+    )
     val controlMode: StateFlow<ControlMode> = _controlMode.asStateFlow()
+
+    private val _hasChosenControls = MutableStateFlow(prefs?.getBoolean("has_chosen_controls", false) ?: false)
+    val hasChosenControls: StateFlow<Boolean> = _hasChosenControls.asStateFlow()
 
     private val _isMuted = MutableStateFlow(false)
     val isMuted: StateFlow<Boolean> = _isMuted.asStateFlow()
@@ -242,9 +256,23 @@ class AppViewModel(
         audioEngine.sfxMuted = next
     }
 
-    fun toggleControlMode() {
+    fun setControlMode(mode: ControlMode) {
         audioEngine.playUiClick()
-        _controlMode.value = if (_controlMode.value == ControlMode.TOUCH) ControlMode.TILT else ControlMode.TOUCH
+        _controlMode.value = mode
+        _hasChosenControls.value = true
+        prefs?.edit()
+            ?.putString("control_mode", mode.name)
+            ?.putBoolean("has_chosen_controls", true)
+            ?.apply()
+    }
+
+    fun toggleControlMode() {
+        val next = when (_controlMode.value) {
+            ControlMode.TOUCH -> ControlMode.JOYSTICK
+            ControlMode.JOYSTICK -> ControlMode.TILT
+            ControlMode.TILT -> ControlMode.TOUCH
+        }
+        setControlMode(next)
     }
 
     fun clearStatusMessage() {
@@ -805,8 +833,16 @@ class AppViewModel(
                     audioEngine.playPurchaseChime()
                     _statusMessage.value = "Pseudo mis à jour : $clean (synchronisé sur tous vos jeux)"
                 }
-                .onFailure {
-                    _statusMessage.value = "Impossible de modifier le pseudo. Vérifiez votre connexion."
+                .onFailure { err ->
+                    val detail = when (err) {
+                        is FirebaseFirestoreException -> when (err.code) {
+                            FirebaseFirestoreException.Code.PERMISSION_DENIED -> "Accès refusé par le serveur."
+                            FirebaseFirestoreException.Code.UNAVAILABLE -> "Serveur temporairement indisponible."
+                            else -> "Erreur serveur (${err.code.name})."
+                        }
+                        else -> err.message ?: "Vérifiez votre connexion."
+                    }
+                    _statusMessage.value = "Impossible de modifier le pseudo : $detail"
                 }
             _isBusy.value = false
         }

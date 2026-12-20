@@ -449,33 +449,60 @@ class GameRepository(
         return try {
             val uid = requireUserId()
             check(uid == userId)
+            val playerRef = playersCol().document(uid)
+            val nexusDocRef = nexusRef(uid)
+            val lbRef = leaderboardCol().document(uid)
+
+            val nexusSnap = nexusDocRef.get().await()
+            val playerSnap = playerRef.get().await()
+            val lbSnap = lbRef.get().await()
+
             val batch = db.batch()
-            batch.set(
-                nexusRef(uid),
-                mapOf(
-                    "displayName" to safeName,
-                    "pseudo" to safeName,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                ),
-                SetOptions.merge()
+            var hasWrites = false
+            val updates = mapOf(
+                "displayName" to safeName,
+                "updatedAt" to FieldValue.serverTimestamp()
             )
-            batch.set(
-                playersCol().document(uid),
-                mapOf(
-                    "displayName" to safeName,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                ),
-                SetOptions.merge()
-            )
-            batch.set(
-                leaderboardCol().document(uid),
-                mapOf(
-                    "displayName" to safeName,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                ),
-                SetOptions.merge()
-            )
-            batch.commit().await()
+            if (nexusSnap.exists()) {
+                batch.update(nexusDocRef, updates)
+                hasWrites = true
+            }
+            if (playerSnap.exists()) {
+                batch.update(playerRef, updates)
+                hasWrites = true
+            }
+            if (lbSnap.exists()) {
+                batch.update(lbRef, updates)
+                hasWrites = true
+            }
+            if (hasWrites) {
+                batch.commit().await()
+            } else {
+                // Fallback if profile doc wasn't initialized yet
+                ensurePlayerInitialized(uid)
+                val retryBatch = db.batch()
+                retryBatch.update(playerRef, updates)
+                retryBatch.update(nexusDocRef, updates)
+                retryBatch.commit().await()
+            }
+
+            // Cross-game shared Nexus database sync (best-effort; allowed to hold 'pseudo')
+            sharedUsersRef(uid)?.let { sharedRef ->
+                try {
+                    sharedRef.set(
+                        mapOf(
+                            "displayName" to safeName,
+                            "pseudo" to safeName,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        ),
+                        SetOptions.merge()
+                    ).await()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.w("NexusSync", "Sync pseudo sur la base partagée ignorée : ${e.message}")
+                }
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

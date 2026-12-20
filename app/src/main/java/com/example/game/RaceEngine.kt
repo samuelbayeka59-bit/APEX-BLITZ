@@ -47,6 +47,8 @@ class RacerEntity(
     var steerAngleRad: Float = 0f
     var lastTrackS: Float = 0f
     var worldY: Float = 0f
+    var worldPitchRad: Float = 0f
+    var worldBankRad: Float = 0f
 
     var totalDistance: Float = 0f
     var lateral: Float = 0f // -1 (LEFT) .. +1 (RIGHT)
@@ -83,6 +85,7 @@ class RacerEntity(
     var aiTargetLane: Float = 0f
     var aiLaneTimer: Float = 1.5f
     var aiSkill: Float = 1f
+    var aiAttackCooldown: Float = 3.0f + Random.nextFloat() * 4.5f
 }
 
 class ProjectileEntity(
@@ -185,9 +188,13 @@ class RaceEngine(
     // Player inputs updated from UI thread
     @Volatile var steerLeftHeld: Boolean = false
     @Volatile var steerRightHeld: Boolean = false
+    @Volatile var throttleHeld: Boolean = false
+    @Volatile var brakeHeld: Boolean = false
     @Volatile var driftHeld: Boolean = false
     @Volatile var tiltSteerValue: Float = 0f
+    @Volatile var joystickSteerValue: Float = 0f
     @Volatile var useTiltControls: Boolean = false
+    @Volatile var useJoystickControls: Boolean = false
     @Volatile var isPaused: Boolean = false
     @Volatile var isPlayerLockedOffline: Boolean = false
 
@@ -335,10 +342,13 @@ class RaceEngine(
 
     private fun placeOnTrackWorld(r: RacerEntity) {
         val s = track.sampleAtDistance(r.totalDistance)
-        val p = s.pos + s.right * (r.lateral * track.roadHalfWidth)
+        val latMeters = (r.lateral * track.roadHalfWidth).coerceIn(-track.roadHalfWidth, track.roadHalfWidth)
+        val p = s.pos + s.right * latMeters
         r.worldX = p.x
         r.worldZ = p.z
         r.worldY = p.y
+        r.worldPitchRad = kotlin.math.asin(s.forward.y.coerceIn(-0.62f, 0.62f))
+        r.worldBankRad = s.bank
         r.headingRad = atan2(s.forward.x, s.forward.z)
         r.steerAngleRad = 0f
         r.velX = sin(r.headingRad) * r.speedMs
@@ -492,19 +502,20 @@ class RaceEngine(
             r.brakingNow = false
 
             val isDriftingNow: Boolean
+            val playerBrakingInput = r.isPlayer && (brakeHeld || driftHeld)
             if (r.isPlayer) {
-                val targetSteer = if (useTiltControls) {
-                    tiltSteerValue.coerceIn(-1f, 1f)
-                } else {
-                    (if (steerRightHeld) 1f else 0f) - (if (steerLeftHeld) 1f else 0f)
+                val targetSteer = when {
+                    useTiltControls -> tiltSteerValue.coerceIn(-1f, 1f)
+                    useJoystickControls -> joystickSteerValue.coerceIn(-1f, 1f)
+                    else -> (if (steerRightHeld) 1f else 0f) - (if (steerLeftHeld) 1f else 0f)
                 }
                 // Crisp manual steering wheel response (returns cleanly to 0 when released!)
                 val steerResp = if (abs(targetSteer) > 0.05f) 9.5f else 11.5f
                 r.steeringInput += (targetSteer - r.steeringInput) * (dt * steerResp).coerceAtMost(1f)
                 if (abs(targetSteer) < 0.01f && abs(r.steeringInput) < 0.01f) r.steeringInput = 0f
 
-                isDriftingNow = driftHeld && r.speedMs > 18f && abs(r.steeringInput) > 0.18f && !player.finished
-                r.brakingNow = driftHeld
+                isDriftingNow = playerBrakingInput && r.speedMs > 16f && abs(r.steeringInput) > 0.18f && !player.finished
+                r.brakingNow = playerBrakingInput
                 if (isDriftingNow) {
                     r.driftSlip += (r.steeringInput * 0.24f - r.driftSlip) * (dt * 7f).coerceAtMost(1f)
                     driftComboBuffer += dt * r.speedMs * 2.5f
@@ -523,6 +534,7 @@ class RaceEngine(
             } else {
                 isDriftingNow = false
                 updateAiSteering(r, dt)
+                updateAiCombat(r, dt)
             }
 
             // Slipstream / drafting bonus behind any car ahead!
@@ -550,8 +562,8 @@ class RaceEngine(
             if (!r.isPlayer && !r.finished && !isPlayerLockedOffline) {
                 val gap = player.totalDistance - r.totalDistance
                 targetMax *= when {
-                    gap > 90f -> 1.14f
-                    gap < -95f -> 0.85f
+                    gap > 85f -> 1.16f
+                    gap < -95f -> 0.86f
                     else -> r.aiSkill
                 }
             } else if (!r.isPlayer && !r.finished && isPlayerLockedOffline) {
@@ -561,9 +573,14 @@ class RaceEngine(
             if (r.finished) targetMax *= 0.45f
 
             val accelMult = if (r.nitroTimer > 0f) 1.55f else if (r.slipstreamActive) 1.18f else 1.0f
-            val brakeDecel = if (r.isPlayer && driftHeld && abs(r.steeringInput) < 0.18f) 18f else 0f
+            val playerWantsAccel = !r.isPlayer || (!r.finished && (throttleHeld || r.nitroTimer > 0f))
+            val brakeDecel = if (r.isPlayer && playerBrakingInput && abs(r.steeringInput) < 0.22f) 22f else 0f
             if (brakeDecel > 0f) {
                 r.speedMs = (r.speedMs - brakeDecel * dt).coerceAtLeast(0f)
+            } else if (!playerWantsAccel) {
+                // Realistic engine braking & rolling resistance when player releases ACCÉLÉRER pedal!
+                val coastDecel = 5.8f + r.speedMs * 0.08f
+                r.speedMs = (r.speedMs - coastDecel * dt).coerceAtLeast(0f)
             } else if (r.speedMs < targetMax) {
                 // Realistic progressive torque curve: calm roll-off from 0 km/h, builds smoothly through gears
                 val rpmRatio = (r.speedMs / targetMax.coerceAtLeast(1f)).coerceIn(0f, 1f)
@@ -622,7 +639,11 @@ class RaceEngine(
             if (ds > track.totalLength * 0.5f) ds -= track.totalLength
             r.totalDistance += ds
             r.lastTrackS = proj.s
-            r.worldY = proj.sample.pos.y
+            val clampedLatM = proj.lateralMeters.coerceIn(-track.roadHalfWidth, track.roadHalfWidth)
+            // Exact elevation INCLUDING lateral banking height (prevents sinking into banked turns & hills!)
+            r.worldY = proj.sample.pos.y + proj.sample.right.y * clampedLatM
+            r.worldPitchRad = kotlin.math.asin(proj.sample.forward.y.coerceIn(-0.62f, 0.62f))
+            r.worldBankRad = proj.sample.bank
             r.lateral = proj.lateralNorm.coerceIn(-1.2f, 1.2f)
 
             // Physical concrete barrier collision response!
@@ -965,7 +986,7 @@ class RaceEngine(
             integrityRatio = (player.integrity / player.maxIntegrity).coerceIn(0f, 1f),
             nitroActive = player.nitroTimer > 0f,
             shieldActive = player.shieldTimer > 0f,
-            driftActive = driftHeld && abs(player.steeringInput) > 0.18f && player.speedMs > 18f,
+            driftActive = (driftHeld || brakeHeld) && abs(player.steeringInput) > 0.18f && player.speedMs > 16f,
             slipstreamActive = player.slipstreamActive,
             inTunnel = pSample.inTunnel,
             onBridge = pSample.onBridge,
@@ -1015,8 +1036,14 @@ class RaceEngine(
     private fun updateAiSteering(r: RacerEntity, dt: Float) {
         r.aiLaneTimer -= dt
         if (r.aiLaneTimer <= 0f) {
-            r.aiLaneTimer = 1.6f + Random.nextFloat() * 2.4f
-            r.aiTargetLane = (Random.nextFloat() - 0.5f) * 1.25f
+            r.aiLaneTimer = 1.4f + Random.nextFloat() * 2.0f
+            val distToPlayer = r.totalDistance - player.totalDistance
+            // Aggressive ("méchants"): when close beside or just ahead of player, try to cut across / block / ram!
+            r.aiTargetLane = if (!player.finished && !isPlayerLockedOffline && abs(distToPlayer) < 22f && Random.nextFloat() < 0.58f) {
+                (player.lateral + (Random.nextFloat() - 0.5f) * 0.25f).coerceIn(-0.78f, 0.78f)
+            } else {
+                (Random.nextFloat() - 0.5f) * 1.25f
+            }
         }
         // Look ahead along the track centerline and steer using the EXACT same manual bicycle physics!
         val lookDist = (18f + r.speedMs * 0.42f).coerceIn(18f, 36f)
@@ -1027,6 +1054,71 @@ class RaceEngine(
         // Negative because steeringInput > 0 (RIGHT) decreases headingRad in OpenGL coords
         val targetSteer = (-angErr * 2.5f).coerceIn(-1f, 1f)
         r.steeringInput += (targetSteer - r.steeringInput) * (dt * 8.5f).coerceAtMost(1f)
+    }
+
+    /**
+     * Aggressive Blur-style rival combat:
+     * Rivals actively hunt and slow the player with homing SHUNT missiles, fast BOLTs,
+     * rear-dropped MINEs, EMP SHOCK traps, and side-by-side BARGE shockwaves.
+     */
+    private fun updateAiCombat(r: RacerEntity, dt: Float) {
+        if (!raceStarted || r.finished || player.finished || isPlayerLockedOffline || r.wreckTimer > 0f) return
+        if (player.wreckTimer > 0f) return
+        r.aiAttackCooldown -= dt
+        if (r.aiAttackCooldown > 0f) return
+
+        val gapAhead = r.totalDistance - player.totalDistance // > 0 means rival is ahead of player
+        val latDiff = abs(r.lateral - player.lateral)
+        val alreadyBusy = projectiles.count { it.ownerId != player.id } >= 3
+
+        when {
+            // Side-by-side: blast a BARGE shockwave to shove & slow the player!
+            abs(gapAhead) < 15f && latDiff < 0.72f -> {
+                r.aiAttackCooldown = 5.5f + Random.nextFloat() * 4.5f
+                r.bargeFlash = 0.55f
+                val p = Vec3(r.worldX, r.worldY + 0.9f, r.worldZ)
+                shockwavePos = p
+                shockwaveTimer = 0.45f
+                shockwaveColor = floatArrayOf(1f, 0.22f, 0.35f)
+                val pushDir = if (player.lateral >= r.lateral) 0.55f else -0.55f
+                applyDamage(player, 18f, pushLateral = pushDir, isWall = false)
+                addFanBonus("ATTAQUE D'UN RIVAL !", 0)
+            }
+            // Behind player: fire homing SHUNT missile or fast BOLT straight at the player!
+            gapAhead in -115f..-10f && !alreadyBusy -> {
+                r.aiAttackCooldown = 4.6f + Random.nextFloat() * 4.8f
+                val useMissile = Random.nextFloat() < 0.62f
+                projectiles.add(
+                    ProjectileEntity(
+                        ownerId = r.id,
+                        type = if (useMissile) PowerUpType.SHUNT else PowerUpType.BOLT,
+                        totalDist = r.totalDistance + 4.5f,
+                        lateral = r.lateral,
+                        dirSign = 1f,
+                        speedMs = r.speedMs + if (useMissile) 52f else 82f,
+                        life = if (useMissile) 4.8f else 2.8f,
+                        targetId = if (useMissile) player.id else null
+                    )
+                )
+            }
+            // Ahead of player: drop a MINE or EMP SHOCK trap directly in player's lane!
+            gapAhead in 10f..68f && mines.count { it.ownerId != player.id } < 5 -> {
+                r.aiAttackCooldown = 5.2f + Random.nextFloat() * 5.0f
+                val dropType = if (Random.nextFloat() < 0.72f) PowerUpType.MINE else PowerUpType.SHOCK
+                mines.add(
+                    MineEntity(
+                        ownerId = r.id,
+                        type = dropType,
+                        totalDist = r.totalDistance - 4.5f,
+                        lateral = (player.lateral + (Random.nextFloat() - 0.5f) * 0.25f).coerceIn(-0.75f, 0.75f),
+                        life = 18f
+                    )
+                )
+            }
+            else -> {
+                r.aiAttackCooldown = 1.2f
+            }
+        }
     }
 
     /**

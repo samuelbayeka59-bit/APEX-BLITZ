@@ -603,12 +603,24 @@ object MeshBuilder {
                     val h = prop.height
                     val pL = base - right * half
                     val pR = base + right * half
-                    addOrientedBox(acc, pL + Vec3(0f, h * 0.5f, 0f), right, forward, 1.15f, h, 1.15f, prop.colorRgb, 0f)
-                    addOrientedBox(acc, pR + Vec3(0f, h * 0.5f, 0f), right, forward, 1.15f, h, 1.15f, prop.colorRgb, 0f)
-                    addOrientedBox(acc, base + Vec3(0f, h, 0f), right, forward, prop.width + 1.8f, 1.45f, 1.65f, prop.colorRgb, 0f)
-                    // Illuminated overhead highway sign panels
-                    addOrientedBox(acc, base + Vec3(0f, h - 0.1f, 0f), right, forward, prop.width * 0.72f, 2.2f, 0.45f, floatArrayOf(0.08f, 0.16f, 0.28f), 0.15f)
-                    addOrientedBox(acc, base + Vec3(0f, h - 0.85f, 0f), right, forward, prop.width, 0.36f, 1.75f, prop.accentRgb, 1f)
+                    val isStartArch = prop.depth > 2.0f
+                    addOrientedBox(acc, pL + Vec3(0f, h * 0.5f, 0f), right, forward, 1.25f, h, 1.25f, prop.colorRgb, 0f)
+                    addOrientedBox(acc, pR + Vec3(0f, h * 0.5f, 0f), right, forward, 1.25f, h, 1.25f, prop.colorRgb, 0f)
+                    addOrientedBox(acc, base + Vec3(0f, h, 0f), right, forward, prop.width + 2.0f, 1.55f, prop.depth, prop.colorRgb, 0f)
+                    // Twin illuminated overhead highway sign panels
+                    addOrientedBox(acc, base - right * (prop.width * 0.22f) + Vec3(0f, h - 0.1f, 0f), right, forward, prop.width * 0.36f, 2.3f, 0.50f, floatArrayOf(0.06f, 0.18f, 0.32f), 0.18f)
+                    addOrientedBox(acc, base + right * (prop.width * 0.22f) + Vec3(0f, h - 0.1f, 0f), right, forward, prop.width * 0.36f, 2.3f, 0.50f, floatArrayOf(0.06f, 0.18f, 0.32f), 0.18f)
+                    if (isStartArch) {
+                        // Iconic 5-pod racing start gantry lights across the start/finish arch
+                        for (pod in -2..2) {
+                            val px = pod * (prop.width * 0.15f)
+                            val lightCol = if (pod == 0) floatArrayOf(0.10f, 0.96f, 0.45f) else floatArrayOf(1.0f, 0.18f, 0.18f)
+                            addOrientedBox(acc, base + right * px + Vec3(0f, h - 1.55f, 0f), right, forward, 1.1f, 0.8f, 0.7f, floatArrayOf(0.05f, 0.05f, 0.07f), 0f)
+                            addOrientedBox(acc, base + right * px + Vec3(0f, h - 1.55f, 0f), right, forward, 0.65f, 0.48f, 0.85f, lightCol, 1.0f)
+                        }
+                    } else {
+                        addOrientedBox(acc, base + Vec3(0f, h - 0.95f, 0f), right, forward, prop.width, 0.32f, 1.85f, prop.accentRgb, 0.95f)
+                    }
                 }
                 0 -> {
                     // Realistic glass-curtain skyscraper rendered with procedural GLSL window grid (-2.0f)!
@@ -685,6 +697,50 @@ object MeshBuilder {
                     // Stepped pitched roof cap
                     addOrientedBox(acc, base + Vec3(0f, prop.height + 0.65f, 0f), right, forward, prop.width * 1.08f, 1.1f, prop.depth * 1.08f, roofCol, 0f)
                     addOrientedBox(acc, base + Vec3(0f, prop.height + 1.55f, 0f), right, forward, prop.width * 0.72f, 0.9f, prop.depth * 0.72f, roofCol, 0f)
+                }
+                8 -> {
+                    // Checkered apex chevron curve-warning board (classic Blur visual sightline!)
+                    val h = prop.height
+                    addOrientedBox(acc, base + Vec3(0f, h * 0.55f, 0f), right, forward, prop.width, h * 0.72f, prop.depth, prop.colorRgb, 0f)
+                    // Bright chevron arrow stripe
+                    addOrientedBox(acc, base + Vec3(0f, h * 0.55f, 0f), right, forward, prop.width * 0.76f, h * 0.42f, prop.depth + 0.08f, prop.accentRgb, 0.92f)
+                    // Twin support steel legs
+                    addOrientedBox(acc, base - right * (prop.width * 0.32f) + Vec3(0f, 0.35f, 0f), right, forward, 0.16f, 0.9f, 0.16f, floatArrayOf(0.45f, 0.48f, 0.52f), 0f)
+                    addOrientedBox(acc, base + right * (prop.width * 0.32f) + Vec3(0f, 0.35f, 0f), right, forward, 0.16f, 0.9f, 0.16f, floatArrayOf(0.45f, 0.48f, 0.52f), 0f)
+                }
+                9 -> {
+                    // Stadium floodlight tower with blazing horizontal LED array!
+                    val h = prop.height
+                    addOrientedBox(acc, base + Vec3(0f, h * 0.5f, 0f), right, forward, 0.75f, h, 0.75f, prop.colorRgb, -0.15f)
+                    addOrientedBox(acc, base + Vec3(0f, h + 0.3f, 0f), right, forward, prop.width, 1.85f, 0.9f, floatArrayOf(0.14f, 0.16f, 0.20f), 0f)
+                    addOrientedBox(acc, base + Vec3(0f, h + 0.3f, 0f), right, forward, prop.width * 0.92f, 1.25f, 1.02f, prop.accentRgb, 1.0f)
+                }
+                10 -> {
+                    // Illuminated roadside/city billboard on steel twin poles
+                    val h = prop.height
+                    addOrientedBox(acc, base - right * 2.4f + Vec3(0f, h * 0.42f, 0f), right, forward, 0.55f, h * 0.84f, 0.55f, floatArrayOf(0.28f, 0.31f, 0.36f), 0f)
+                    addOrientedBox(acc, base + right * 2.4f + Vec3(0f, h * 0.42f, 0f), right, forward, 0.55f, h * 0.84f, 0.55f, floatArrayOf(0.28f, 0.31f, 0.36f), 0f)
+                    addOrientedBox(acc, base + Vec3(0f, h * 0.78f, 0f), right, forward, prop.width, 4.4f, prop.depth, prop.colorRgb, -0.25f)
+                    addOrientedBox(acc, base + Vec3(0f, h * 0.78f, 0f), right, forward, prop.width * 0.90f, 3.4f, prop.depth + 0.12f, prop.accentRgb, 0.88f)
+                }
+                11 -> {
+                    // Giant harbor shipping gantry crane arching beside the port road!
+                    val h = prop.height
+                    val span = prop.depth
+                    val legOffset = prop.width * 0.46f
+                    val steelDark = floatArrayOf(0.24f, 0.26f, 0.30f)
+                    // 4 massive steel A-frame legs
+                    for (sx in listOf(-legOffset, legOffset)) {
+                        for (sz in listOf(-4.2f, 4.2f)) {
+                            addOrientedBox(acc, base + right * sx + forward * sz + Vec3(0f, h * 0.5f, 0f), right, forward, 1.35f, h, 1.35f, prop.colorRgb, 0f)
+                        }
+                    }
+                    // High upper horizontal boom extending over the quay/road edge
+                    addOrientedBox(acc, base + Vec3(0f, h * 0.82f, 0f), right, forward, prop.width + 2f, 2.2f, span * 2.1f, prop.colorRgb, 0f)
+                    addOrientedBox(acc, base + Vec3(0f, h * 0.98f, 0f), right, forward, 1.8f, 6.2f, 1.8f, steelDark, 0f)
+                    // Operator cabin + warning beacon light
+                    addOrientedBox(acc, base + Vec3(0f, h * 0.76f, 0f), right, forward, 3.2f, 2.4f, 4.2f, steelDark, 0f)
+                    addOrientedBox(acc, base + Vec3(0f, h * 1.1f, 0f), right, forward, 1.4f, 1.4f, 1.4f, prop.accentRgb, 1.0f)
                 }
                 else -> {
                     // Docklands container stack + crane strip

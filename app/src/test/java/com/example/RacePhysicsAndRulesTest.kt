@@ -52,6 +52,7 @@ class RacePhysicsAndRulesTest {
         val engine = buildEngine(requiresInternet = false, isFriendlyRace = true)
         engine.raceStarted = true
         engine.countdownTimer = 0f
+        engine.throttleHeld = true
 
         assertEquals(0f, engine.player.speedMs, 0.001f)
 
@@ -72,6 +73,7 @@ class RacePhysicsAndRulesTest {
         val engine = buildEngine(requiresInternet = false)
         engine.raceStarted = true
         engine.countdownTimer = 0f
+        engine.throttleHeld = true
         engine.steerRightHeld = true
         engine.driftHeld = false
 
@@ -88,6 +90,7 @@ class RacePhysicsAndRulesTest {
         val engine = buildEngine(requiresInternet = true)
         engine.raceStarted = true
         engine.countdownTimer = 0f
+        engine.throttleHeld = true
 
         // Both player and rivals drive normally for 3 seconds
         repeat(90) { engine.step(1f / 30f) }
@@ -132,6 +135,7 @@ class RacePhysicsAndRulesTest {
         val engine = buildEngine(requiresInternet = false)
         engine.raceStarted = true
         engine.countdownTimer = 0f
+        engine.throttleHeld = true
         engine.steerLeftHeld = false
         engine.steerRightHeld = false
 
@@ -189,5 +193,73 @@ class RacePhysicsAndRulesTest {
         }
         // Should return immediately without crashing or allocating audio tracks
         audio.playPickup()
+    }
+
+    @Test
+    fun carDoesNotAccelerateWithoutThrottle() {
+        val engine = buildEngine(requiresInternet = false, isFriendlyRace = true)
+        engine.raceStarted = true
+        engine.countdownTimer = 0f
+        engine.throttleHeld = false
+
+        repeat(90) { engine.step(1f / 30f) }
+
+        assertEquals("Car must stay stopped when GAZ pedal is not held", 0f, engine.player.speedMs, 0.001f)
+    }
+
+    @Test
+    fun joystickSteeringTurnsCarAndReturnsZero() {
+        val engine = buildEngine(requiresInternet = false, isFriendlyRace = true)
+        engine.raceStarted = true
+        engine.countdownTimer = 0f
+        engine.throttleHeld = true
+        engine.useJoystickControls = true
+        engine.joystickSteerValue = -0.8f
+
+        repeat(45) { engine.step(1f / 30f) }
+        assertTrue("Left joystick input should steer left (negative lateral)", engine.player.lateral < -0.05f)
+        assertTrue("Steering input should be negative", engine.player.steeringInput < -0.4f)
+
+        engine.joystickSteerValue = 0f
+        repeat(30) { engine.step(1f / 30f) }
+        assertEquals("Releasing joystick returns steering input to 0", 0f, engine.player.steeringInput, 0.05f)
+    }
+
+    @Test
+    fun bankedRoadSurfaceHeightAndPitchMatchTrack() {
+        val track = TrackGeometry(TrackId.NEON_BAY)
+        val banked = track.samples.maxByOrNull { kotlin.math.abs(it.bank) }!!
+        val engine = buildEngine(requiresInternet = false, isFriendlyRace = true)
+        engine.raceStarted = true
+        engine.countdownTimer = 0f
+        engine.throttleHeld = true
+
+        val latM = 7.0f
+        val expectedY = banked.pos.y + banked.right.y * latM
+        val p = banked.pos + banked.right * latM
+        engine.player.worldX = p.x
+        engine.player.worldZ = p.z
+        engine.player.lastTrackS = banked.s
+        engine.step(1f / 60f)
+
+        assertEquals("Car Y must match banked road edge elevation (no ground clipping)", expectedY, engine.player.worldY, 0.25f)
+        val expectedPitch = kotlin.math.asin(banked.forward.y.coerceIn(-0.62f, 0.62f))
+        assertEquals("Car pitch must match road slope", expectedPitch, engine.player.worldPitchRad, 0.05f)
+    }
+
+    @Test
+    fun aggressiveRivalsFireProjectilesOrMinesAtPlayer() {
+        val engine = buildEngine(requiresInternet = false)
+        engine.raceStarted = true
+        engine.countdownTimer = 0f
+        engine.throttleHeld = true
+        // Lower cooldowns to simulate active battle without waiting 10 simulated seconds
+        engine.racers.filter { !it.isPlayer }.forEach { it.aiAttackCooldown = 0.05f }
+
+        repeat(20) { engine.step(1f / 30f) }
+        val hostileActivity = engine.projectiles.any { it.ownerId != engine.player.id } ||
+            engine.mines.any { it.ownerId != engine.player.id } ||
+            engine.player.integrity < engine.player.maxIntegrity
+        assertTrue("Aggressive rivals must target the player with projectiles, mines, or barge attacks", hostileActivity)
     }
 }

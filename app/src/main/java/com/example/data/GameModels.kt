@@ -65,8 +65,9 @@ enum class EventType(val label: String) {
 }
 
 enum class ControlMode(val label: String) {
-    TOUCH("Tactile"),
-    TILT("Gyroscope")
+    TOUCH("Boutons G/D"),
+    JOYSTICK("Joystick"),
+    TILT("Inclinaison")
 }
 
 enum class BodyStyle {

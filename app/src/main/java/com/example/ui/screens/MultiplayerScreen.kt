@@ -120,15 +120,27 @@ fun MultiplayerScreen(
     val currentScreen by viewModel.currentScreen.collectAsStateWithLifecycle()
     val activeRaceConfig by viewModel.activeRaceConfig.collectAsStateWithLifecycle()
 
-    LaunchedEffect(activeRoom?.id, activeRoom?.status, currentScreen, activeRaceConfig) {
+    LaunchedEffect(activeRoom?.id, activeRoom?.status, activeRoom?.memberUids?.size, currentScreen, activeRaceConfig) {
+        val room = activeRoom ?: return@LaunchedEffect
+        val isFriendlyRoom = room.roomName.startsWith("Amical •")
         if (
             currentScreen == com.example.viewmodel.AppScreen.MULTIPLAYER &&
             activeRaceConfig == null &&
-            activeRoom != null &&
-            activeRoom.status == "racing" &&
+            room.status == "racing" &&
             !matchmakingActive
         ) {
-            viewModel.launchOnlineRace(activeRoom)
+            viewModel.launchOnlineRace(room)
+        } else if (
+            currentScreen == com.example.viewmodel.AppScreen.MULTIPLAYER &&
+            activeRaceConfig == null &&
+            !isFriendlyRoom &&
+            room.status == "waiting" &&
+            room.hostUid == viewModel.currentUserId &&
+            room.memberUids.size >= room.maxPlayers &&
+            !matchmakingActive
+        ) {
+            // Auto-start simultaneously for all participants as soon as the 10-racer grid is full!
+            viewModel.startRoom(room)
         }
     }
 
@@ -802,9 +814,9 @@ private fun ActiveRoomStagingView(
                 Spacer(Modifier.weight(1f))
             }
 
-            if (isHost) {
+            if (isFriendly && isHost) {
                 NeonActionButton(
-                    text = if (isFriendly) "Lancer ($displayedCount pilote${if (displayedCount > 1) "s" else ""})" else "Lancer la course",
+                    text = "Lancer ($displayedCount pilote${if (displayedCount > 1) "s" else ""})",
                     icon = Icons.Filled.PlayArrow,
                     accent = NeonEmerald,
                     secondaryAccent = NeonCyan,
@@ -813,14 +825,29 @@ private fun ActiveRoomStagingView(
                     modifier = Modifier.fillMaxWidth()
                 )
             } else {
+                // Online rooms auto-start simultaneously once all 10 participants are ready (no manual Start button!)
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(NeonCyan.copy(alpha = 0.14f))
+                        .border(1.dp, NeonCyan.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = NeonCyan, strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text("En attente du départ...", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = NeonEmerald, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = if (isFriendly) "En attente de l'hôte..."
+                        else if (displayedCount >= 10) "Grille complète ! Départ imminent..."
+                        else "Départ automatique dès 10/10 ($displayedCount/10)",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (displayedCount >= 10) NeonEmerald else NeonCyan,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
             Spacer(Modifier.height(6.dp))

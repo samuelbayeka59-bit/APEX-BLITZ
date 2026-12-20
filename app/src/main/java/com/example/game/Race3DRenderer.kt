@@ -263,6 +263,11 @@ class Race3DRenderer(
             smoothCamPos = smoothCamPos * (1f - lerp) + desiredCam * lerp
             smoothLookAt = smoothLookAt * (1f - lerp) + desiredLook * lerp
         }
+        // Prevent chase camera from ever dipping beneath the asphalt over hill crests or ramps
+        val minCamY = pPos.y + 1.38f
+        if (smoothCamPos.y < minCamY) {
+            smoothCamPos = Vec3(smoothCamPos.x, minCamY, smoothCamPos.z)
+        }
 
         val shake = engine.shakeIntensity * 0.45f
         val sx = if (shake > 0.01f) (Random.nextFloat() - 0.5f) * shake else 0f
@@ -388,7 +393,10 @@ class Race3DRenderer(
             val dmgRatio = (1f - (r.integrity / r.maxIntegrity)).coerceIn(0f, 1f)
             val wobble = if (r.damageWobble > 0.01f) sin(timeSec * 36f) * r.damageWobble * 3.8f else 0f
             val rollDeg = (r.steeringInput * 2.5f) + (dmgRatio * 2.4f) + wobble
-            val pitchDeg = (if (r.nitroTimer > 0f) -1.8f else if (r.brakingNow) 2.2f else 0f) + (if (r.wreckTimer > 0f) -6f else 0f)
+            // Align chassis lengthwise with real road slope so nose/bumper never dip underground on hills!
+            val slopePitchDeg = -Math.toDegrees(r.worldPitchRad.toDouble()).toFloat()
+            val tiltPitchDeg = (if (r.nitroTimer > 0f) -1.8f else if (r.brakingNow) 2.2f else 0f) + (if (r.wreckTimer > 0f) -6f else 0f)
+            val pitchDeg = slopePitchDeg + tiltPitchDeg
 
             val spec = GameCatalog.carById(r.carModelId)
             val key = "${spec.id}|${r.paintHex}|${r.rimHex}|${r.underglowHex}|${r.liveryIndex}"
@@ -397,7 +405,8 @@ class Race3DRenderer(
             }
 
             Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, wp.x, wp.y + 0.02f, wp.z)
+            // +0.10f suspension clearance eliminates flat-chord triangle clipping between segments
+            Matrix.translateM(modelMatrix, 0, wp.x, wp.y + 0.10f, wp.z)
             Matrix.rotateM(modelMatrix, 0, yawDeg + driftVisualDeg, 0f, 1f, 0f)
             Matrix.rotateM(modelMatrix, 0, -bankDeg + rollDeg, 0f, 0f, 1f)
             Matrix.rotateM(modelMatrix, 0, pitchDeg, 1f, 0f, 0f)
@@ -412,14 +421,15 @@ class Race3DRenderer(
             // Draw 4 live spinning wheels with real front steering angle!
             drawCarWheels(spec.bodyStyle, r.rimHex, carTransform, spinRad = r.wheelSpinRad, steerDeg = frontSteerDeg)
 
-            // Dynamic glowing brake lights when braking or drifting
+            // Dynamic glowing brake lights attached directly to the tilted/pitched car frame
             if (r.brakingNow && cube != null) {
-                val bPos = wp - carFwd * 2.34f + Vec3(0f, 0.72f, 0f)
-                Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, bPos.x, bPos.y, bPos.z)
-                Matrix.rotateM(modelMatrix, 0, yawDeg + driftVisualDeg, 0f, 1f, 0f)
-                Matrix.scaleM(modelMatrix, 0, 1.75f, 0.14f, 0.10f)
-                drawMeshTinted(cube, modelMatrix, 1f, 0.08f, 0.12f, 0.96f)
+                val brakeMat = FloatArray(16)
+                Matrix.setIdentityM(brakeMat, 0)
+                Matrix.translateM(brakeMat, 0, 0f, 0.72f, -2.30f)
+                Matrix.scaleM(brakeMat, 0, 1.72f, 0.14f, 0.10f)
+                val finalBrake = FloatArray(16)
+                Matrix.multiplyMM(finalBrake, 0, carTransform, 0, brakeMat, 0)
+                drawMeshTinted(cube, finalBrake, 1f, 0.08f, 0.12f, 0.96f)
             }
 
             // Shield dome

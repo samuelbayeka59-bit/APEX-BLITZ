@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * Used to strictly gate Career and Online modes and enforce the 60-second offline forfeit timer.
  */
 class NetworkMonitor(context: Context) {
+    val appContextOrNull: Context? = context.applicationContext
     private val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
     private val _isOnline = MutableStateFlow(checkCurrentlyOnline())
