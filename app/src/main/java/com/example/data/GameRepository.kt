@@ -52,6 +52,7 @@ class GameRepository(
     private fun roomsCol() = gameDoc().collection("onlineRooms")
     private fun leaderboardCol() = gameDoc().collection("leaderboard")
     private fun friendCodesCol() = gameDoc().collection("friendCodes")
+    private fun invitesCol() = gameDoc().collection("friendInvites")
     private fun friendsCol(userId: String) = playersCol().document(userId).collection("friends")
 
     private fun requireUserId(): String =
@@ -383,7 +384,7 @@ class GameRepository(
                     "nexusId" to nexusId,
                     "gamePlayerId" to gamePlayerId,
                     "displayName" to safeName,
-                    "credits" to 4500L,
+                    "credits" to 1500L,
                     "fans" to 0L,
                     "xp" to 0L,
                     "level" to 1L,
@@ -425,7 +426,7 @@ class GameRepository(
                         "fans" to 0L,
                         "wins" to 0L,
                         "level" to 1L,
-                        "carName" to "APEX GT-R",
+                        "carName" to GameCatalog.carById("apex_gtr").name,
                         "visibility" to "public",
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
@@ -1283,6 +1284,103 @@ class GameRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    // --- FRIENDLY RACE LIVE INVITATIONS ---
+
+    fun observeIncomingInvites(userId: String): Flow<List<FriendInvite>> = flow {
+        val path = "games/$gameSlug/friendInvites"
+        emitAll(
+            invitesCol()
+                .whereEqualTo("toUid", userId)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(FriendInvite::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .filter { it.status == "pending" }
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                }
+                .catch { error ->
+                    logStreamError(error, OperationType.LIST, path, userId)
+                    throw error
+                }
+        )
+    }
+
+    suspend fun sendFriendInvite(
+        fromUid: String,
+        fromName: String,
+        toUid: String,
+        roomId: String,
+        roomName: String,
+        trackId: TrackId,
+        laps: Int
+    ): Result<String> {
+        val inviteId = "inv_" + UUID.randomUUID().toString().replace("-", "").take(12)
+        val path = "games/$gameSlug/friendInvites/$inviteId"
+        return try {
+            val uid = requireUserId()
+            check(uid == fromUid)
+            require(toUid != uid) { "Impossible de s'inviter soi-même." }
+            invitesCol().document(inviteId).set(
+                mapOf(
+                    "roomId" to roomId,
+                    "roomName" to roomName.take(40),
+                    "fromUid" to uid,
+                    "fromName" to sanitizeName(fromName),
+                    "toUid" to toUid,
+                    "trackId" to trackId.name,
+                    "laps" to laps.coerceIn(1, 5).toLong(),
+                    "status" to "pending",
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(inviteId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun respondToInvite(
+        userId: String,
+        invite: FriendInvite,
+        accept: Boolean,
+        displayName: String,
+        car: OwnedCar
+    ): Result<String?> {
+        val path = "games/$gameSlug/friendInvites/${invite.id}"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            val newStatus = if (accept) "accepted" else "declined"
+            invitesCol().document(invite.id).update(
+                mapOf(
+                    "status" to newStatus,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            if (!accept) return Result.success(null)
+
+            val roomSnap = roomsCol().document(invite.roomId).get().await()
+            if (!roomSnap.exists()) {
+                return Result.failure(IllegalStateException("Ce salon n'existe plus."))
+            }
+            val room = roomSnap.toObject(OnlineRoom::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                ?: return Result.failure(IllegalStateException("Salon introuvable."))
+            if (room.status != "waiting") {
+                return Result.failure(IllegalStateException("La course a déjà commencé."))
+            }
+            joinOnlineRoom(uid, displayName, room, car).getOrThrow()
+            Result.success(room.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }

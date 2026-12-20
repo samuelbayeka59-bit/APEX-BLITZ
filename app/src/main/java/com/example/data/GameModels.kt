@@ -6,6 +6,16 @@ import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 
+enum class TimeOfDayWeather(val label: String, val isRain: Boolean) {
+    AUTO("Automatique", false),
+    DAY("Jour ensoleillé", false),
+    DAWN("Aube dorée", false),
+    DUSK("Crépuscule", false),
+    NIGHT("Nuit urbaine", false),
+    RAIN("Pluie", true),
+    STORM("Orage intense", true)
+}
+
 enum class TrackId(
     val label: String,
     val subtitle: String,
@@ -13,16 +23,17 @@ enum class TrackId(
     val featureTags: List<String>,
     val hasTunnel: Boolean,
     val hasBridge: Boolean,
-    val hasRain: Boolean
+    val hasRain: Boolean,
+    val quickRaceFree: Boolean = false
 ) {
-    NEON_BAY("Baie Néon", "Autoroute côtière nocturne", "Nuit", listOf("Pont", "Tunnel"), true, true, false),
-    CANYON_RUN("Canyon Crépuscule", "Virages en épingle au coucher du soleil", "Crépuscule", listOf("Tunnel", "Falaise"), true, false, false),
-    MIDNIGHT_DOCKS("Docks Minuit", "Zone portuaire industrielle", "Minuit", listOf("Pont", "Pluie"), false, true, true),
-    REDLINE_GORGE("Gorge Ligne Rouge", "Descente alpine haute vitesse", "Soir", listOf("Tunnel", "Pont"), true, true, false),
-    METRO_TUNNEL("Tunnel Métro", "Galeries souterraines illuminées", "Souterrain", listOf("Grand Tunnel"), true, false, false),
-    SKY_BRIDGE("Pont Suspendu", "Viaduc géant au-dessus de l'océan", "Aube", listOf("Grand Pont", "Mer"), false, true, false),
-    SOLAR_DESERT("Autoroute Solaire", "Ligne droite désertique dorée", "Jour", listOf("Panneaux", "Sable"), false, true, false),
-    STORM_COAST("Côte Orageuse", "Corniche sous la pluie et l'orage", "Orage", listOf("Pluie", "Tunnel", "Pont"), true, true, true);
+    NEON_BAY("Baie Néon", "Autoroute côtière nocturne", "Nuit", listOf("Pont", "Tunnel"), true, true, false, quickRaceFree = true),
+    CANYON_RUN("Canyon Crépuscule", "Virages en épingle au coucher du soleil", "Crépuscule", listOf("Tunnel", "Falaise"), true, false, false, quickRaceFree = true),
+    SOLAR_DESERT("Autoroute Solaire", "Ligne droite désertique dorée", "Jour", listOf("Panneaux", "Marché"), false, true, false, quickRaceFree = true),
+    MIDNIGHT_DOCKS("Docks Minuit", "Zone portuaire industrielle", "Minuit", listOf("Pont", "Pluie"), false, true, true, quickRaceFree = false),
+    REDLINE_GORGE("Gorge Ligne Rouge", "Descente alpine haute vitesse", "Soir", listOf("Tunnel", "Pont"), true, true, false, quickRaceFree = false),
+    METRO_TUNNEL("Tunnel Métro", "Galeries souterraines illuminées", "Souterrain", listOf("Grand Tunnel", "Marché"), true, false, false, quickRaceFree = false),
+    SKY_BRIDGE("Pont Suspendu", "Viaduc géant au-dessus de l'océan", "Aube", listOf("Grand Pont", "Mer"), false, true, false, quickRaceFree = false),
+    STORM_COAST("Côte Orageuse", "Corniche sous la pluie et l'orage", "Orage", listOf("Pluie", "Tunnel", "Pont"), true, true, true, quickRaceFree = false);
 
     companion object {
         fun fromRaw(raw: String): TrackId = entries.firstOrNull { it.name == raw } ?: NEON_BAY
@@ -259,6 +270,40 @@ data class FriendEntry(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+@Keep
+@IgnoreExtraProperties
+data class FriendInvite(
+    @DocumentId val id: String = "",
+    val roomId: String = "",
+    val roomName: String = "",
+    val fromUid: String = "",
+    val fromName: String = "Pilote",
+    val toUid: String = "",
+    val trackId: String = TrackId.NEON_BAY.name,
+    val laps: Long = 2L,
+    val status: String = "pending", // pending, accepted, declined
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+data class RaceStandingEntry(
+    val position: Int,
+    val name: String,
+    val carName: String,
+    val isPlayer: Boolean,
+    val timeMs: Long,
+    val gapMs: Long
+)
+
+data class MatchmakingSeat(
+    val id: String,
+    val displayName: String,
+    val carModelId: String,
+    val carName: String,
+    val paintHex: String,
+    val isReal: Boolean
+)
+
 sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
     data class Success<T>(val data: T) : UiState<T>
@@ -276,7 +321,10 @@ data class RaceConfig(
     val onlineMemberUids: List<String> = emptyList(),
     val playerName: String = "Pilote",
     val isFriendlyRace: Boolean = false,
-    val totalRacersCount: Int = 10
+    val totalRacersCount: Int = 10,
+    val weatherOverride: TimeOfDayWeather = TimeOfDayWeather.AUTO,
+    val preAssignedRivals: List<MatchmakingSeat> = emptyList(),
+    val requiresInternet: Boolean = false
 )
 
 data class RaceOutcome(
@@ -288,5 +336,7 @@ data class RaceOutcome(
     val xpEarned: Int,
     val takedowns: Int,
     val driftScore: Int,
-    val config: RaceConfig
+    val config: RaceConfig,
+    val standings: List<RaceStandingEntry> = emptyList(),
+    val forfeitedOffline: Boolean = false
 )

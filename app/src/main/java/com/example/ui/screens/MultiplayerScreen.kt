@@ -27,15 +27,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -60,12 +62,15 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.FriendEntry
+import com.example.data.FriendInvite
 import com.example.data.GameCatalog
 import com.example.data.LeaderboardEntry
+import com.example.data.MatchmakingSeat
 import com.example.data.OnlineRacer
 import com.example.data.OnlineRoom
 import com.example.data.TrackId
@@ -97,12 +102,14 @@ fun MultiplayerScreen(
     val leaderboardState by viewModel.leaderboardState.collectAsStateWithLifecycle()
     val friendsState by viewModel.friendsState.collectAsStateWithLifecycle()
     val myFriendCodeState by viewModel.myFriendCodeState.collectAsStateWithLifecycle()
+    val incomingInvitesState by viewModel.incomingInvitesState.collectAsStateWithLifecycle()
     val matchmakingActive by viewModel.matchmakingActive.collectAsStateWithLifecycle()
-    val matchmakingCountdown by viewModel.matchmakingCountdownSec.collectAsStateWithLifecycle()
+    val matchmakingSeats by viewModel.matchmakingSeats.collectAsStateWithLifecycle()
 
     val activeRoom = (activeRoomState as? UiState.Success)?.data
     val roomRacers = (roomRacersState as? UiState.Success)?.data ?: emptyList()
     val friends = (friendsState as? UiState.Success)?.data ?: emptyList()
+    val incomingInvites = (incomingInvitesState as? UiState.Success)?.data ?: emptyList()
     val myCode = (myFriendCodeState as? UiState.Success)?.data?.code
 
     // 0 = Monde (10J), 1 = Amis & Amical
@@ -111,7 +118,7 @@ fun MultiplayerScreen(
     var showFriendlyDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(activeRoom?.id, activeRoom?.status) {
-        if (activeRoom != null && activeRoom.status == "racing") {
+        if (activeRoom != null && activeRoom.status == "racing" && !matchmakingActive) {
             viewModel.launchOnlineRace(activeRoom)
         }
     }
@@ -140,10 +147,10 @@ fun MultiplayerScreen(
                         onClick = { activeTab = 0 }
                     )
                     ModeTabPill(
-                        label = "Amis & Amical (${friends.size})",
+                        label = if (incomingInvites.isNotEmpty()) "Amis (${incomingInvites.size} inv.)" else "Amis & Amical (${friends.size})",
                         icon = Icons.Filled.Groups,
                         selected = activeTab == 1,
-                        accent = NitroAmber,
+                        accent = if (incomingInvites.isNotEmpty()) NeonEmerald else NitroAmber,
                         testTag = "mp_tab_friends",
                         onClick = { activeTab = 1 }
                     )
@@ -189,9 +196,17 @@ fun MultiplayerScreen(
             ActiveRoomStagingView(
                 room = activeRoom,
                 racers = roomRacers,
+                matchmakingSeats = matchmakingSeats,
+                friends = friends,
                 isHost = activeRoom.hostUid == viewModel.currentUserId,
                 matchmakingActive = matchmakingActive,
-                matchmakingCountdownSec = matchmakingCountdown,
+                onInviteFriend = { friend ->
+                    viewModel.inviteFriendToFriendlyRace(
+                        friend = friend,
+                        trackId = TrackId.fromRaw(activeRoom.trackId),
+                        laps = activeRoom.laps.toInt().coerceIn(1, 5)
+                    )
+                },
                 onStart = { viewModel.startRoom(activeRoom) },
                 onLeave = {
                     if (matchmakingActive) viewModel.cancelMatchmaking()
@@ -261,10 +276,11 @@ fun MultiplayerScreen(
                 }
             }
         } else {
-            // FRIENDS & AMICAL ONLINE TAB
+            // FRIENDS & AMICAL ONLINE TAB (live invites, zero bots)
             FriendsAndFriendlyTab(
                 myCode = myCode,
                 friends = friends,
+                incomingInvites = incomingInvites,
                 friendlyRooms = ((roomsState as? UiState.Success)?.data ?: emptyList())
                     .filter {
                         it.roomName.startsWith("Amical •") &&
@@ -273,8 +289,10 @@ fun MultiplayerScreen(
                 onGenerateCode = { viewModel.generateMyFriendCode() },
                 onRedeemCode = { code -> viewModel.redeemFriendCode(code) },
                 onRemoveFriend = { uid -> viewModel.removeFriend(uid) },
+                onInviteFriend = { friend -> viewModel.inviteFriendToFriendlyRace(friend, TrackId.NEON_BAY, 2) },
+                onAcceptInvite = { invite -> viewModel.acceptFriendInvite(invite) },
+                onDeclineInvite = { invite -> viewModel.declineFriendInvite(invite) },
                 onJoinRoom = { room -> viewModel.joinRoom(room) },
-                onCreateFriendly = { showFriendlyDialog = true },
                 onNotifyCopied = { viewModel.audioEngine.playUiClick() },
                 modifier = Modifier.weight(1f)
             )
@@ -294,9 +312,9 @@ fun MultiplayerScreen(
     if (showFriendlyDialog) {
         CreateFriendlyRoomDialog(
             onDismiss = { showFriendlyDialog = false },
-            onCreate = { trackId, laps, opponentCount ->
+            onCreate = { trackId, laps ->
                 showFriendlyDialog = false
-                viewModel.createFriendlyRoom(trackId, laps, opponentCount)
+                viewModel.createFriendlyRoom(trackId, laps)
             }
         )
     }
@@ -332,12 +350,15 @@ private fun ModeTabPill(
 private fun FriendsAndFriendlyTab(
     myCode: String?,
     friends: List<FriendEntry>,
+    incomingInvites: List<FriendInvite>,
     friendlyRooms: List<OnlineRoom>,
     onGenerateCode: () -> Unit,
     onRedeemCode: (String) -> Unit,
     onRemoveFriend: (String) -> Unit,
+    onInviteFriend: (FriendEntry) -> Unit,
+    onAcceptInvite: (FriendInvite) -> Unit,
+    onDeclineInvite: (FriendInvite) -> Unit,
     onJoinRoom: (OnlineRoom) -> Unit,
-    onCreateFriendly: () -> Unit,
     onNotifyCopied: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -471,6 +492,52 @@ private fun FriendsAndFriendlyTab(
                 )
             }
 
+            if (incomingInvites.isNotEmpty()) {
+                Text("INVITATIONS REÇUES (${incomingInvites.size})", style = MaterialTheme.typography.labelSmall, color = NeonEmerald)
+                incomingInvites.forEach { inv ->
+                    val invTrack = TrackId.fromRaw(inv.trackId)
+                    GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = NeonEmerald, accentGlow = NeonEmerald) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Filled.MailOutline, contentDescription = null, tint = NeonEmerald, modifier = Modifier.size(22.dp))
+                                Column {
+                                    Text("${inv.fromName} vous invite", style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1)
+                                    Text("${invTrack.label} • ${inv.laps} tours", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                IconButton(
+                                    onClick = { onAcceptInvite(inv) },
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(NeonEmerald.copy(alpha = 0.22f))
+                                        .testTag("accept_invite_${inv.id}")
+                                ) {
+                                    Icon(Icons.Filled.Check, contentDescription = "Accepter", tint = NeonEmerald)
+                                }
+                                IconButton(
+                                    onClick = { onDeclineInvite(inv) },
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(DangerCrimson.copy(alpha = 0.2f))
+                                        .testTag("decline_invite_${inv.id}")
+                                ) {
+                                    Icon(Icons.Filled.Close, contentDescription = "Refuser", tint = DangerCrimson)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             if (friendlyRooms.isNotEmpty()) {
                 Text("SALONS AMICAUX OUVERTS", style = MaterialTheme.typography.labelSmall, color = NitroAmber)
                 friendlyRooms.forEach { room ->
@@ -494,7 +561,13 @@ private fun FriendsAndFriendlyTab(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(friends, key = { it.friendUid }) { friend ->
-                        GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = CarbonBorder) {
+                        GlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onInviteFriend(friend) }
+                                .testTag("friend_row_${friend.friendUid}"),
+                            borderColor = CarbonBorder
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -505,8 +578,11 @@ private fun FriendsAndFriendlyTab(
                                     Text("${friend.friendCarName} • Code ${friend.friendCode}", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    TextButton(onClick = onCreateFriendly) {
-                                        Text("Défier", color = NeonEmerald)
+                                    TextButton(
+                                        onClick = { onInviteFriend(friend) },
+                                        modifier = Modifier.testTag("invite_friend_${friend.friendUid}")
+                                    ) {
+                                        Text("Inviter", color = NeonEmerald)
                                     }
                                     IconButton(onClick = { onRemoveFriend(friend.friendUid) }) {
                                         Icon(Icons.Filled.DeleteOutline, contentDescription = "Retirer", tint = DangerCrimson)
@@ -525,22 +601,130 @@ private fun FriendsAndFriendlyTab(
 private fun ActiveRoomStagingView(
     room: OnlineRoom,
     racers: List<OnlineRacer>,
+    matchmakingSeats: List<MatchmakingSeat>,
+    friends: List<FriendEntry>,
     isHost: Boolean,
     matchmakingActive: Boolean,
-    matchmakingCountdownSec: Int,
+    onInviteFriend: (FriendEntry) -> Unit,
     onStart: () -> Unit,
     onLeave: () -> Unit
 ) {
     val track = TrackId.fromRaw(room.trackId)
     val isFriendly = room.roomName.startsWith("Amical •")
-    val realCount = room.memberUids.size
-    val targetTotal = if (isFriendly) room.maxPlayers.toInt().coerceIn(2, 10) else 10
+    val showListedSeats = !isFriendly && matchmakingSeats.isNotEmpty()
+    val displayedCount = when {
+        showListedSeats -> matchmakingSeats.size
+        isFriendly -> racers.size.coerceAtLeast(room.memberUids.size)
+        else -> racers.size.coerceAtLeast(room.memberUids.size)
+    }
+
     Row(
         modifier = Modifier.fillMaxSize(),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // LEFT PANEL: JOUEURS LISTÉS (only pseudo + car name)
         GlassCard(
-            modifier = Modifier.weight(0.9f).fillMaxHeight(),
+            modifier = Modifier.weight(1.08f).fillMaxHeight(),
+            borderColor = if (isFriendly) NitroAmber else NeonCyan
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isFriendly) "PILOTES DANS LE SALON" else "JOUEURS LISTÉS",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (isFriendly) NitroAmber else NeonCyan
+                )
+                Text(
+                    text = if (isFriendly) "$displayedCount pilote${if (displayedCount > 1) "s" else ""}" else "$displayedCount / 10",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = NeonEmerald
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            if (showListedSeats) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(matchmakingSeats, key = { it.id }) { seat ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(ObsidianBg.copy(alpha = 0.72f))
+                                .border(1.dp, parseHexColor(seat.paintHex, NeonCyan).copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = seat.displayName,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = seat.carName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NeonCyan,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            } else if (racers.isEmpty()) {
+                Text(
+                    if (isFriendly) "En attente de vos amis..." else "Synchronisation de la grille...",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextMuted
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(racers, key = { it.userId }) { r ->
+                        val spec = GameCatalog.carById(r.carModelId)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(ObsidianBg.copy(alpha = 0.72f))
+                                .border(1.dp, parseHexColor(r.paintHex, NeonCyan).copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = r.displayName,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = spec.name,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (r.userId == room.hostUid) NitroAmber else NeonCyan,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // RIGHT PANEL: Track Details, Invites (in Amical), Silent Search Spinner, Start/Leave
+        GlassCard(
+            modifier = Modifier.weight(0.92f).fillMaxHeight(),
             borderColor = if (isFriendly) NitroAmber else NeonCyan,
             accentGlow = if (isFriendly) NitroAmber else NeonCyan
         ) {
@@ -548,41 +732,70 @@ private fun ActiveRoomStagingView(
             Text("${track.label} • ${room.laps} tours", style = MaterialTheme.typography.bodyMedium, color = NeonCyan)
             Spacer(Modifier.height(6.dp))
             Text(
-                "$realCount / $targetTotal pilotes prêts",
-                style = MaterialTheme.typography.titleMedium,
-                color = NeonEmerald
-            )
-            Text(
-                if (isFriendly) "Course amicale en ligne • ${targetTotal - 1} adversaires"
+                if (isFriendly) "Uniquement vos amis invités (0 bot)"
                 else "Recherche de pilotes dans le monde...",
                 style = MaterialTheme.typography.labelSmall,
                 color = TextSecondary
             )
+
             if (matchmakingActive && !isFriendly) {
                 Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(NitroAmber.copy(alpha = 0.16f))
-                        .border(1.dp, NitroAmber.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                        .background(NeonCyan.copy(alpha = 0.14f))
+                        .border(1.dp, NeonCyan.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), color = NitroAmber, strokeWidth = 2.dp)
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), color = NeonCyan, strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "Départ auto dans ${matchmakingCountdownSec}s...",
+                        "Recherche d'adversaires...",
                         style = MaterialTheme.typography.labelLarge,
-                        color = NitroAmber
+                        color = NeonCyan
                     )
                 }
             }
-            Spacer(Modifier.weight(1f))
+
+            if (isFriendly && isHost && friends.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text("INVITER DES AMIS", style = MaterialTheme.typography.labelSmall, color = NitroAmber)
+                Spacer(Modifier.height(4.dp))
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(friends, key = { it.friendUid }) { f ->
+                        val alreadyIn = room.memberUids.contains(f.friendUid)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(ObsidianBg.copy(alpha = 0.65f))
+                                .clickable(enabled = !alreadyIn) { onInviteFriend(f) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(f.friendName, style = MaterialTheme.typography.labelMedium, color = TextPrimary, maxLines = 1)
+                            Text(
+                                text = if (alreadyIn) "Présent" else "Inviter",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (alreadyIn) NeonEmerald else NitroAmber
+                            )
+                        }
+                    }
+                }
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+
             if (isHost) {
                 NeonActionButton(
-                    text = if (isFriendly) "Lancer (${targetTotal} pilotes)" else "Lancer la course",
+                    text = if (isFriendly) "Lancer ($displayedCount pilote${if (displayedCount > 1) "s" else ""})" else "Lancer la course",
                     icon = Icons.Filled.PlayArrow,
                     accent = NeonEmerald,
                     secondaryAccent = NeonCyan,
@@ -607,40 +820,6 @@ private fun ActiveRoomStagingView(
                 modifier = Modifier.align(Alignment.CenterHorizontally).testTag("leave_room_button")
             ) {
                 Text(if (matchmakingActive) "Annuler la recherche" else "Quitter le salon", color = PlasmaMagenta)
-            }
-        }
-
-        GlassCard(modifier = Modifier.weight(1.1f).fillMaxHeight()) {
-            Text("PILOTES EN SALON", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
-            Spacer(Modifier.height(8.dp))
-            if (racers.isEmpty()) {
-                Text("Synchronisation de la grille...", style = MaterialTheme.typography.bodyMedium, color = TextMuted)
-            } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(racers, key = { it.userId }) { r ->
-                        val spec = GameCatalog.carById(r.carModelId)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(ObsidianBg.copy(alpha = 0.72f))
-                                .border(1.dp, parseHexColor(r.paintHex, NeonCyan).copy(alpha = 0.6f), RoundedCornerShape(10.dp))
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(r.displayName, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                                Text(spec.name, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                            }
-                            Text(
-                                text = if (r.userId == room.hostUid) "HÔTE" else "PRÊT",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (r.userId == room.hostUid) NitroAmber else NeonEmerald
-                            )
-                        }
-                    }
-                }
             }
         }
     }
@@ -807,11 +986,10 @@ private fun CreateRoomDialog(
 @Composable
 private fun CreateFriendlyRoomDialog(
     onDismiss: () -> Unit,
-    onCreate: (TrackId, Int, Int) -> Unit
+    onCreate: (TrackId, Int) -> Unit
 ) {
     var track by remember { mutableStateOf(TrackId.NEON_BAY) }
     var laps by remember { mutableIntStateOf(2) }
-    var opponentCount by remember { mutableIntStateOf(1) } // 1..9 opponents -> 2..10 total racers
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -819,6 +997,11 @@ private fun CreateFriendlyRoomDialog(
         title = { Text("Créer une Course Amicale", style = MaterialTheme.typography.titleLarge, color = NitroAmber) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Vos adversaires seront uniquement les amis que vous invitez dans le salon (aucun bot).",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NeonEmerald
+                )
                 Text("Circuit", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(TrackId.entries) { tid ->
@@ -854,46 +1037,15 @@ private fun CreateFriendlyRoomDialog(
                         }
                     }
                 }
-
-                Text("Nombre d'adversaires (${opponentCount + 1} pilotes au total)", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = { if (opponentCount > 1) opponentCount-- },
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(CarbonElevated)
-                            .testTag("friendly_opp_minus")
-                    ) {
-                        Icon(Icons.Filled.Remove, contentDescription = "Moins", tint = TextPrimary)
-                    }
-                    Text(
-                        text = "$opponentCount adversaire${if (opponentCount > 1) "s" else ""}",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = NeonCyan
-                    )
-                    IconButton(
-                        onClick = { if (opponentCount < 9) opponentCount++ },
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(CarbonElevated)
-                            .testTag("friendly_opp_plus")
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = "Plus", tint = TextPrimary)
-                    }
-                }
             }
         },
         confirmButton = {
             NeonActionButton(
-                text = "Créer (${opponentCount + 1}J)",
+                text = "Créer le salon",
                 accent = NitroAmber,
                 secondaryAccent = NeonEmerald,
                 testTag = "confirm_create_friendly_button",
-                onClick = { onCreate(track, laps, opponentCount) }
+                onClick = { onCreate(track, laps) }
             )
         },
         dismissButton = {

@@ -357,58 +357,64 @@ class AudioEngine {
                 val score = if (isRace) raceScore(currentRaceTrack) else menuScore()
                 val stepDurSamples = (sampleRate * (60.0 / score.bpm / 4.0)).toInt().coerceAtLeast(1)
                 val intensity = musicIntensity
-                val masterGain = if (isRace) 0.24f else 0.17f
+                val masterGain = if (isRace) 0.16f else 0.14f
+                var bassLp = 0.0
+                var hatLp = 0.0
+                var leadLp = 0.0
 
                 for (i in 0 until chunkSize) {
                     val stepIdx = ((sampleCursor / stepDurSamples) % 16L).toInt()
                     val stepPos = (sampleCursor % stepDurSamples).toDouble() / stepDurSamples
                     val barIdx = (stepIdx / 4) % 4
 
-                    // Kick on 4-on-the-floor beats
+                    // Tight deep motorsport kick
                     var kick = 0.0
                     if (stepIdx % 4 == 0) {
-                        val kFreq = 46.0 + 130.0 * exp(-stepPos * 14.0)
-                        kick = sin(2.0 * PI * kFreq * stepPos * 0.14) * exp(-stepPos * 7.2) * score.kickPunch
+                        val kFreq = 42.0 + 110.0 * exp(-stepPos * 18.0)
+                        kick = tanh(sin(2.0 * PI * kFreq * stepPos * 0.15) * 1.6) * exp(-stepPos * 8.4) * score.kickPunch
                     }
 
-                    // Snare/clap on beats 2 & 4 (step 4 & 12) in race mode
+                    // Filtered tight snare on 2 & 4
                     var snare = 0.0
                     if (isRace && (stepIdx == 4 || stepIdx == 12)) {
-                        snare = (Random.nextDouble(-1.0, 1.0) * 0.7 + sin(stepPos * 30.0) * 0.3) *
-                            exp(-stepPos * 10.5) * 0.55
+                        val rawSn = (Random.nextDouble(-1.0, 1.0) * 0.55 + sin(stepPos * 24.0) * 0.25)
+                        snare = rawSn * exp(-stepPos * 13.0) * 0.42
                     }
 
-                    // Crisp off-beat hi-hat
+                    // Subtle dark hi-hat groove (low-passed to avoid harsh toy hiss)
                     var hat = 0.0
-                    if (stepIdx % 2 == 1 || (isRace && intensity > 0.78f)) {
-                        hat = Random.nextDouble(-1.0, 1.0) * exp(-stepPos * 26.0) * (if (isRace) 0.22 else 0.10)
+                    if (stepIdx % 2 == 1 || (isRace && intensity > 0.80f)) {
+                        hatLp += 0.25 * (Random.nextDouble(-1.0, 1.0) - hatLp)
+                        hat = hatLp * exp(-stepPos * 28.0) * (if (isRace) 0.16 else 0.07)
                     }
 
-                    // Driving sidechained bassline
-                    val bassHz = score.bassNotes[stepIdx]
+                    // Dark analog saw-bass through low-pass filter
+                    val bassHz = score.bassNotes[stepIdx] * 0.5
                     bassPhase += 2.0 * PI * bassHz / sampleRate
-                    val sidechain = if (stepIdx % 4 == 0) (0.35 + 0.65 * stepPos) else 1.0
-                    val bassWave = tanh((sin(bassPhase) + 0.5 * sin(bassPhase * 2.0)) * 1.4)
-                    val bassEnv = (1.0 - stepPos * 0.35) * sidechain
-                    val bass = bassWave * bassEnv * (if (isRace) 0.45 else 0.36)
+                    val sawB = (bassPhase / (2.0 * PI)).let { (it - it.toInt()) * 2.0 - 1.0 }
+                    val sidechain = if (stepIdx % 4 == 0) (0.28 + 0.72 * stepPos) else 1.0
+                    val rawBass = tanh((sawB * 0.65 + sin(bassPhase) * 0.55) * 1.35)
+                    bassLp += (0.09 + intensity * 0.08) * (rawBass - bassLp)
+                    val bass = bassLp * (1.0 - stepPos * 0.32) * sidechain * (if (isRace) 0.58 else 0.42)
 
-                    // Atmospheric stereo-feel pad chord
-                    val root = score.padRoots[barIdx]
+                    // Warm atmospheric dark chord pad
+                    val root = score.padRoots[barIdx] * 0.5
                     padPhase1 += 2.0 * PI * root / sampleRate
                     padPhase2 += 2.0 * PI * (root * 1.498) / sampleRate
-                    val pad = (sin(padPhase1) * 0.55 + sin(padPhase2) * 0.45) * 0.18
+                    val pad = (sin(padPhase1) * 0.5 + sin(padPhase2) * 0.4) * 0.20
 
-                    // Lead / arpeggio melody
+                    // Warm muted cinematic synth pulse (dropped one octave to avoid toy chiptune sound)
                     var lead = 0.0
-                    val leadHz = score.leadNotes[stepIdx]
-                    if (leadHz > 0.0) {
+                    val leadHz = score.leadNotes[stepIdx] * 0.5
+                    if (leadHz > 20.0) {
                         leadPhase += 2.0 * PI * leadHz / sampleRate
-                        val rawLead = sin(leadPhase) * 0.6 + sin(leadPhase * 2.0) * 0.25 * score.bright
-                        val leadEnv = exp(-stepPos * if (isRace) 3.8 else 2.6)
-                        lead = rawLead * leadEnv * (if (isRace) 0.28 + intensity * 0.16 else 0.22)
+                        val sawL = (leadPhase / (2.0 * PI)).let { (it - it.toInt()) * 2.0 - 1.0 }
+                        leadLp += (0.06 + intensity * 0.05) * (sawL - leadLp)
+                        val leadEnv = exp(-stepPos * if (isRace) 4.4 else 3.0)
+                        lead = leadLp * leadEnv * (if (isRace) 0.24 + intensity * 0.10 else 0.18)
                     }
 
-                    val mix = (kick * 0.75 + snare * 0.55 + hat + bass + pad + lead) * masterGain
+                    val mix = (kick * 0.78 + snare * 0.46 + hat + bass + pad + lead) * masterGain
                     buffer[i] = (mix * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
                     sampleCursor++
                 }
@@ -457,10 +463,14 @@ class AudioEngine {
             val chunkSize = 512
             val buffer = ShortArray(chunkSize)
             var phase1 = 0.0
-            var phase2 = 0.0
+            var phaseSub = 0.0
+            var firePhase = 0.0
             var turboPhase = 0.0
-            var screechPhase = 0.0
-            var smoothedHz = 60.0
+            var smoothedHz = 52.0
+            var lpExhaust = 0.0
+            var lpNoise = 0.0
+            var lastGear = 1
+            var shiftCutSamples = 0
 
             while (engineRunning && !Thread.currentThread().isInterrupted) {
                 if (isMuted || sfxMuted || appPaused || enginePaused) {
@@ -471,44 +481,55 @@ class AudioEngine {
 
                 val prof = engineProfile(engineStyle)
                 val spd = engineSpeedRatio
-                // Simulate realistic automatic gear shifts across RPM range
-                val gearPos = if (spd < 0.06f) {
-                    0f
-                } else {
-                    val gScaled = spd * prof.shiftGears
-                    val inGear = gScaled - gScaled.toInt()
-                    (0.35f + inGear * 0.65f).coerceIn(0f, 1.15f)
+                val gearFloat = (spd * prof.shiftGears).coerceIn(0f, prof.shiftGears.toFloat() - 0.01f)
+                val currentGear = gearFloat.toInt() + 1
+                if (currentGear > lastGear && spd > 0.14f) {
+                    // Brief realistic upshift torque cut + blow-off hiss
+                    shiftCutSamples = 950
                 }
-                val targetHz = prof.idleHz + (prof.maxHz - prof.idleHz) * (0.25f * spd + 0.75f * gearPos) +
-                    if (engineNitro) 42f else 0f
-                smoothedHz += (targetHz - smoothedHz) * 0.14
+                lastGear = currentGear
 
-                val rpmVol = (0.10f + spd.coerceAtMost(1f) * 0.12f + if (engineNitro) 0.06f else 0f)
+                val inGear = gearFloat - gearFloat.toInt()
+                val rpmCurve = if (spd < 0.05f) 0f else (0.30f + inGear * 0.70f).coerceIn(0f, 1.15f)
+                val targetHz = (prof.idleHz * 0.72f) + ((prof.maxHz * 0.68f) - prof.idleHz * 0.72f) * (0.22f * spd + 0.78f * rpmCurve) +
+                    if (engineNitro) 28f else 0f
+                smoothedHz += (targetHz - smoothedHz) * 0.12
+
+                val rpmVol = (0.14f + spd.coerceAtMost(1f) * 0.16f + if (engineNitro) 0.08f else 0f)
                 val drifting = engineDrifting && spd > 0.25f
                 val scraping = engineWallScrape && spd > 0.18f
 
                 for (i in 0 until chunkSize) {
                     phase1 += 2.0 * PI * smoothedHz / sampleRate
-                    phase2 += 2.0 * PI * smoothedHz * prof.cylHarmonic / sampleRate
-                    turboPhase += 2.0 * PI * (smoothedHz * 8.5 + 320.0) / sampleRate
+                    phaseSub += 2.0 * PI * (smoothedHz * 0.5) / sampleRate
+                    firePhase += 2.0 * PI * (smoothedHz * prof.cylHarmonic * 0.5) / sampleRate
+                    turboPhase += 2.0 * PI * (smoothedHz * 6.5 + 420.0) / sampleRate
 
-                    val rawCyl = sin(phase1) * prof.subGain + sin(phase2) * (1f - prof.subGain * 0.5f)
-                    val exhaust = tanh(rawCyl * prof.grit)
-                    val turbo = sin(turboPhase) * prof.turboWhine * (spd * 0.45 + if (engineNitro) 0.55 else 0.0)
-                    val nitroHiss = if (engineNitro) Random.nextDouble(-1.0, 1.0) * 0.18 else 0.0
+                    // Sawtooth-style exhaust pulse + firing-order sub-growl
+                    val saw = ((phase1 / (2.0 * PI)).let { (it - it.toInt()) * 2.0 - 1.0 })
+                    val sub = sin(phaseSub)
+                    val firingMod = 0.70 + 0.30 * sin(firePhase)
+                    val gritNoise = (Random.nextDouble(-1.0, 1.0) * 0.14 * (0.4 + spd))
+                    val rawExhaust = tanh(((saw * 0.58 + sub * prof.subGain * 0.85) * firingMod + gritNoise) * (prof.grit * 0.85))
+                    // 1-pole low-pass opens smoothly as RPM rises
+                    val alpha = (0.065 + (rpmCurve * 0.14) + if (engineNitro) 0.06 else 0.0).coerceIn(0.05, 0.34)
+                    lpExhaust += alpha * (rawExhaust - lpExhaust)
 
-                    var screech = 0.0
-                    if (drifting) {
-                        screechPhase += 2.0 * PI * 1450.0 / sampleRate
-                        screech = (sin(screechPhase) * 0.55 + Random.nextDouble(-1.0, 1.0) * 0.45) * 0.24
-                    }
+                    val shiftGain = if (shiftCutSamples > 0) {
+                        shiftCutSamples--
+                        0.45
+                    } else 1.0
 
-                    var scrape = 0.0
-                    if (scraping) {
-                        scrape = Random.nextDouble(-1.0, 1.0) * 0.28
-                    }
+                    val turbo = sin(turboPhase) * prof.turboWhine * 0.16 * (spd * 0.45 + if (engineNitro) 0.55 else 0.0)
+                    lpNoise += 0.18 * (Random.nextDouble(-1.0, 1.0) - lpNoise)
+                    val nitroRoar = if (engineNitro) lpNoise * 0.28 else 0.0
 
-                    val mix = (exhaust * 0.78 + turbo * 0.35 + nitroHiss) * rpmVol + screech + scrape
+                    // Realistic low-mid tire scrub (not piercing sine whistle)
+                    val screech = if (drifting) lpNoise * 0.22 else 0.0
+                    // Heavy metallic chassis crunch on guardrail scrape
+                    val scrape = if (scraping) (lpNoise * 0.42 + sin(phaseSub * 7.3) * 0.12) else 0.0
+
+                    val mix = (lpExhaust * 0.86 * shiftGain + turbo + nitroRoar) * rpmVol + screech + scrape
                     buffer[i] = (mix * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
                 }
                 track.write(buffer, 0, chunkSize)
@@ -637,21 +658,21 @@ class AudioEngine {
 
     fun playImpact() {
         if (!canPlaySfx()) return
-        playNoiseSweep(185.0, 48.0, 200, 0.32f)
+        playNoiseSweep(135.0, 34.0, 260, 0.42f)
     }
 
     fun playTakedown() {
         if (!canPlaySfx()) return
-        playNoiseSweep(260.0, 42.0, 380, 0.36f)
+        playNoiseSweep(165.0, 28.0, 440, 0.48f)
     }
 
     fun playVictory() {
         if (!canPlaySfx()) return
         thread(isDaemon = true) {
-            playSync(523.25, 110, 0.22f)
-            playSync(659.25, 110, 0.22f)
-            playSync(783.99, 140, 0.24f)
-            playSync(1046.5, 360, 0.28f)
+            playSync(261.63, 140, 0.22f)
+            playSync(329.63, 140, 0.22f)
+            playSync(392.00, 180, 0.24f)
+            playSync(523.25, 420, 0.28f)
         }
     }
 
@@ -660,12 +681,15 @@ class AudioEngine {
             val count = (sampleRate * durationMs) / 1000
             val pcm = ShortArray(count)
             var phase = 0.0
+            var lp = 0.0
             for (i in 0 until count) {
                 val t = i.toDouble() / count
                 val freq = fStart + (fEnd - fStart) * t
                 phase += 2.0 * PI * freq / sampleRate
+                val raw = sin(phase) * 0.75 + sin(phase * 0.5) * 0.25
+                lp += 0.18 * (raw - lp)
                 val env = (1.0 - t) * gain
-                pcm[i] = (sin(phase) * env * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
+                pcm[i] = (lp * env * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
             }
             writePcm(pcm)
         }
@@ -676,12 +700,14 @@ class AudioEngine {
             val count = (sampleRate * durationMs) / 1000
             val pcm = ShortArray(count)
             var phase = 0.0
+            var lp = 0.0
             for (i in 0 until count) {
                 val t = i.toDouble() / count
                 val freq = fStart + (fEnd - fStart) * t
                 phase += 2.0 * PI * freq / sampleRate
-                val env = (1.0 - t) * gain
-                val sample = sin(phase) * 0.58 + (Random.nextDouble(-1.0, 1.0)) * 0.42
+                val env = exp(-t * 2.8) * gain
+                lp += 0.14 * (Random.nextDouble(-1.0, 1.0) - lp)
+                val sample = tanh((sin(phase) * 0.62 + lp * 0.78) * 1.3)
                 pcm[i] = (sample * env * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
             }
             writePcm(pcm)

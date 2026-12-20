@@ -39,6 +39,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.GameRepository
+import com.example.data.NetworkMonitor
 import com.example.data.performSignOut
 import com.example.ui.screens.ApexLandscapeNavRail
 import com.example.ui.screens.AuthScreen
@@ -133,6 +134,7 @@ private fun ApexBlitzRoot() {
                         val nexusDb = FirebaseFirestore.getInstance(nexusDatabaseId)
                         AppViewModel(
                             repository = GameRepository(db = db, nexusDb = nexusDb),
+                            networkMonitor = NetworkMonitor(app),
                             currentUserId = user.uid,
                             initialDisplayName = verifiedDisplayName ?: user.displayName
                         )

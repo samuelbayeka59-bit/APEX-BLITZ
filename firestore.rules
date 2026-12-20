@@ -37,7 +37,7 @@ service cloud.firestore {
     }
 
     function isValidCarModelId(carId) {
-      return carId in ['apex_gtr', 'vortex_sv', 'spectre_r8', 'fury_x1', 'valkyrie_z', 'phantom_rs', 'drift_s15', 'rally_evo', 'atlas_suv', 'formula_x'];
+      return carId is string && carId.size() >= 3 && carId.size() <= 32 && carId.matches('^[a-z0-9_]+$');
     }
 
     // --- VALIDATION BLUEPRINTS ---
@@ -154,6 +154,18 @@ service cloud.firestore {
              data.friendName is string && data.friendName.size() >= 1 && data.friendName.size() <= 32 &&
              isValidFriendCodeString(data.friendCode) &&
              data.friendCarName is string && data.friendCarName.size() >= 1 && data.friendCarName.size() <= 40;
+    }
+
+    function isValidFriendInvite(data) {
+      return data.roomId is string && isValidId(data.roomId) &&
+             data.roomName is string && data.roomName.size() >= 2 && data.roomName.size() <= 40 &&
+             data.fromUid is string && data.fromUid.size() >= 1 && data.fromUid.size() <= 128 &&
+             data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 32 &&
+             data.toUid is string && data.toUid.size() >= 1 && data.toUid.size() <= 128 &&
+             data.fromUid != data.toUid &&
+             isValidTrackId(data.trackId) &&
+             data.laps is int && data.laps >= 1 && data.laps <= 5 &&
+             data.status in ['pending', 'accepted', 'declined'];
     }
 
     // --- UNIVERSAL NEXUS ACCOUNTS (STRICT OWNER ISOLATION, CONTAINS EMAIL PII) ---
@@ -345,6 +357,37 @@ service cloud.firestore {
                          incoming().diff(existing()).affectedKeys().hasOnly(['ownerName', 'carName', 'updatedAt']);
 
         allow delete: if isSignedIn() && isValidFriendCodeString(code) && existing().ownerUid == request.auth.uid;
+      }
+
+      // Friendly Race Live Invitations
+      match /friendInvites/{inviteId} {
+        allow get: if isSignedIn() && isValidId(inviteId) && (resource == null || request.auth.uid == existing().toUid || request.auth.uid == existing().fromUid);
+        allow list: if isSignedIn() && (request.auth.uid == existing().toUid || request.auth.uid == existing().fromUid);
+
+        allow create: if isSignedIn() &&
+                         isValidId(inviteId) &&
+                         isValidFriendInvite(incoming()) &&
+                         incoming().fromUid == request.auth.uid &&
+                         incoming().status == 'pending' &&
+                         incoming().keys().hasAll(['roomId', 'roomName', 'fromUid', 'fromName', 'toUid', 'trackId', 'laps', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['roomId', 'roomName', 'fromUid', 'fromName', 'toUid', 'trackId', 'laps', 'status', 'createdAt', 'updatedAt']) &&
+                         isRecentTimestamp(incoming().createdAt) &&
+                         isRecentTimestamp(incoming().updatedAt);
+
+        allow update: if isSignedIn() &&
+                         isValidId(inviteId) &&
+                         isValidFriendInvite(incoming()) &&
+                         request.auth.uid == existing().toUid &&
+                         existing().status == 'pending' &&
+                         incoming().status in ['accepted', 'declined'] &&
+                         incoming().fromUid == existing().fromUid &&
+                         incoming().toUid == existing().toUid &&
+                         incoming().roomId == existing().roomId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isRecentTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(inviteId) && (request.auth.uid == existing().toUid || request.auth.uid == existing().fromUid);
       }
 
       // Online Multiplayer Rooms

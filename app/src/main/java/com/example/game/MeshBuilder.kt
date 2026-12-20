@@ -280,17 +280,20 @@ object MeshBuilder {
             val bR = b.pos + b.right * hw
             acc.quad(aL, aR, bR, bL, col[0], col[1], col[2], 1f, emissive = if (isWet) -0.45f else -0.2f, customNormal = a.up)
 
-            // Center dashed lane markings
+            // Double-road median / twin dashed center stripes
             if (i % 2 == 0) {
-                val mw = 0.22f
                 val off = 0.03f
-                acc.quad(
-                    a.pos - a.right * mw + a.up * off,
-                    a.pos + a.right * mw + a.up * off,
-                    b.pos + b.right * mw + b.up * off,
-                    b.pos - b.right * mw + b.up * off,
-                    0.92f, 0.94f, 0.98f, 1f, emissive = 0.25f, customNormal = a.up
-                )
+                val sep = 0.42f
+                val mw = 0.14f
+                for (side in listOf(-sep, sep)) {
+                    acc.quad(
+                        a.pos + a.right * (side - mw) + a.up * off,
+                        a.pos + a.right * (side + mw) + a.up * off,
+                        b.pos + b.right * (side + mw) + b.up * off,
+                        b.pos + b.right * (side - mw) + b.up * off,
+                        0.95f, 0.78f, 0.22f, 1f, emissive = 0.18f, customNormal = a.up
+                    )
+                }
             }
 
             // Secondary subtle lane dividers (3 lanes!)
@@ -380,29 +383,6 @@ object MeshBuilder {
                     bR + b.right * apronW - b.up * 0.5f, bR - b.up * 0.5f,
                     apronCol[0], apronCol[1], apronCol[2], 1f, customNormal = a.up
                 )
-            }
-        }
-
-        // Glowing chevron boost pads inlaid on road surface
-        for (pad in track.boostPads) {
-            val s0 = track.sampleAtDistance(pad.s)
-            val s1 = track.sampleAtDistance(pad.s + 12f)
-            val cx0 = s0.pos + s0.right * (pad.lane * hw) + s0.up * 0.08f
-            val cx1 = s1.pos + s1.right * (pad.lane * hw) + s1.up * 0.08f
-            val pw = 2.2f
-            acc.quad(
-                cx0 - s0.right * pw, cx0 + s0.right * pw,
-                cx1 + s1.right * pw, cx1 - s1.right * pw,
-                0.0f, 0.72f, 1.0f, 0.9f, emissive = 1f, customNormal = s0.up
-            )
-            // 3 bright forward arrows on the boost pad
-            for (k in 0..2) {
-                val baseS = pad.s + k * 3.6f + 0.6f
-                val sa = track.sampleAtDistance(baseS)
-                val sb = track.sampleAtDistance(baseS + 2.2f)
-                val cA = sa.pos + sa.right * (pad.lane * hw) + sa.up * 0.11f
-                val tip = sb.pos + sb.right * (pad.lane * hw) + sb.up * 0.11f
-                acc.tri(cA - sa.right * 1.55f, cA + sa.right * 1.55f, tip, 1f, 1f, 1f, 1f, emissive = 1f, customNormal = sa.up)
             }
         }
 
@@ -570,7 +550,7 @@ object MeshBuilder {
                 TrackId.STORM_COAST -> floatArrayOf(0.04f, 0.11f, 0.20f)
                 else -> floatArrayOf(0.02f, 0.08f, 0.18f)
             }
-            val span = 650f
+            val span = 1800f
             acc.quad(
                 Vec3(-span, wy, -span), Vec3(span, wy, -span),
                 Vec3(span, wy, span), Vec3(-span, wy, span),
@@ -600,14 +580,14 @@ object MeshBuilder {
                     addOrientedBox(acc, base + Vec3(0f, h - 0.5f, 0f), right, forward, prop.width, 0.48f, 1.6f, prop.accentRgb, 1f)
                 }
                 0 -> {
-                    // Skyscraper with lit window strips
+                    // Realistic tower with alternating warm/cool lit window bands + rooftop beacon
                     addOrientedBox(acc, base + Vec3(0f, prop.height * 0.5f, 0f), right, forward, prop.width, prop.height, prop.depth, prop.colorRgb, 0f)
-                    val floors = (prop.height / 6.5f).toInt().coerceIn(2, 7)
+                    val floors = (prop.height / 5.5f).toInt().coerceIn(3, 9)
                     for (f in 1..floors) {
                         val fy = f * (prop.height / (floors + 1f))
-                        addOrientedBox(acc, base + Vec3(0f, fy, 0f), right, forward, prop.width + 0.16f, 0.55f, prop.depth + 0.16f, prop.accentRgb, 0.9f)
+                        val winCol = if (f % 3 == 0) floatArrayOf(1.0f, 0.84f, 0.52f) else prop.accentRgb
+                        addOrientedBox(acc, base + Vec3(0f, fy, 0f), right, forward, prop.width + 0.16f, 0.72f, prop.depth + 0.16f, winCol, if (f % 2 == 0) 0.75f else 0.35f)
                     }
-                    // Rooftop spire beacon
                     addOrientedBox(acc, base + Vec3(0f, prop.height + 2.5f, 0f), right, forward, 0.45f, 5.0f, 0.45f, prop.accentRgb, 1f)
                 }
                 1 -> {
@@ -627,6 +607,43 @@ object MeshBuilder {
                     addOrientedBox(acc, base + Vec3(0f, 1.8f, 0f), right, forward, 0.6f, 3.6f, 0.6f, floatArrayOf(0.5f, 0.52f, 0.56f), 0f)
                     addOrientedBox(acc, base + Vec3(0f, 3.8f, 0f), right, forward, prop.width, 0.35f, prop.depth, prop.colorRgb, -0.5f)
                     addOrientedBox(acc, base + Vec3(0f, 4.02f, 0f), right, forward, prop.width * 0.94f, 0.12f, prop.depth * 0.92f, prop.accentRgb, 0.4f)
+                }
+                6 -> {
+                    // Covered street market stall with wooden poles, counter, colorful striped awning & warm hanging lantern
+                    val wood = floatArrayOf(0.32f, 0.20f, 0.11f)
+                    val white = floatArrayOf(0.95f, 0.92f, 0.85f)
+                    val hw = prop.width * 0.44f
+                    val hd = prop.depth * 0.44f
+                    // Base display counter
+                    addOrientedBox(acc, base + Vec3(0f, 0.95f, 0f), right, forward, prop.width * 0.92f, 1.9f, prop.depth * 0.65f, prop.colorRgb, 0f)
+                    // 4 corner posts
+                    for (sx in listOf(-hw, hw)) {
+                        for (sz in listOf(-hd, hd)) {
+                            addOrientedBox(acc, base + right * sx + forward * sz + Vec3(0f, 2.2f, 0f), right, forward, 0.24f, 4.4f, 0.24f, wood, 0f)
+                        }
+                    }
+                    // Colorful striped awning roof
+                    addOrientedBox(acc, base + Vec3(0f, 4.35f, 0f), right, forward, prop.width * 1.15f, 0.32f, prop.depth * 1.12f, prop.accentRgb, 0.15f)
+                    addOrientedBox(acc, base + Vec3(0f, 4.54f, 0f), right, forward, prop.width * 0.42f, 0.16f, prop.depth * 1.14f, white, 0.1f)
+                    // Warm hanging market lantern glow
+                    addOrientedBox(acc, base + Vec3(0f, 3.65f, 0f), right, forward, 0.55f, 0.55f, 0.55f, floatArrayOf(1.0f, 0.82f, 0.34f), 1.0f)
+                }
+                7 -> {
+                    // Lit urban house / corner shop with warm glowing storefront + upstairs windows + pitched roof
+                    val warmWin = floatArrayOf(1.0f, 0.84f, 0.48f)
+                    val roofCol = floatArrayOf(0.18f, 0.14f, 0.16f)
+                    // Main body
+                    addOrientedBox(acc, base + Vec3(0f, prop.height * 0.5f, 0f), right, forward, prop.width, prop.height, prop.depth, prop.colorRgb, 0f)
+                    // Warm glowing ground-floor shopfront band
+                    addOrientedBox(acc, base + Vec3(0f, 2.1f, 0f), right, forward, prop.width + 0.18f, 2.0f, prop.depth + 0.18f, prop.accentRgb, 0.85f)
+                    // Upstairs illuminated residential windows
+                    if (prop.height > 6.5f) {
+                        addOrientedBox(acc, base + Vec3(0f, prop.height * 0.68f, 0f), right, forward, prop.width + 0.16f, 1.3f, prop.depth * 0.34f, warmWin, 0.9f)
+                        addOrientedBox(acc, base + forward * (prop.depth * 0.25f) + Vec3(0f, prop.height * 0.68f, 0f), right, forward, prop.width + 0.16f, 1.3f, prop.depth * 0.22f, warmWin, 0.8f)
+                    }
+                    // Stepped pitched roof cap
+                    addOrientedBox(acc, base + Vec3(0f, prop.height + 0.65f, 0f), right, forward, prop.width * 1.08f, 1.1f, prop.depth * 1.08f, roofCol, 0f)
+                    addOrientedBox(acc, base + Vec3(0f, prop.height + 1.55f, 0f), right, forward, prop.width * 0.72f, 0.9f, prop.depth * 0.72f, roofCol, 0f)
                 }
                 else -> {
                     // Docklands container stack + crane strip

@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
@@ -83,7 +82,6 @@ fun GarageScreen(
     var selectedCarIdx by remember {
         mutableIntStateOf(GameCatalog.cars.indexOfFirst { it.id == profile.selectedCarId }.coerceAtLeast(0))
     }
-    var activeTab by remember { mutableIntStateOf(0) } // 0 = Style, 1 = Perf
 
     val spec = GameCatalog.cars[selectedCarIdx]
     val owned = ownedCars.firstOrNull { it.carModelId == spec.id }
@@ -134,8 +132,8 @@ fun GarageScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("GARAGE 3D", style = MaterialTheme.typography.headlineMedium, color = NeonCyan)
-                Text("Glissez pour tourner • Son moteur unique", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                Text("GARAGE 3D • ${ownedCars.size}/${GameCatalog.cars.size}", style = MaterialTheme.typography.headlineMedium, color = NeonCyan)
+                Text("Glissez pour tourner • Performances d'origine", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
             }
             HeaderStatPill("Crédits", "${profile.credits} CR", NitroAmber)
         }
@@ -250,12 +248,19 @@ fun GarageScreen(
                                 .testTag("garage_car_${item.id}"),
                             contentAlignment = Alignment.Center
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (!itemOwned) {
                                     Icon(Icons.Filled.Lock, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(13.dp))
-                                    Spacer(Modifier.width(4.dp))
                                 }
-                                Text(item.name, style = MaterialTheme.typography.labelMedium, color = if (selected) NeonCyan else TextPrimary)
+                                Column {
+                                    Text(item.name, style = MaterialTheme.typography.labelMedium, color = if (selected) NeonCyan else TextPrimary, maxLines = 1)
+                                    Text(
+                                        text = if (itemOwned) item.category else "${item.unlockCost} CR",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (itemOwned) NeonEmerald else NitroAmber,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
@@ -325,129 +330,58 @@ fun GarageScreen(
                 }
 
                 if (isOwned && owned != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        GarageTabButton("Style & Néon", Icons.Filled.Palette, activeTab == 0, Modifier.weight(1f), "tab_style") {
-                            viewModel.audioEngine.playUiClick()
-                            activeTab = 0
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Filled.Palette, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(18.dp))
+                            Text("STYLE & NÉON", style = MaterialTheme.typography.labelLarge, color = NeonCyan)
                         }
-                        GarageTabButton("Moteur & Perf", Icons.Filled.Build, activeTab == 1, Modifier.weight(1f), "tab_perf") {
-                            viewModel.audioEngine.playUiClick()
-                            activeTab = 1
-                        }
-                    }
-
-                    if (activeTab == 0) {
-                        GlassCard(modifier = Modifier.fillMaxWidth()) {
-                            Text("PEINTURE", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                            Spacer(Modifier.height(4.dp))
-                            ColorSwatchRow(GameCatalog.paintPalette, draftPaint) { draftPaint = it }
-                            Spacer(Modifier.height(8.dp))
-                            Text("JANTES", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                            Spacer(Modifier.height(4.dp))
-                            ColorSwatchRow(GameCatalog.rimPalette, draftRim) { draftRim = it }
-                            Spacer(Modifier.height(8.dp))
-                            Text("NÉON SOUS CHÂSSIS", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                            Spacer(Modifier.height(4.dp))
-                            ColorSwatchRow(GameCatalog.underglowPalette, draftGlow) { draftGlow = it }
-                            Spacer(Modifier.height(8.dp))
-                            Text("LIVRÉE RACING", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                            Spacer(Modifier.height(4.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                GameCatalog.liveryNames.forEachIndexed { idx, name ->
-                                    val selected = draftLivery == idx
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(48.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(if (selected) PlasmaMagenta.copy(alpha = 0.25f) else ObsidianBg)
-                                            .border(1.dp, if (selected) PlasmaMagenta else CarbonBorder, RoundedCornerShape(8.dp))
-                                            .clickable { draftLivery = idx }
-                                            .testTag("livery_$idx"),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(name, style = MaterialTheme.typography.labelSmall, color = if (selected) TextPrimary else TextSecondary)
-                                    }
+                        Spacer(Modifier.height(8.dp))
+                        Text("PEINTURE", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                        Spacer(Modifier.height(4.dp))
+                        ColorSwatchRow(GameCatalog.paintPalette, draftPaint) { draftPaint = it }
+                        Spacer(Modifier.height(8.dp))
+                        Text("JANTES", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                        Spacer(Modifier.height(4.dp))
+                        ColorSwatchRow(GameCatalog.rimPalette, draftRim) { draftRim = it }
+                        Spacer(Modifier.height(8.dp))
+                        Text("NÉON SOUS CHÂSSIS", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                        Spacer(Modifier.height(4.dp))
+                        ColorSwatchRow(GameCatalog.underglowPalette, draftGlow) { draftGlow = it }
+                        Spacer(Modifier.height(8.dp))
+                        Text("LIVRÉE RACING", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                        Spacer(Modifier.height(4.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            GameCatalog.liveryNames.forEachIndexed { idx, name ->
+                                val selected = draftLivery == idx
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (selected) PlasmaMagenta.copy(alpha = 0.25f) else ObsidianBg)
+                                        .border(1.dp, if (selected) PlasmaMagenta else CarbonBorder, RoundedCornerShape(8.dp))
+                                        .clickable { draftLivery = idx }
+                                        .testTag("livery_$idx"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(name, style = MaterialTheme.typography.labelSmall, color = if (selected) TextPrimary else TextSecondary)
                                 }
                             }
-                            Spacer(Modifier.height(10.dp))
-                            NeonActionButton(
-                                text = "Enregistrer le style",
-                                icon = Icons.Filled.Save,
-                                accent = NeonCyan,
-                                secondaryAccent = PlasmaMagenta,
-                                testTag = "save_style_button",
-                                onClick = { viewModel.saveCarCustomization(spec.id, draftPaint, draftRim, draftGlow, draftLivery) },
-                                modifier = Modifier.fillMaxWidth()
-                            )
                         }
-                    } else {
-                        val upgrades = listOf(
-                            Triple("Moteur", "engineLevel", owned.engineLevel.toInt()),
-                            Triple("Turbo", "turboLevel", owned.turboLevel.toInt()),
-                            Triple("Blindage", "armorLevel", owned.armorLevel.toInt()),
-                            Triple("Tenue de route", "handlingLevel", owned.handlingLevel.toInt())
+                        Spacer(Modifier.height(10.dp))
+                        NeonActionButton(
+                            text = "Enregistrer le style",
+                            icon = Icons.Filled.Save,
+                            accent = NeonCyan,
+                            secondaryAccent = PlasmaMagenta,
+                            testTag = "save_style_button",
+                            onClick = { viewModel.saveCarCustomization(spec.id, draftPaint, draftRim, draftGlow, draftLivery) },
+                            modifier = Modifier.fillMaxWidth()
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            upgrades.forEach { (label, field, lvl) ->
-                                val cost = GameCatalog.upgradeCost(lvl)
-                                val maxed = lvl >= 5
-                                GlassCard(modifier = Modifier.fillMaxWidth()) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column {
-                                            Text(label, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                                            Text("Niveau $lvl / 5", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
-                                        }
-                                        NeonActionButton(
-                                            text = if (maxed) "MAX" else "$cost CR",
-                                            accent = if (maxed) NeonEmerald else NitroAmber,
-                                            secondaryAccent = if (maxed) NeonCyan else PlasmaMagenta,
-                                            enabled = !maxed && profile.credits >= cost,
-                                            testTag = "upgrade_$field",
-                                            onClick = { viewModel.upgradeStat(owned, field) },
-                                            modifier = Modifier.width(120.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun GarageTabButton(
-    title: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    active: Boolean,
-    modifier: Modifier = Modifier,
-    tag: String,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (active) NeonCyan else CarbonElevated)
-            .border(1.dp, if (active) NeonCyan else CarbonBorder, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .testTag(tag),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, contentDescription = null, tint = if (active) ObsidianBg else TextSecondary, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(5.dp))
-        Text(title, style = MaterialTheme.typography.labelMedium, color = if (active) ObsidianBg else TextPrimary)
     }
 }
 

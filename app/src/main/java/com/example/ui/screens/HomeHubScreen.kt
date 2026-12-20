@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,6 +67,8 @@ import com.example.data.CarSpec
 import com.example.data.GameCatalog
 import com.example.data.OwnedCar
 import com.example.data.PlayerProfile
+import com.example.data.RacerNameGenerator
+import com.example.data.TimeOfDayWeather
 import com.example.data.TrackId
 import com.example.data.UiState
 import com.example.ui.theme.CarbonBorder
@@ -93,6 +96,7 @@ fun HomeHubScreen(
     val ownedCarsState by viewModel.ownedCarsState.collectAsStateWithLifecycle()
     val musicMuted by viewModel.musicMuted.collectAsStateWithLifecycle()
     val sfxMuted by viewModel.sfxMuted.collectAsStateWithLifecycle()
+    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
 
     val profile = (profileState as? UiState.Success)?.data ?: PlayerProfile()
     val nexus = (nexusState as? UiState.Success)?.data
@@ -302,7 +306,7 @@ fun HomeHubScreen(
                     }
                 }
 
-                // Scrollable 8-Track Strip with Time-of-Day & Feature Tags
+                // Scrollable 8-Track Strip with Free/Paid badges & dedicated artwork
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -310,15 +314,17 @@ fun HomeHubScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(TrackId.entries) { tid ->
-                        val drawableRes = when (tid) {
-                            TrackId.CANYON_RUN, TrackId.REDLINE_GORGE, TrackId.SOLAR_DESERT -> R.drawable.img_track_canyon_run
-                            else -> R.drawable.img_track_neon_bay
-                        }
                         TrackPreviewTile(
                             trackId = tid,
-                            drawableRes = drawableRes,
+                            drawableRes = RacerNameGenerator.trackDrawableRes(tid),
                             modifier = Modifier.width(126.dp),
-                            onClick = { selectedTrackForLaunch = tid }
+                            onClick = {
+                                if (tid.quickRaceFree) {
+                                    selectedTrackForLaunch = tid
+                                } else {
+                                    viewModel.launchQuickRace(tid)
+                                }
+                            }
                         )
                     }
                 }
@@ -340,14 +346,38 @@ fun HomeHubScreen(
                             .weight(1f)
                             .fillMaxHeight()
                             .testTag("home_career_card"),
-                        borderColor = NitroAmber,
-                        accentGlow = NitroAmber,
+                        borderColor = if (isOnline) NitroAmber else CarbonBorder,
+                        accentGlow = if (isOnline) NitroAmber else null,
                         onClick = { viewModel.navigateTo(AppScreen.CAREER) }
                     ) {
-                        Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(26.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(26.dp))
+                            if (!isOnline) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(PlasmaMagenta.copy(alpha = 0.22f))
+                                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(Icons.Filled.WifiOff, contentDescription = null, tint = PlasmaMagenta, modifier = Modifier.size(10.dp))
+                                    Text("HORS LIGNE", style = MaterialTheme.typography.labelSmall, color = PlasmaMagenta)
+                                }
+                            }
+                        }
                         Spacer(Modifier.weight(1f))
                         Text("CARRIÈRE", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                        Text("4 Ligues • 12 Épreuves", style = MaterialTheme.typography.labelSmall, color = TextSecondary, maxLines = 1)
+                        Text(
+                            if (isOnline) "4 Ligues • 12 Épreuves" else "Internet requis",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isOnline) TextSecondary else PlasmaMagenta,
+                            maxLines = 1
+                        )
                     }
 
                     GlassCard(
@@ -355,14 +385,38 @@ fun HomeHubScreen(
                             .weight(1f)
                             .fillMaxHeight()
                             .testTag("home_multiplayer_card"),
-                        borderColor = PlasmaMagenta,
-                        accentGlow = PlasmaMagenta,
+                        borderColor = if (isOnline) PlasmaMagenta else CarbonBorder,
+                        accentGlow = if (isOnline) PlasmaMagenta else null,
                         onClick = { viewModel.navigateTo(AppScreen.MULTIPLAYER) }
                     ) {
-                        Icon(Icons.Filled.Public, contentDescription = null, tint = PlasmaMagenta, modifier = Modifier.size(26.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Filled.Public, contentDescription = null, tint = PlasmaMagenta, modifier = Modifier.size(26.dp))
+                            if (!isOnline) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(PlasmaMagenta.copy(alpha = 0.22f))
+                                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(Icons.Filled.WifiOff, contentDescription = null, tint = PlasmaMagenta, modifier = Modifier.size(10.dp))
+                                    Text("HORS LIGNE", style = MaterialTheme.typography.labelSmall, color = PlasmaMagenta)
+                                }
+                            }
+                        }
                         Spacer(Modifier.weight(1f))
                         Text("EN LIGNE", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                        Text("10 Joueurs Live", style = MaterialTheme.typography.labelSmall, color = TextSecondary, maxLines = 1)
+                        Text(
+                            if (isOnline) "10 Joueurs Live" else "Internet requis",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isOnline) TextSecondary else PlasmaMagenta,
+                            maxLines = 1
+                        )
                     }
                 }
 
@@ -420,13 +474,12 @@ fun HomeHubScreen(
             currentSelectedId = profile.selectedCarId,
             ownedCars = ownedCars,
             onDismiss = { selectedTrackForLaunch = null },
-            onBuyCar = { spec -> viewModel.buyCar(spec) },
-            onStartRace = { spec, isOwned ->
-                if (isOwned && spec.id != profile.selectedCarId) {
+            onStartRace = { spec, weather ->
+                if (spec.id != profile.selectedCarId) {
                     viewModel.selectCar(spec)
                 }
                 selectedTrackForLaunch = null
-                viewModel.launchQuickRace(trackId)
+                viewModel.launchQuickRace(trackId, weather)
             }
         )
     }
@@ -439,11 +492,13 @@ private fun TrackPreviewTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isFree = trackId.quickRaceFree
     val borderTint = when {
+        !isFree -> CarbonBorder
         trackId.hasRain -> NeonCyan.copy(alpha = 0.65f)
         trackId.hasTunnel -> NitroAmber.copy(alpha = 0.65f)
         trackId.hasBridge -> PlasmaMagenta.copy(alpha = 0.65f)
-        else -> CarbonBorder
+        else -> NeonEmerald.copy(alpha = 0.65f)
     }
     Box(
         modifier = modifier
@@ -462,8 +517,43 @@ private fun TrackPreviewTile(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(ObsidianBg.copy(alpha = 0.25f), ObsidianBg.copy(alpha = 0.94f))))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            ObsidianBg.copy(alpha = if (isFree) 0.20f else 0.52f),
+                            ObsidianBg.copy(alpha = 0.94f)
+                        )
+                    )
+                )
         )
+        // Top-left Free vs Paid badge
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(5.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(
+                    if (isFree) NeonEmerald.copy(alpha = 0.88f) else ObsidianBg.copy(alpha = 0.86f)
+                )
+                .border(
+                    1.dp,
+                    if (isFree) NeonEmerald else NitroAmber.copy(alpha = 0.7f),
+                    RoundedCornerShape(6.dp)
+                )
+                .padding(horizontal = 5.dp, vertical = 1.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            if (!isFree) {
+                Icon(Icons.Filled.Lock, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(9.dp))
+            }
+            Text(
+                text = if (isFree) "GRATUIT" else "PAYANT",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isFree) ObsidianBg else NitroAmber,
+                maxLines = 1
+            )
+        }
         // Top-right time / weather tag
         Row(
             modifier = Modifier
@@ -488,17 +578,17 @@ private fun TrackPreviewTile(
             Text(
                 trackId.label,
                 style = MaterialTheme.typography.labelSmall,
-                color = TextPrimary,
+                color = if (isFree) TextPrimary else TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Speed, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(10.dp))
+                Icon(Icons.Filled.Speed, contentDescription = null, tint = if (isFree) NeonCyan else NitroAmber, modifier = Modifier.size(10.dp))
                 Spacer(Modifier.width(3.dp))
                 Text(
-                    trackId.featureTags.joinToString(" • ").ifBlank { "Circuit" },
+                    if (isFree) trackId.featureTags.joinToString(" • ").ifBlank { "Circuit" } else "Carrière / En ligne",
                     style = MaterialTheme.typography.labelSmall,
-                    color = NeonCyan,
+                    color = if (isFree) NeonCyan else NitroAmber,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -514,23 +604,35 @@ private fun PreRaceCarPickerDialog(
     currentSelectedId: String,
     ownedCars: List<OwnedCar>,
     onDismiss: () -> Unit,
-    onBuyCar: (CarSpec) -> Unit,
-    onStartRace: (CarSpec, Boolean) -> Unit
+    onStartRace: (CarSpec, TimeOfDayWeather) -> Unit
 ) {
-    var pickedId by remember(currentSelectedId) { mutableStateOf(currentSelectedId) }
-    val spec = GameCatalog.carById(pickedId)
-    val owned = ownedCars.firstOrNull { it.carModelId == spec.id }
-    val isOwned = owned != null
-    val stats = GameCatalog.effectiveStats(
-        spec,
-        owned ?: OwnedCar(
-            carModelId = spec.id,
-            paintHex = spec.defaultPaint,
-            rimHex = spec.defaultRim,
-            underglowHex = spec.defaultUnderglow
+    val garageCars = remember(ownedCars) {
+        val list = ownedCars.map { owned -> GameCatalog.carById(owned.carModelId) to owned }
+        if (list.isNotEmpty()) list
+        else {
+            val fallback = GameCatalog.carById("apex_gtr")
+            listOf(
+                fallback to OwnedCar(
+                    carModelId = fallback.id,
+                    paintHex = fallback.defaultPaint,
+                    rimHex = fallback.defaultRim,
+                    underglowHex = fallback.defaultUnderglow
+                )
+            )
+        }
+    }
+
+    var pickedId by remember(currentSelectedId, garageCars) {
+        mutableStateOf(
+            garageCars.firstOrNull { it.first.id == currentSelectedId }?.first?.id
+                ?: garageCars.first().first.id
         )
-    )
-    val accent = parseHexColor(owned?.paintHex ?: spec.defaultPaint, NeonCyan)
+    }
+    var selectedWeather by remember { mutableStateOf(TimeOfDayWeather.AUTO) }
+
+    val (spec, owned) = garageCars.firstOrNull { it.first.id == pickedId } ?: garageCars.first()
+    val stats = GameCatalog.effectiveStats(spec, owned)
+    val accent = parseHexColor(owned.paintHex, NeonCyan)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -542,9 +644,9 @@ private fun PreRaceCarPickerDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(trackId.label.uppercase(), style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+                    Text("PRÉPARATION COURSE RAPIDE", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
                     Text(
-                        "${trackId.timeLabel} • ${trackId.featureTags.joinToString(" • ").ifBlank { "Circuit 3D" }} • 10 pilotes",
+                        "${garageCars.size} véhicule${if (garageCars.size > 1) "s" else ""} dans votre garage • 10 pilotes",
                         style = MaterialTheme.typography.labelSmall,
                         color = NeonCyan
                     )
@@ -559,28 +661,25 @@ private fun PreRaceCarPickerDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("CHOISISSEZ VOTRE VÉHICULE (${GameCatalog.cars.size})", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                // TOP: Only owned vehicles + selected vehicle stats
+                Text("VOS VÉHICULES (${garageCars.size})", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(GameCatalog.cars, key = { it.id }) { car ->
-                        val carOwned = ownedCars.any { it.carModelId == car.id }
+                    items(garageCars, key = { it.first.id }) { (car, carOwned) ->
                         val selected = car.id == pickedId
-                        val chipAccent = parseHexColor(car.defaultPaint, NeonCyan)
+                        val chipAccent = parseHexColor(carOwned.paintHex, NeonCyan)
                         Box(
                             modifier = Modifier
                                 .height(48.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (selected) chipAccent.copy(alpha = 0.22f) else CarbonElevated)
+                                .background(if (selected) chipAccent.copy(alpha = 0.24f) else CarbonElevated)
                                 .border(1.dp, if (selected) chipAccent else CarbonBorder, RoundedCornerShape(10.dp))
                                 .clickable { pickedId = car.id }
-                                .padding(horizontal = 10.dp)
+                                .padding(horizontal = 12.dp)
                                 .testTag("picker_car_${car.id}"),
                             contentAlignment = Alignment.Center
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (!carOwned) {
-                                    Icon(Icons.Filled.Lock, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(13.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                } else if (car.id == currentSelectedId) {
+                                if (selected) {
                                     Icon(Icons.Filled.Check, contentDescription = null, tint = NeonEmerald, modifier = Modifier.size(13.dp))
                                     Spacer(Modifier.width(4.dp))
                                 }
@@ -595,16 +694,15 @@ private fun PreRaceCarPickerDialog(
                     }
                 }
 
-                // Selected Car Full Stats Panel
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(ObsidianBg.copy(alpha = 0.78f))
+                        .background(ObsidianBg.copy(alpha = 0.80f))
                         .border(1.dp, accent.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
                         .padding(10.dp)
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -631,29 +729,77 @@ private fun PreRaceCarPickerDialog(
                         }
                     }
                 }
+
+                // MIDDLE: Weather & Time-of-Day selector
+                Text("MÉTÉO & MOMENT", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(TimeOfDayWeather.entries) { w ->
+                        val active = w == selectedWeather
+                        Box(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) NeonCyan else CarbonElevated)
+                                .border(1.dp, if (active) NeonCyan else CarbonBorder, RoundedCornerShape(10.dp))
+                                .clickable { selectedWeather = w }
+                                .padding(horizontal = 10.dp)
+                                .testTag("weather_${w.name.lowercase()}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                w.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) ObsidianBg else TextPrimary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                // BOTTOM: Large Circuit Image Preview
+                Text("CIRCUIT SÉLECTIONNÉ", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(104.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(1.dp, NeonCyan.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                ) {
+                    Image(
+                        painter = painterResource(RacerNameGenerator.trackDrawableRes(trackId)),
+                        contentDescription = stringResource(R.string.cd_track_preview),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Brush.verticalGradient(listOf(ObsidianBg.copy(alpha = 0.15f), ObsidianBg.copy(alpha = 0.90f))))
+                    )
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(10.dp)
+                    ) {
+                        Text(trackId.label.uppercase(), style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                        Text(
+                            "${trackId.subtitle} • ${trackId.featureTags.joinToString(" • ").ifBlank { "Circuit 3D" }}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NeonCyan
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
-            if (isOwned) {
-                NeonActionButton(
-                    text = "DÉMARRER",
-                    icon = Icons.Filled.PlayArrow,
-                    accent = NeonEmerald,
-                    secondaryAccent = NeonCyan,
-                    testTag = "picker_start_race_button",
-                    onClick = { onStartRace(spec, true) }
-                )
-            } else {
-                NeonActionButton(
-                    text = "Acheter • ${spec.unlockCost} CR",
-                    icon = Icons.Filled.ShoppingCart,
-                    accent = NitroAmber,
-                    secondaryAccent = PlasmaMagenta,
-                    enabled = credits >= spec.unlockCost,
-                    testTag = "picker_buy_car_button",
-                    onClick = { onBuyCar(spec) }
-                )
-            }
+            NeonActionButton(
+                text = "DÉMARRER",
+                icon = Icons.Filled.PlayArrow,
+                accent = NeonEmerald,
+                secondaryAccent = NeonCyan,
+                testTag = "picker_start_race_button",
+                onClick = { onStartRace(spec, selectedWeather) }
+            )
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {

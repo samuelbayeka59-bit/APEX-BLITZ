@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,6 +48,8 @@ import com.example.data.CareerResult
 import com.example.data.EventType
 import com.example.data.GameCatalog
 import com.example.data.PlayerProfile
+import com.example.data.RacerNameGenerator
+import com.example.data.TrackId
 import com.example.data.UiState
 import com.example.ui.theme.CarbonBorder
 import com.example.ui.theme.CarbonElevated
@@ -69,6 +72,7 @@ fun CareerScreen(
 
     val profileState by viewModel.profileState.collectAsStateWithLifecycle()
     val resultsState by viewModel.careerResultsState.collectAsStateWithLifecycle()
+    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     val profile = (profileState as? UiState.Success)?.data ?: PlayerProfile()
     val resultsMap = ((resultsState as? UiState.Success)?.data ?: emptyList<CareerResult>())
         .associateBy { it.eventId }
@@ -80,7 +84,7 @@ fun CareerScreen(
     }
     val totalStars = resultsMap.values.sumOf { it.stars }
     val maxStars = GameCatalog.careerEvents.size * 3
-    val bannerRes = if (selectedChapter % 2 == 0) R.drawable.img_track_canyon_run else R.drawable.img_track_neon_bay
+    val bannerRes = RacerNameGenerator.trackDrawableRes(events.firstOrNull()?.trackId ?: TrackId.NEON_BAY)
 
     Column(
         modifier = modifier
@@ -96,7 +100,23 @@ fun CareerScreen(
                 Text("MODE CARRIÈRE", style = MaterialTheme.typography.headlineMedium, color = NeonCyan)
                 Text("${profile.fans} Fans • $totalStars/$maxStars Étoiles", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
             }
-            HeaderStatPill("Crédits", "${profile.credits} CR", NitroAmber)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!isOnline) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(PlasmaMagenta.copy(alpha = 0.22f))
+                            .border(1.dp, PlasmaMagenta.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Filled.WifiOff, contentDescription = null, tint = PlasmaMagenta, modifier = Modifier.size(14.dp))
+                        Text("HORS LIGNE", style = MaterialTheme.typography.labelSmall, color = PlasmaMagenta)
+                    }
+                }
+                HeaderStatPill("Crédits", "${profile.credits} CR", NitroAmber)
+            }
         }
 
         Spacer(Modifier.height(10.dp))
@@ -209,16 +229,30 @@ fun CareerScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(typeColor.copy(alpha = 0.2f))
-                                            .padding(horizontal = 7.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(ev.type.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = typeColor)
-                                    }
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Image(
+                                    painter = painterResource(RacerNameGenerator.trackDrawableRes(ev.trackId)),
+                                    contentDescription = stringResource(R.string.cd_track_preview),
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(width = 64.dp, height = 46.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .border(1.dp, if (unlocked) typeColor.copy(alpha = 0.6f) else CarbonBorder, RoundedCornerShape(8.dp))
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(typeColor.copy(alpha = 0.2f))
+                                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(ev.type.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = typeColor)
+                                        }
                                     Spacer(Modifier.width(8.dp))
                                     Text("${ev.laps} tours", style = MaterialTheme.typography.labelSmall, color = TextMuted)
                                     if (result != null) {
@@ -235,11 +269,12 @@ fun CareerScreen(
                                 }
                                 Spacer(Modifier.height(4.dp))
                                 Text(ev.title, style = MaterialTheme.typography.titleMedium, color = if (unlocked) TextPrimary else TextMuted)
-                                Text(
-                                    text = "+${ev.rewardCredits} CR • +${ev.rewardFans} Fans",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (unlocked) TextSecondary else TextMuted
-                                )
+                                    Text(
+                                        text = "+${ev.rewardCredits} CR • +${ev.rewardFans} Fans",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (unlocked) TextSecondary else TextMuted
+                                    )
+                                }
                             }
                             Spacer(Modifier.width(10.dp))
                             if (unlocked) {

@@ -68,11 +68,11 @@ data class SceneryProp(
     val depth: Float,
     val colorRgb: FloatArray,
     val accentRgb: FloatArray,
-    val kind: Int // 0=skyscraper, 1=canyon mesa, 2=gantry arch, 3=dock crane/container, 4=pine tree, 5=solar array
+    val kind: Int // 0=skyscraper, 1=canyon mesa, 2=gantry arch, 3=dock crane/container, 4=pine tree, 5=solar array, 6=market stall, 7=lit house/shop
 )
 
 class TrackGeometry(val trackId: TrackId) {
-    val roadHalfWidth: Float = 10.2f
+    val roadHalfWidth: Float = 10.6f
     val samples: List<TrackSample>
     val totalLength: Float
     val boostPads: List<BoostPadDef>
@@ -85,10 +85,11 @@ class TrackGeometry(val trackId: TrackId) {
     val waterLevelY: Float
 
     init {
-        val controlPts = buildControlPoints(trackId)
+        val rawCtrl = buildControlPoints(trackId)
+        val controlPts = rawCtrl.map { Vec3(it.x * 2.65f, it.y * 1.45f, it.z * 2.65f) }
         val rawSamples = ArrayList<Vec3>()
         val n = controlPts.size
-        val subDivs = 14
+        val subDivs = 18
         for (i in 0 until n) {
             val p0 = controlPts[(i - 1 + n) % n]
             val p1 = controlPts[i]
@@ -170,27 +171,16 @@ class TrackGeometry(val trackId: TrackId) {
             Pair((it.pos.x - minX + offX) / span, (it.pos.z - minZ + offZ) / span)
         }
 
-        // Boost pads evenly placed
-        val pads = ArrayList<BoostPadDef>()
-        val padCount = 11
-        for (i in 0 until padCount) {
-            val s = ((i + 0.40f) / padCount) * totalLength
-            val lane = when (i % 3) {
-                0 -> -0.46f
-                1 -> 0.0f
-                else -> 0.46f
-            }
-            pads.add(BoostPadDef(s, lane))
-        }
-        boostPads = pads
+        // Ground boost pads intentionally removed per realism redesign
+        boostPads = emptyList()
 
-        // Blur-style 3-lane power-up rows with all 8 distinct emblems
+        // Sparse Blur-style pickup zones (only 5 zones per lap so power-ups feel tactical & rare)
         val spawns = ArrayList<PowerUpSpawn>()
-        val rowCount = 12
+        val rowCount = 5
         val pool = PowerUpType.entries
         var idGen = 1
         for (r in 0 until rowCount) {
-            val s = ((r + 0.22f) / rowCount) * totalLength
+            val s = ((r + 0.35f) / rowCount) * totalLength
             val lanes = listOf(-0.62f, 0f, 0.62f)
             lanes.forEachIndexed { laneIdx, lane ->
                 val type = pool[(r * 3 + laneIdx) % pool.size]
@@ -202,9 +192,9 @@ class TrackGeometry(val trackId: TrackId) {
         // Destructible roadside barrels & cones for juicy impacts
         val props = ArrayList<BreakablePropDef>()
         var bId = 1
-        for (i in 0 until 18) {
-            val baseS = ((i + 0.6f) / 18f) * totalLength
-            val side = if (i % 2 == 0) -0.84f else 0.84f
+        for (i in 0 until 24) {
+            val baseS = ((i + 0.6f) / 24f) * totalLength
+            val side = if (i % 2 == 0) -0.86f else 0.86f
             props.add(BreakablePropDef(bId++, baseS, side, isBarrel = (i % 3 != 0)))
         }
         breakables = props
@@ -409,52 +399,86 @@ class TrackGeometry(val trackId: TrackId) {
             )
         }
 
-        // Side scenery (buildings, mesas, cranes, pine trees, solar panels) — skip inside tunnels and open bridges
-        for (i in pts.indices step 4) {
+        // Rich roadside districts: covered street markets, lit houses/shops, skyscrapers, mesas, cranes, trees & solar arrays
+        for (i in pts.indices step 3) {
             val s = pts[i]
             if (s.inTunnel || s.onBridge) continue
             val yaw = atan2(s.forward.x, s.forward.z)
             for (side in listOf(-1f, 1f)) {
-                val dist = roadHalfWidth + 8.5f + nextRand() * 14f
+                val roll = nextRand()
+                // Front-row bustling street market stalls & lit corner shops right beside the apron
+                if (roll < 0.28f && id != TrackId.SOLAR_DESERT && id != TrackId.SKY_BRIDGE) {
+                    val mDist = roadHalfWidth + 6.8f + nextRand() * 3.2f
+                    val mp = s.pos + s.right * (side * mDist)
+                    val awning = when ((i + if (side > 0f) 1 else 0) % 4) {
+                        0 -> floatArrayOf(0.88f, 0.24f, 0.18f)
+                        1 -> floatArrayOf(0.14f, 0.64f, 0.78f)
+                        2 -> floatArrayOf(0.95f, 0.64f, 0.10f)
+                        else -> floatArrayOf(0.22f, 0.72f, 0.42f)
+                    }
+                    list.add(
+                        SceneryProp(
+                            Vec3(mp.x, mp.y - 0.5f, mp.z), yaw, 5.4f, 4.6f, 6.2f,
+                            floatArrayOf(0.36f, 0.24f, 0.16f), awning, 6
+                        )
+                    )
+                    continue
+                }
+                if (roll < 0.50f && (id == TrackId.NEON_BAY || id == TrackId.MIDNIGHT_DOCKS || id == TrackId.METRO_TUNNEL || id == TrackId.STORM_COAST || id == TrackId.REDLINE_GORGE)) {
+                    val hDist = roadHalfWidth + 10.5f + nextRand() * 6f
+                    val hp = s.pos + s.right * (side * hDist)
+                    val hHeight = 7.5f + nextRand() * 7.5f
+                    val wallTone = 0.14f + nextRand() * 0.14f
+                    val shopGlow = if (nextRand() > 0.5f) floatArrayOf(1.0f, 0.74f, 0.34f) else floatArrayOf(0.22f, 0.82f, 1.0f)
+                    list.add(
+                        SceneryProp(
+                            Vec3(hp.x, hp.y - 1.2f, hp.z), yaw, 8.5f + nextRand() * 4f, hHeight, 8.5f + nextRand() * 4f,
+                            floatArrayOf(wallTone * 1.15f, wallTone * 1.05f, wallTone * 1.18f), shopGlow, 7
+                        )
+                    )
+                    continue
+                }
+
+                val dist = roadHalfWidth + 12.5f + nextRand() * 18f
                 val p = s.pos + s.right * (side * dist)
                 when (id) {
                     TrackId.NEON_BAY, TrackId.METRO_TUNNEL -> {
-                        val h = 18f + nextRand() * 48f
-                        val w = 7f + nextRand() * 8f
-                        val d = 8f + nextRand() * 9f
-                        val neon = if (side < 0f) floatArrayOf(0f, 0.9f, 1f) else floatArrayOf(1f, 0.12f, 0.54f)
-                        val tone = 0.06f + nextRand() * 0.08f
+                        val h = 18f + nextRand() * 52f
+                        val w = 8f + nextRand() * 9f
+                        val d = 9f + nextRand() * 10f
+                        val neon = if (side < 0f) floatArrayOf(0f, 0.9f, 1f) else floatArrayOf(1f, 0.16f, 0.54f)
+                        val tone = 0.07f + nextRand() * 0.08f
                         list.add(
-                            SceneryProp(Vec3(p.x, p.y - 2f, p.z), yaw, w, h, d, floatArrayOf(tone, tone * 1.25f, tone * 1.9f), neon, 0)
+                            SceneryProp(Vec3(p.x, p.y - 2f, p.z), yaw, w, h, d, floatArrayOf(tone, tone * 1.2f, tone * 1.75f), neon, 0)
                         )
                     }
                     TrackId.CANYON_RUN -> {
-                        val h = 14f + nextRand() * 34f
-                        val w = 10f + nextRand() * 14f
-                        val d = 10f + nextRand() * 14f
-                        val warm = 0.22f + nextRand() * 0.16f
+                        val h = 14f + nextRand() * 36f
+                        val w = 11f + nextRand() * 14f
+                        val d = 11f + nextRand() * 14f
+                        val warm = 0.24f + nextRand() * 0.16f
                         list.add(
                             SceneryProp(
                                 Vec3(p.x, p.y - 3f, p.z), yaw + nextRand() * 0.6f, w, h, d,
                                 floatArrayOf(warm * 1.25f, warm * 0.62f, warm * 0.45f),
-                                if (side < 0f) floatArrayOf(1f, 0.62f, 0f) else floatArrayOf(0f, 0.9f, 1f),
+                                if (side < 0f) floatArrayOf(1f, 0.62f, 0f) else floatArrayOf(0.95f, 0.78f, 0.35f),
                                 1
                             )
                         )
                     }
                     TrackId.MIDNIGHT_DOCKS -> {
                         val h = 8f + nextRand() * 24f
-                        val w = 6f + nextRand() * 6f
+                        val w = 6.5f + nextRand() * 6f
                         val d = 11f + nextRand() * 8f
                         val accent = if (nextRand() > 0.5f) floatArrayOf(1f, 0.58f, 0f) else floatArrayOf(0f, 0.9f, 1f)
                         list.add(SceneryProp(Vec3(p.x, p.y - 1.5f, p.z), yaw, w, h, d, floatArrayOf(0.09f, 0.13f, 0.17f), accent, 3))
                     }
                     TrackId.REDLINE_GORGE -> {
-                        val useTree = nextRand() > 0.45f
+                        val useTree = nextRand() > 0.42f
                         if (useTree) {
                             list.add(
                                 SceneryProp(
-                                    Vec3(p.x, p.y - 1.0f, p.z), yaw, 4.2f, 10f + nextRand() * 7f, 4.2f,
+                                    Vec3(p.x, p.y - 1.0f, p.z), yaw, 4.4f, 10f + nextRand() * 8f, 4.4f,
                                     floatArrayOf(0.06f, 0.24f, 0.14f), floatArrayOf(0.32f, 0.18f, 0.10f), 4
                                 )
                             )
@@ -463,17 +487,17 @@ class TrackGeometry(val trackId: TrackId) {
                             list.add(
                                 SceneryProp(
                                     Vec3(p.x, p.y - 3f, p.z), yaw + nextRand() * 0.5f, 10f + nextRand() * 10f, h, 10f + nextRand() * 10f,
-                                    floatArrayOf(0.16f, 0.10f, 0.18f), floatArrayOf(1f, 0.2f, 0.35f), 1
+                                    floatArrayOf(0.18f, 0.11f, 0.19f), floatArrayOf(1f, 0.28f, 0.35f), 1
                                 )
                             )
                         }
                     }
                     TrackId.SKY_BRIDGE -> {
-                        val h = 24f + nextRand() * 44f
+                        val h = 24f + nextRand() * 46f
                         list.add(
                             SceneryProp(
                                 Vec3(p.x, p.y - 8f, p.z), yaw, 9f + nextRand() * 7f, h, 9f + nextRand() * 8f,
-                                floatArrayOf(0.18f, 0.22f, 0.32f), floatArrayOf(1f, 0.72f, 0.32f), 0
+                                floatArrayOf(0.18f, 0.22f, 0.32f), floatArrayOf(1f, 0.76f, 0.36f), 0
                             )
                         )
                     }
@@ -481,7 +505,7 @@ class TrackGeometry(val trackId: TrackId) {
                         if (nextRand() > 0.35f) {
                             list.add(
                                 SceneryProp(
-                                    Vec3(p.x, p.y - 0.5f, p.z), yaw, 9f, 5.5f, 7f,
+                                    Vec3(p.x, p.y - 0.5f, p.z), yaw, 9.5f, 5.5f, 7.5f,
                                     floatArrayOf(0.08f, 0.24f, 0.48f), floatArrayOf(1f, 0.85f, 0.3f), 5
                                 )
                             )

@@ -5,6 +5,8 @@ import com.example.data.OnlineRacer
 import com.example.data.PowerUpType
 import com.example.data.RaceConfig
 import com.example.data.RaceOutcome
+import com.example.data.RaceStandingEntry
+import com.example.data.RacerNameGenerator
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -105,6 +107,14 @@ data class TargetReticleHud(
     val label: String
 )
 
+data class NameTagHud(
+    val screenX: Float,
+    val screenY: Float,
+    val name: String,
+    val isPlayer: Boolean,
+    val isRemote: Boolean
+)
+
 data class RaceHudSnapshot(
     val countdownValue: Int = 3,
     val speedKmh: Int = 0,
@@ -132,6 +142,7 @@ data class RaceHudSnapshot(
     val impactFlash: Float = 0f,
     val racersMinimap: List<Triple<Float, Float, Boolean>> = emptyList(),
     val reticles: List<TargetReticleHud> = emptyList(),
+    val nameTags: List<NameTagHud> = emptyList(),
     val paused: Boolean = false,
     val finished: Boolean = false,
     val outcome: RaceOutcome? = null,
@@ -186,13 +197,14 @@ class RaceEngine(
     private var slipstreamCharge: Float = 0f
 
     @Volatile var latestReticles: List<TargetReticleHud> = emptyList()
+    @Volatile var latestNameTags: List<NameTagHud> = emptyList()
 
     var outcome: RaceOutcome? = null
         private set
 
     init {
         val stats = GameCatalog.effectiveStats(config.carSpec, config.ownedCar)
-        val nitroStat = if (stats.size > 4) stats[4] else 75f
+        val nitroStat = if (stats.size > 4) stats[4] else 60f
         player = RacerEntity(
             id = playerUid,
             name = config.playerName,
@@ -204,64 +216,102 @@ class RaceEngine(
             rimHex = config.ownedCar.rimHex,
             underglowHex = config.ownedCar.underglowHex,
             liveryIndex = config.ownedCar.liveryIndex.toInt(),
-            maxSpeedMs = 46f + (stats[0] * 0.31f),
-            accelRate = 18.5f + (stats[1] * 0.145f),
-            gripFactor = 2.05f + (stats[2] * 0.015f),
-            maxIntegrity = 92f + stats[3] * 0.72f,
-            nitroBoostBonus = 0.85f + (nitroStat / 100f) * 0.45f
+            // Realistic progressive speeds: starter KARTOS S1 ~172 km/h, top hypercars ~255 km/h
+            maxSpeedMs = 34f + (stats[0] * 0.37f),
+            // Gradual realistic acceleration from 0 km/h
+            accelRate = 7.8f + (stats[1] * 0.095f),
+            gripFactor = 2.15f + (stats[2] * 0.016f),
+            maxIntegrity = 90f + stats[3] * 0.78f,
+            nitroBoostBonus = 0.75f + (nitroStat / 100f) * 0.42f
         )
         player.totalDistance = 6f
         player.lateral = 0f
         racers.add(player)
 
-        // Fill grid up to target count (always 10 in world online, configurable in friendly races).
-        // No "[BOT]" labels are shown so world matchmaking fills seamlessly to 10 pilots.
-        val rivalCount = (config.totalRacersCount.coerceIn(2, 10) - 1)
-        val aiNames = listOf(
-            "K. Mercer", "V. Vega", "R. Kage", "N. Sato", "M. Cross",
-            "L. Vance", "S. Drago", "E. Nova", "T. Koda"
-        )
-        val aiColors = listOf(
-            Triple("#FF1E8A", "#FFFFFF", "#00E5FF"),
-            Triple("#FF9E00", "#182032", "#FF3358"),
-            Triple("#9C4DFF", "#00E5FF", "#9C4DFF"),
-            Triple("#00E676", "#182032", "#00E676"),
-            Triple("#F4F7FF", "#FF1E8A", "#FF9E00"),
-            Triple("#3B82F6", "#FACC15", "#00E5FF"),
-            Triple("#FF3358", "#F4F7FF", "#FF3358"),
-            Triple("#FACC15", "#182032", "#FF9E00"),
-            Triple("#1E293B", "#00E5FF", "#00E676")
-        )
-        val aiModels = GameCatalog.cars
-        for (i in 0 until rivalCount) {
-            val model = aiModels[(i + 1) % aiModels.size]
-            val ai = RacerEntity(
-                id = "ai_$i",
-                name = aiNames[i % aiNames.size],
-                isPlayer = false,
-                isRemoteOnline = false,
-                isBot = true,
-                carModelId = model.id,
-                paintHex = aiColors[i % aiColors.size].first,
-                rimHex = aiColors[i % aiColors.size].second,
-                underglowHex = aiColors[i % aiColors.size].third,
-                liveryIndex = (i % 3) + 1,
-                maxSpeedMs = player.maxSpeedMs * (0.87f + i * 0.015f),
-                accelRate = player.accelRate * 0.93f,
-                gripFactor = 2.65f,
-                maxIntegrity = 105f
+        // Friendly mode ("Amical"): ZERO bots! Only player + real accepted friends synced via Firestore.
+        if (!config.isFriendlyRace) {
+            val aiColors = listOf(
+                Triple("#D91E5B", "#FFFFFF", "#00E5FF"),
+                Triple("#E88200", "#182032", "#FF3358"),
+                Triple("#7E3AF2", "#E5EEFF", "#9C4DFF"),
+                Triple("#059669", "#182032", "#00E676"),
+                Triple("#E2E8F0", "#1E293B", "#FF9E00"),
+                Triple("#2563EB", "#FACC15", "#00E5FF"),
+                Triple("#DC2626", "#F4F7FF", "#FF3358"),
+                Triple("#CA8A04", "#182032", "#FF9E00"),
+                Triple("#334155", "#00E5FF", "#00E676")
             )
-            val row = (i + 1) / 2
-            val col = when (i % 3) {
-                0 -> -0.52f
-                1 -> 0.52f
-                else -> 0.0f
+            val rivalPool = GameCatalog.cars.filter { it.id != config.carSpec.id }.ifEmpty { GameCatalog.cars }
+
+            if (config.preAssignedRivals.isNotEmpty()) {
+                // World online matchmaking: use the exact pre-assigned seats (real + 10k-name seamless rivals)
+                config.preAssignedRivals.take(9).forEachIndexed { i, seat ->
+                    val spec = GameCatalog.carById(seat.carModelId)
+                    val colTriple = aiColors[i % aiColors.size]
+                    val ent = RacerEntity(
+                        id = seat.id,
+                        name = seat.displayName,
+                        isPlayer = false,
+                        isRemoteOnline = seat.isReal,
+                        isBot = !seat.isReal,
+                        carModelId = spec.id,
+                        paintHex = seat.paintHex.ifBlank { colTriple.first },
+                        rimHex = colTriple.second,
+                        underglowHex = colTriple.third,
+                        liveryIndex = (i % 3) + 1,
+                        maxSpeedMs = 34f + (spec.baseSpeed * 0.36f).coerceIn(14f, 38f),
+                        accelRate = 7.6f + (spec.baseAccel * 0.092f),
+                        gripFactor = 2.75f,
+                        maxIntegrity = 100f
+                    )
+                    val row = (i + 1) / 2
+                    val col = when (i % 3) {
+                        0 -> -0.52f
+                        1 -> 0.52f
+                        else -> 0.0f
+                    }
+                    ent.totalDistance = 11f + row * 8.2f
+                    ent.lateral = col
+                    ent.aiTargetLane = col
+                    ent.aiSkill = 0.86f + i * 0.019f
+                    racers.add(ent)
+                }
+            } else {
+                // Quick Race & Career: exactly 10 fixed AI names + diverse cars from ALL 50 models!
+                val aiCount = (config.totalRacersCount.coerceIn(2, 10) - 1)
+                val fixedNames = RacerNameGenerator.fixedAiNames
+                val seedBase = (config.trackId.ordinal * 7 + (config.eventDef?.id?.hashCode() ?: 3)).let { abs(it) }
+                for (i in 0 until aiCount) {
+                    val model = rivalPool[(seedBase + i * 5) % rivalPool.size]
+                    val ent = RacerEntity(
+                        id = "ai_$i",
+                        name = fixedNames[i % fixedNames.size],
+                        isPlayer = false,
+                        isRemoteOnline = false,
+                        isBot = true,
+                        carModelId = model.id,
+                        paintHex = model.defaultPaint.ifBlank { aiColors[i % aiColors.size].first },
+                        rimHex = model.defaultRim,
+                        underglowHex = model.defaultUnderglow,
+                        liveryIndex = (i % 3) + 1,
+                        maxSpeedMs = player.maxSpeedMs * (0.88f + i * 0.018f),
+                        accelRate = player.accelRate * (0.90f + i * 0.015f),
+                        gripFactor = 2.65f,
+                        maxIntegrity = 105f
+                    )
+                    val row = (i + 1) / 2
+                    val col = when (i % 3) {
+                        0 -> -0.52f
+                        1 -> 0.52f
+                        else -> 0.0f
+                    }
+                    ent.totalDistance = 11f + row * 8.2f
+                    ent.lateral = col
+                    ent.aiTargetLane = col
+                    ent.aiSkill = 0.86f + i * 0.019f
+                    racers.add(ent)
+                }
             }
-            ai.totalDistance = 12f + row * 8.5f
-            ai.lateral = col
-            ai.aiTargetLane = col
-            ai.aiSkill = 0.85f + i * 0.021f
-            racers.add(ai)
         }
     }
 
@@ -451,41 +501,51 @@ class RaceEngine(
             }
             if (r.finished) targetMax *= 0.45f
 
-            val accelMult = if (r.nitroTimer > 0f) 2.25f else if (r.slipstreamActive) 1.35f else 1.0f
-            val brakeDecel = if (r.isPlayer && driftHeld && abs(r.steeringInput) < 0.18f) 24f else 0f
+            val accelMult = if (r.nitroTimer > 0f) 1.85f else if (r.slipstreamActive) 1.24f else 1.0f
+            val brakeDecel = if (r.isPlayer && driftHeld && abs(r.steeringInput) < 0.18f) 20f else 0f
             if (brakeDecel > 0f) {
-                r.speedMs = (r.speedMs - brakeDecel * dt).coerceAtLeast(16f)
+                r.speedMs = (r.speedMs - brakeDecel * dt).coerceAtLeast(8f)
             } else if (r.speedMs < targetMax) {
-                r.speedMs = (r.speedMs + r.accelRate * accelMult * dt).coerceAtMost(targetMax)
+                // Realistic torque curve: softer off the line, pulls smoothly into mid/top gear
+                val rpmRatio = (r.speedMs / targetMax.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                val torqueFactor = (0.55f + 0.65f * (1f - rpmRatio * 0.55f)).coerceIn(0.45f, 1.15f)
+                r.speedMs = (r.speedMs + r.accelRate * accelMult * torqueFactor * dt).coerceAtMost(targetMax)
             } else {
-                r.speedMs += (targetMax - r.speedMs) * (dt * 3.5f).coerceAtMost(1f)
+                r.speedMs += (targetMax - r.speedMs) * (dt * 2.8f).coerceAtMost(1f)
             }
 
             r.totalDistance += r.speedMs * dt
 
-            // FIXED natural centrifugal force: +curvature pushes outer side when turning left (+X)!
-            val latSpeed = (if (r.isPlayer && driftHeld) 2.45f else 1.92f) * (r.gripFactor / 2.6f)
-            val centrifugal = trackSample.curvature * (r.speedMs / 108f) * 0.40f
+            // Planted Blur-like rolling grip: car tracks where you steer (no auto-steering or ice sliding!)
+            val latSpeed = (if (r.isPlayer && driftHeld) 2.10f else 1.72f) * (r.gripFactor / 2.6f)
+            val centrifugal = trackSample.curvature * (r.speedMs / 96f) * 0.52f
             r.lateral += (r.steeringInput * latSpeed + centrifugal) * dt
 
-            // Barrier collision clamp + progressive scrape damage + sparks
+            // Manual steering consequence: hitting a guardrail slams & stalls the car sharply!
             var playerScraping = false
             if (r.lateral > 0.94f || r.lateral < -0.94f) {
+                val hardImpact = abs(r.steeringInput) < 0.1f && abs(trackSample.curvature) > 0.18f
                 r.lateral = r.lateral.coerceIn(-0.94f, 0.94f)
-                r.speedMs *= 0.98f
-                if (r.lastHitCooldown <= 0f && r.speedMs > 24f) {
-                    applyDamage(r, 3.5f, pushLateral = 0f, isWall = true)
-                    r.lastHitCooldown = 0.42f
+                if (r.lastHitCooldown <= 0f && r.speedMs > 12f) {
+                    // Heavy crash stalls speed steeply toward near-stop if rammed directly
+                    r.speedMs *= if (hardImpact) 0.28f else 0.58f
+                    applyDamage(r, if (hardImpact) 12f else 5.5f, pushLateral = 0f, isWall = true)
+                    r.lastHitCooldown = 0.55f
+                    if (r.isPlayer) {
+                        shakeIntensity = maxOf(shakeIntensity, if (hardImpact) 0.58f else 0.26f)
+                        audio.playImpact()
+                    }
+                } else {
+                    r.speedMs *= (1f - dt * 1.4f).coerceAtLeast(0.85f)
                 }
                 if (r.isPlayer) {
                     playerScraping = true
-                    shakeIntensity = maxOf(shakeIntensity, 0.16f)
-                    spawnWheelSpark(r, 0f, 0.9f, 1f)
+                    spawnWheelSpark(r, 1f, 0.72f, 0.2f)
                 }
             }
             if (r.isPlayer) {
                 audio.updateEngine(
-                    speedRatio = (r.speedMs / r.maxSpeedMs).coerceIn(0f, 1.40f),
+                    speedRatio = (r.speedMs / r.maxSpeedMs).coerceIn(0f, 1.35f),
                     nitroActive = r.nitroTimer > 0f,
                     drifting = driftHeld && abs(r.steeringInput) > 0.18f && r.speedMs > 18f,
                     wallScrape = playerScraping,
@@ -511,21 +571,7 @@ class RaceEngine(
                 }
             }
 
-            // Boost pads
-            for (pad in track.boostPads) {
-                if (abs(dMod - pad.s) < 6.2f && abs(r.lateral - pad.lane) < 0.26f) {
-                    if (r.nitroTimer < 0.9f) {
-                        r.nitroTimer = 1.15f
-                        if (r.isPlayer) {
-                            audio.playNitro()
-                            shakeIntensity = maxOf(shakeIntensity, 0.30f)
-                            addFanBonus("TURBO SOL", 110)
-                        }
-                    }
-                }
-            }
-
-            // Power-up pickups
+            // Power-up pickups (ground boost pads removed per realism update)
             if (r.isPlayer && slots.size < 3 && !r.finished) {
                 for (sp in track.powerUpSpawns) {
                     if (spawnCooldowns.containsKey(sp.id)) continue
@@ -770,11 +816,35 @@ class RaceEngine(
             impactFlash = impactFlash,
             racersMinimap = minimap,
             reticles = latestReticles,
+            nameTags = latestNameTags,
             paused = isPaused,
             finished = player.finished,
             outcome = outcome,
             onlineCount = racers.count { it.isRemoteOnline } + 1,
             botCount = racers.count { it.isBot }
+        )
+    }
+
+    /** Called when internet fails to reconnect within 60 seconds during Career or Online races. */
+    fun forfeitOffline() {
+        if (player.finished) return
+        player.finished = true
+        player.finishTimeMs = elapsedMs.coerceAtLeast(1500L)
+        isPaused = false
+        val lastPos = racers.size.coerceAtLeast(1)
+        val standings = buildStandings(forfeitedLast = true)
+        outcome = RaceOutcome(
+            position = lastPos,
+            totalRacers = racers.size,
+            raceTimeMs = elapsedMs.coerceAtLeast(1500L),
+            fansEarned = 0,
+            creditsEarned = 0,
+            xpEarned = 0,
+            takedowns = takedowns,
+            driftScore = driftScore,
+            config = config,
+            standings = standings,
+            forfeitedOffline = true
         )
     }
 
@@ -962,28 +1032,79 @@ class RaceEngine(
         return m
     }
 
+    private fun buildStandings(forfeitedLast: Boolean = false): List<RaceStandingEntry> {
+        val ordered = racers.sortedWith { a, b ->
+            when {
+                forfeitedLast && a.isPlayer -> 1
+                forfeitedLast && b.isPlayer -> -1
+                a.finished && b.finished -> a.finishTimeMs.compareTo(b.finishTimeMs)
+                a.finished -> -1
+                b.finished -> 1
+                else -> b.totalDistance.compareTo(a.totalDistance)
+            }
+        }
+        val baseTime = elapsedMs.coerceAtLeast(1500L)
+        val leaderDist = ordered.firstOrNull()?.totalDistance ?: player.totalDistance
+        return ordered.mapIndexed { idx, r ->
+            val carName = GameCatalog.carById(r.carModelId).name
+            val estGap = if (idx == 0) 0L else {
+                val distDiff = (leaderDist - r.totalDistance).coerceAtLeast(8f)
+                ((distDiff / 44f) * 1000f).toLong().coerceAtLeast((idx * 650L))
+            }
+            val tMs = if (r.finished && r.finishTimeMs > 0L) r.finishTimeMs else baseTime + estGap
+            RaceStandingEntry(
+                position = idx + 1,
+                name = r.name,
+                carName = carName,
+                isPlayer = r.isPlayer,
+                timeMs = tMs,
+                gapMs = if (idx == 0) 0L else estGap
+            )
+        }
+    }
+
     private fun buildOutcome(pos: Int): RaceOutcome {
         val ev = config.eventDef
+        val isQuickRace = ev == null && config.onlineRoomId == null && !config.isFriendlyRace
         val posBonus = when (pos) {
             1 -> 1.0f
-            2 -> 0.78f
-            3 -> 0.60f
-            4, 5 -> 0.46f
-            else -> 0.32f
+            2 -> 0.72f
+            3 -> 0.52f
+            4, 5 -> 0.36f
+            else -> 0.22f
         }
-        val baseCredits = ev?.rewardCredits ?: 1600
-        val baseFans = ev?.rewardFans ?: 550
-        val baseXp = ev?.rewardXp ?: 280
+        // Tight economy: Quick Race pays very little; players progress via Career & Online
+        val baseCredits = when {
+            ev != null -> ev.rewardCredits
+            config.onlineRoomId != null && !config.isFriendlyRace -> 420
+            config.isFriendlyRace -> 80
+            else -> 42
+        }
+        val baseFans = when {
+            ev != null -> ev.rewardFans
+            config.onlineRoomId != null && !config.isFriendlyRace -> 320
+            config.isFriendlyRace -> 60
+            else -> 45
+        }
+        val baseXp = when {
+            ev != null -> ev.rewardXp
+            config.onlineRoomId != null && !config.isFriendlyRace -> 240
+            config.isFriendlyRace -> 70
+            else -> 50
+        }
+        val tdBonus = if (isQuickRace) takedowns * 8 else takedowns * 25
         return RaceOutcome(
             position = pos,
             totalRacers = racers.size,
             raceTimeMs = elapsedMs.coerceAtLeast(1500L),
-            fansEarned = (baseFans * posBonus).toInt() + (fanScore / 2),
-            creditsEarned = (baseCredits * posBonus).toInt() + (takedowns * 180),
+            fansEarned = (baseFans * posBonus).toInt() + (fanScore / 6),
+            creditsEarned = (baseCredits * posBonus).toInt() + tdBonus,
             xpEarned = (baseXp * posBonus).toInt(),
             takedowns = takedowns,
             driftScore = driftScore,
-            config = config
+            config = config,
+            standings = buildStandings(forfeitedLast = false),
+            forfeitedOffline = false
         )
     }
 

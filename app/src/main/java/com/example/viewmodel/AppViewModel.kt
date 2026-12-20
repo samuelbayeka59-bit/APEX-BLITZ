@@ -8,9 +8,12 @@ import com.example.data.CareerResult
 import com.example.data.ControlMode
 import com.example.data.FriendCode
 import com.example.data.FriendEntry
+import com.example.data.FriendInvite
 import com.example.data.GameCatalog
 import com.example.data.GameRepository
 import com.example.data.LeaderboardEntry
+import com.example.data.MatchmakingSeat
+import com.example.data.NetworkMonitor
 import com.example.data.NexusAccount
 import com.example.data.OnlineRacer
 import com.example.data.OnlineRoom
@@ -18,6 +21,8 @@ import com.example.data.OwnedCar
 import com.example.data.PlayerProfile
 import com.example.data.RaceConfig
 import com.example.data.RaceOutcome
+import com.example.data.RacerNameGenerator
+import com.example.data.TimeOfDayWeather
 import com.example.data.TrackId
 import com.example.data.UiState
 import com.example.game.AudioEngine
@@ -46,9 +51,12 @@ enum class AppScreen {
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppViewModel(
     private val repository: GameRepository,
+    val networkMonitor: NetworkMonitor,
     val currentUserId: String,
     initialDisplayName: String?
 ) : ViewModel() {
+
+    val isOnline: StateFlow<Boolean> = networkMonitor.isOnline
 
     val audioEngine = AudioEngine()
 
@@ -84,8 +92,9 @@ class AppViewModel(
     private val _matchmakingActive = MutableStateFlow(false)
     val matchmakingActive: StateFlow<Boolean> = _matchmakingActive.asStateFlow()
 
-    private val _matchmakingCountdownSec = MutableStateFlow(15)
-    val matchmakingCountdownSec: StateFlow<Int> = _matchmakingCountdownSec.asStateFlow()
+    // Left-side "JOUEURS LISTÉS" panel — no countdown numbers shown to the player!
+    private val _matchmakingSeats = MutableStateFlow<List<MatchmakingSeat>>(emptyList())
+    val matchmakingSeats: StateFlow<List<MatchmakingSeat>> = _matchmakingSeats.asStateFlow()
 
     private var matchmakingJob: kotlinx.coroutines.Job? = null
 
@@ -129,6 +138,11 @@ class AppViewModel(
         .catch { error -> unwrapOrRethrow(error, "observeMyFriendCode") { emit(UiState.Error(it)) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Success(null))
 
+    val incomingInvitesState: StateFlow<UiState<List<FriendInvite>>> = repository.observeIncomingInvites(currentUserId)
+        .map<List<FriendInvite>, UiState<List<FriendInvite>>> { UiState.Success(it) }
+        .catch { error -> unwrapOrRethrow(error, "observeIncomingInvites") { emit(UiState.Error(it)) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Success(emptyList()))
+
     val activeRoomState: StateFlow<UiState<OnlineRoom?>> = _activeRoomId
         .flatMapLatest { roomId ->
             if (roomId.isNullOrBlank()) flowOf(UiState.Success(null))
@@ -158,9 +172,16 @@ class AppViewModel(
     override fun onCleared() {
         super.onCleared()
         audioEngine.release()
+        networkMonitor.release()
     }
 
     fun navigateTo(screen: AppScreen) {
+        if (screen == AppScreen.CAREER || screen == AppScreen.MULTIPLAYER) {
+            if (!networkMonitor.checkCurrentlyOnline()) {
+                _statusMessage.value = "Connexion internet requise pour ce mode."
+                return
+            }
+        }
         if (screen != _currentScreen.value && _currentScreen.value != AppScreen.RACE) {
             _previousScreen.value = _currentScreen.value
         }
@@ -234,7 +255,11 @@ class AppViewModel(
         return Pair(spec, owned)
     }
 
-    fun launchQuickRace(trackId: TrackId = TrackId.NEON_BAY) {
+    fun launchQuickRace(trackId: TrackId = TrackId.NEON_BAY, weather: TimeOfDayWeather = TimeOfDayWeather.AUTO) {
+        if (!trackId.quickRaceFree) {
+            _statusMessage.value = "Circuit non disponible dans ce mode."
+            return
+        }
         val (spec, owned) = currentSelectedCarPair()
         val profile = currentProfile()
         _previousScreen.value = _currentScreen.value
@@ -243,12 +268,18 @@ class AppViewModel(
             laps = 2,
             carSpec = spec,
             ownedCar = owned,
-            playerName = profile.displayName
+            playerName = profile.displayName,
+            weatherOverride = weather,
+            requiresInternet = false
         )
         _currentScreen.value = AppScreen.RACE
     }
 
     fun launchCareerEvent(eventId: String) {
+        if (!networkMonitor.checkCurrentlyOnline()) {
+            _statusMessage.value = "Connexion internet requise pour le mode Carrière."
+            return
+        }
         val event = GameCatalog.careerEvents.firstOrNull { it.id == eventId } ?: return
         val (spec, owned) = currentSelectedCarPair()
         val profile = currentProfile()
@@ -259,12 +290,18 @@ class AppViewModel(
             carSpec = spec,
             ownedCar = owned,
             eventDef = event,
-            playerName = profile.displayName
+            playerName = profile.displayName,
+            weatherOverride = TimeOfDayWeather.AUTO,
+            requiresInternet = true
         )
         _currentScreen.value = AppScreen.RACE
     }
 
-    fun launchOnlineRace(room: OnlineRoom) {
+    fun launchOnlineRace(room: OnlineRoom, preAssignedRivals: List<MatchmakingSeat> = emptyList()) {
+        if (!networkMonitor.checkCurrentlyOnline()) {
+            _statusMessage.value = "Connexion internet requise pour jouer en ligne."
+            return
+        }
         val (spec, owned) = currentSelectedCarPair()
         val profile = currentProfile()
         val isFriendly = room.roomName.startsWith("Amical •")
@@ -279,7 +316,10 @@ class AppViewModel(
             onlineMemberUids = room.memberUids,
             playerName = profile.displayName,
             isFriendlyRace = isFriendly,
-            totalRacersCount = if (isFriendly) room.maxPlayers.toInt().coerceIn(2, 10) else 10
+            totalRacersCount = if (isFriendly) room.memberUids.size.coerceAtLeast(1) else 10,
+            weatherOverride = TimeOfDayWeather.AUTO,
+            preAssignedRivals = if (isFriendly) emptyList() else preAssignedRivals,
+            requiresInternet = true
         )
         _currentScreen.value = AppScreen.RACE
     }
@@ -376,19 +416,7 @@ class AppViewModel(
         }
     }
 
-    fun upgradeStat(car: OwnedCar, statField: String) {
-        val profile = currentProfile()
-        viewModelScope.launch {
-            _isBusy.value = true
-            repository.upgradeCarStat(currentUserId, car, statField, profile.credits)
-                .onSuccess {
-                    audioEngine.playPurchaseChime()
-                    _statusMessage.value = "Amélioration installée !"
-                }
-                .onFailure { _statusMessage.value = it.message ?: "Crédits insuffisants." }
-            _isBusy.value = false
-        }
-    }
+    // Upgrades intentionally removed: each car keeps its factory stats so players earn toward better models.
 
     fun updateCallsign(name: String) {
         if (name.isBlank()) return
@@ -455,15 +483,30 @@ class AppViewModel(
 
     /**
      * Real Firebase 10-player matchmaking:
-     * Joins an existing waiting room or creates a 10-player room, counts down 15s
-     * while real humans join, then auto-launches with bots filling remaining seats!
+     * - No countdown seconds shown in UI.
+     * - Waits at least 20 seconds searching for real humans in Firestore.
+     * - Populates left-side "JOUEURS LISTÉS" panel immediately with real players.
+     * - After 20s, trickles remaining seats up to 10 one by one with unique names from the 10k generator.
      */
     fun startQuickMatchmaking(preferredTrack: TrackId = TrackId.NEON_BAY) {
+        if (!networkMonitor.checkCurrentlyOnline()) {
+            _statusMessage.value = "Connexion internet requise pour la recherche en ligne."
+            return
+        }
         val profile = currentProfile()
-        val (_, owned) = currentSelectedCarPair()
+        val (spec, owned) = currentSelectedCarPair()
         matchmakingJob?.cancel()
         _matchmakingActive.value = true
-        _matchmakingCountdownSec.value = 15
+        _matchmakingSeats.value = listOf(
+            MatchmakingSeat(
+                id = currentUserId,
+                displayName = profile.displayName,
+                carModelId = spec.id,
+                carName = spec.name,
+                paintHex = owned.paintHex,
+                isReal = true
+            )
+        )
         matchmakingJob = viewModelScope.launch {
             _isBusy.value = true
             val res = repository.findOrCreateMatchmakingRoom(
@@ -476,44 +519,105 @@ class AppViewModel(
             val roomId = res.getOrNull()
             if (roomId == null) {
                 _matchmakingActive.value = false
+                _matchmakingSeats.value = emptyList()
                 _statusMessage.value = "Recherche en ligne impossible. Vérifiez Internet."
                 return@launch
             }
             _activeRoomId.value = roomId
-            for (sec in 15 downTo 0) {
-                _matchmakingCountdownSec.value = sec
+
+            // Phase 1: silent 20-second search for real players
+            val searchTicks = 20
+            for (tick in 0 until searchTicks) {
                 val room = (activeRoomState.value as? UiState.Success)?.data
+                val remoteRacers = (activeRoomRacersState.value as? UiState.Success)?.data ?: emptyList()
+                val realSeats = ArrayList<MatchmakingSeat>()
+                realSeats.add(
+                    MatchmakingSeat(
+                        id = currentUserId,
+                        displayName = profile.displayName,
+                        carModelId = spec.id,
+                        carName = spec.name,
+                        paintHex = owned.paintHex,
+                        isReal = true
+                    )
+                )
+                remoteRacers.filter { it.userId != currentUserId }.forEach { rr ->
+                    val rSpec = GameCatalog.carById(rr.carModelId)
+                    realSeats.add(
+                        MatchmakingSeat(
+                            id = rr.userId,
+                            displayName = rr.displayName,
+                            carModelId = rSpec.id,
+                            carName = rSpec.name,
+                            paintHex = rr.paintHex,
+                            isReal = true
+                        )
+                    )
+                }
+                _matchmakingSeats.value = realSeats.take(10)
+
                 if (room != null && room.status == "racing") {
                     _matchmakingActive.value = false
+                    val rivals = _matchmakingSeats.value.filter { it.id != currentUserId }
+                    launchOnlineRace(room, preAssignedRivals = rivals)
                     return@launch
                 }
-                if (room != null && room.memberUids.size >= 10) {
+                if (realSeats.size >= 10 && room != null) {
                     if (room.hostUid == currentUserId) {
                         repository.startOnlineRoom(currentUserId, room.id)
                     }
                     _matchmakingActive.value = false
+                    launchOnlineRace(room, preAssignedRivals = realSeats.filter { it.id != currentUserId })
                     return@launch
                 }
                 kotlinx.coroutines.delay(1000L)
             }
+
+            // Phase 2: trickle remaining open seats up to 10 one by one with unique realistic handles
+            val currentList = _matchmakingSeats.value.toMutableList()
+            val needed = (10 - currentList.size).coerceAtLeast(0)
+            val generatedNames = RacerNameGenerator.generateUniqueOnlineNames(
+                count = needed,
+                seed = System.currentTimeMillis()
+            )
+            val carPool = GameCatalog.cars.shuffled()
+            for (i in 0 until needed) {
+                if (!_matchmakingActive.value) return@launch
+                kotlinx.coroutines.delay(850L + (i % 3) * 320L)
+                val carPick = carPool[(i * 3 + 2) % carPool.size]
+                currentList.add(
+                    MatchmakingSeat(
+                        id = "ol_${System.nanoTime()}_$i",
+                        displayName = generatedNames[i],
+                        carModelId = carPick.id,
+                        carName = carPick.name,
+                        paintHex = carPick.defaultPaint,
+                        isReal = false
+                    )
+                )
+                _matchmakingSeats.value = currentList.toList()
+            }
+            kotlinx.coroutines.delay(650L)
+
             val finalRoom = (activeRoomState.value as? UiState.Success)?.data
+            val rivals = _matchmakingSeats.value.filter { it.id != currentUserId }
             _matchmakingActive.value = false
-            if (finalRoom != null && finalRoom.status == "waiting") {
-                if (finalRoom.hostUid == currentUserId) {
+            if (finalRoom != null) {
+                if (finalRoom.hostUid == currentUserId && finalRoom.status == "waiting") {
                     repository.startOnlineRoom(currentUserId, finalRoom.id)
-                } else {
-                    launchOnlineRace(finalRoom)
                 }
+                launchOnlineRace(finalRoom, preAssignedRivals = rivals)
             }
         }
     }
 
     fun cancelMatchmaking() {
+        _matchmakingSeats.value = emptyList()
         val room = (activeRoomState.value as? UiState.Success)?.data
         leaveRoom(room)
     }
 
-    // --- FRIENDS & FRIENDLY RACES ---
+    // --- FRIENDS & FRIENDLY RACES (ZERO BOTS, LIVE INVITES ONLY) ---
 
     fun generateMyFriendCode() {
         val profile = currentProfile()
@@ -567,8 +671,11 @@ class AppViewModel(
         }
     }
 
-    fun createFriendlyRoom(trackId: TrackId, laps: Int, opponentCount: Int) {
-        val totalPlayers = (opponentCount + 1).coerceIn(2, 10)
+    fun createFriendlyRoom(trackId: TrackId, laps: Int) {
+        if (!networkMonitor.checkCurrentlyOnline()) {
+            _statusMessage.value = "Connexion internet requise."
+            return
+        }
         val profile = currentProfile()
         val (_, owned) = currentSelectedCarPair()
         val shortTag = java.util.UUID.randomUUID().toString().replace("-", "").take(4).uppercase()
@@ -580,15 +687,93 @@ class AppViewModel(
                 roomName = "Amical • $shortTag",
                 trackId = trackId,
                 laps = laps,
-                maxPlayers = totalPlayers,
+                maxPlayers = 10,
                 car = owned
             ).onSuccess { roomId ->
                 _activeRoomId.value = roomId
-                _statusMessage.value = "Course amicale créée ($totalPlayers pilotes) !"
+                _statusMessage.value = "Salon amical prêt ! Invitez vos amis."
             }.onFailure {
-                _statusMessage.value = "Création de la course amicale impossible."
+                _statusMessage.value = "Création du salon amical impossible."
             }
             _isBusy.value = false
+        }
+    }
+
+    fun inviteFriendToFriendlyRace(friend: FriendEntry, trackId: TrackId, laps: Int) {
+        if (!networkMonitor.checkCurrentlyOnline()) {
+            _statusMessage.value = "Connexion internet requise."
+            return
+        }
+        val profile = currentProfile()
+        val (_, owned) = currentSelectedCarPair()
+        viewModelScope.launch {
+            _isBusy.value = true
+            val existingRoom = (activeRoomState.value as? UiState.Success)?.data
+                ?.takeIf { it.roomName.startsWith("Amical •") && it.status == "waiting" }
+            val targetRoomId = existingRoom?.id ?: run {
+                val shortTag = java.util.UUID.randomUUID().toString().replace("-", "").take(4).uppercase()
+                val created = repository.createOnlineRoom(
+                    userId = currentUserId,
+                    hostName = profile.displayName,
+                    roomName = "Amical • $shortTag",
+                    trackId = trackId,
+                    laps = laps,
+                    maxPlayers = 10,
+                    car = owned
+                ).getOrNull()
+                if (created != null) _activeRoomId.value = created
+                created
+            }
+            if (targetRoomId == null) {
+                _statusMessage.value = "Impossible de créer le salon amical."
+                _isBusy.value = false
+                return@launch
+            }
+            val roomName = existingRoom?.roomName ?: "Amical"
+            repository.sendFriendInvite(
+                fromUid = currentUserId,
+                fromName = profile.displayName,
+                toUid = friend.friendUid,
+                roomId = targetRoomId,
+                roomName = roomName,
+                trackId = trackId,
+                laps = laps
+            ).onSuccess {
+                audioEngine.playUiClick()
+                _statusMessage.value = "Invitation envoyée à ${friend.friendName} !"
+            }.onFailure {
+                _statusMessage.value = "Envoi de l'invitation impossible."
+            }
+            _isBusy.value = false
+        }
+    }
+
+    fun acceptFriendInvite(invite: FriendInvite) {
+        val profile = currentProfile()
+        val (_, owned) = currentSelectedCarPair()
+        viewModelScope.launch {
+            _isBusy.value = true
+            repository.respondToInvite(currentUserId, invite, true, profile.displayName, owned)
+                .onSuccess { joinedRoomId ->
+                    if (joinedRoomId != null) {
+                        _activeRoomId.value = joinedRoomId
+                        audioEngine.playPurchaseChime()
+                        _statusMessage.value = "Invitation acceptée ! Vous êtes dans le salon."
+                    }
+                }
+                .onFailure { err ->
+                    _statusMessage.value = err.message ?: "Impossible de rejoindre le salon."
+                }
+            _isBusy.value = false
+        }
+    }
+
+    fun declineFriendInvite(invite: FriendInvite) {
+        val profile = currentProfile()
+        val (_, owned) = currentSelectedCarPair()
+        viewModelScope.launch {
+            repository.respondToInvite(currentUserId, invite, false, profile.displayName, owned)
+                .onSuccess { _statusMessage.value = "Invitation refusée." }
         }
     }
 

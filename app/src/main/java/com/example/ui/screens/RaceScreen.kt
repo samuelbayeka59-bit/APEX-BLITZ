@@ -14,6 +14,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,12 +22,15 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -45,6 +49,7 @@ import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -72,7 +78,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -115,6 +123,7 @@ fun RaceScreen(
     val controlMode by viewModel.controlMode.collectAsStateWithLifecycle()
     val musicMuted by viewModel.musicMuted.collectAsStateWithLifecycle()
     val sfxMuted by viewModel.sfxMuted.collectAsStateWithLifecycle()
+    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     val onlineRacersState by viewModel.activeRoomRacersState.collectAsStateWithLifecycle()
 
     val track = remember(config.trackId) { TrackGeometry(config.trackId) }
@@ -132,7 +141,32 @@ fun RaceScreen(
 
     var hud by remember { mutableStateOf(engine.snapshot()) }
     var outcomeSaved by remember { mutableStateOf(false) }
+    var offlineSecondsLeft by remember { mutableIntStateOf(60) }
     var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
+
+    // Enforce strict 60-second offline lockout for Career & Online modes
+    LaunchedEffect(isOnline, config.requiresInternet, hud.finished) {
+        if (!config.requiresInternet || hud.finished) {
+            offlineSecondsLeft = 60
+            return@LaunchedEffect
+        }
+        if (!isOnline) {
+            engine.isPaused = true
+            var rem = 60
+            while (rem > 0) {
+                offlineSecondsLeft = rem
+                delay(1000L)
+                rem--
+            }
+            offlineSecondsLeft = 0
+            engine.forfeitOffline()
+        } else {
+            if (offlineSecondsLeft < 60) {
+                engine.isPaused = false
+            }
+            offlineSecondsLeft = 60
+        }
+    }
 
     // Keep control mode synced with engine
     LaunchedEffect(controlMode) {
@@ -142,6 +176,7 @@ fun RaceScreen(
     // Back button pauses race cleanly
     BackHandler {
         if (hud.finished) viewModel.navigateBack()
+        else if (config.requiresInternet && !isOnline) Unit
         else engine.isPaused = !engine.isPaused
     }
 
@@ -253,9 +288,50 @@ fun RaceScreen(
             }
         }
 
+        // 3D-Projected Overhead Pseudo Labels above every car
+        if (!hud.finished && hud.nameTags.isNotEmpty()) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val wPx = constraints.maxWidth.toFloat()
+                val hPx = constraints.maxHeight.toFloat()
+                hud.nameTags.forEach { tag ->
+                    val cx = (tag.screenX * wPx).roundToInt()
+                    val cy = (tag.screenY * hPx).roundToInt()
+                    Box(
+                        modifier = Modifier
+                            .offset { IntOffset(x = (cx - 46.dp.toPx()).roundToInt(), y = (cy - 12.dp.toPx()).roundToInt()) }
+                            .width(92.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    if (tag.isPlayer) NeonCyan.copy(alpha = 0.24f)
+                                    else ObsidianBg.copy(alpha = 0.68f)
+                                )
+                                .border(
+                                    1.dp,
+                                    if (tag.isPlayer) NeonCyan.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.28f),
+                                    RoundedCornerShape(6.dp)
+                                )
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = tag.name,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = if (tag.isPlayer) Color.White else TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // 3D-Projected Target Lock Reticles (classic Blur targeting!)
         if (!hud.finished && !hud.paused && hud.reticles.isNotEmpty()) {
-            androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val wPx = constraints.maxWidth.toFloat()
                 val hPx = constraints.maxHeight.toFloat()
                 hud.reticles.forEach { ret ->
@@ -620,8 +696,64 @@ fun RaceScreen(
             }
         }
 
-        // PAUSE OVERLAY
-        if (hud.paused && !hud.finished) {
+        // 60-SECOND OFFLINE LOCKOUT OVERLAY (Career & Online modes only)
+        if (config.requiresInternet && !isOnline && !hud.finished) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(ObsidianBg.copy(alpha = 0.92f))
+                    .testTag("offline_lockout_overlay"),
+                contentAlignment = Alignment.Center
+            ) {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(0.68f),
+                    borderColor = DangerCrimson,
+                    accentGlow = DangerCrimson
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.WifiOff,
+                            contentDescription = "Connexion perdue",
+                            tint = DangerCrimson,
+                            modifier = Modifier.size(42.dp)
+                        )
+                        Text(
+                            text = "CONNEXION PERDUE",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = DangerCrimson,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = "${offlineSecondsLeft}s",
+                            style = MaterialTheme.typography.displayLarge.copy(fontSize = 52.sp),
+                            color = NitroAmber
+                        )
+                        Text(
+                            text = "Reconnectez-vous pour continuer sinon vous terminez dernier.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        NeonActionButton(
+                            text = "Abandonner",
+                            accent = DangerCrimson,
+                            secondaryAccent = PlasmaMagenta,
+                            testTag = "offline_forfeit_button",
+                            onClick = { engine.forfeitOffline() },
+                            modifier = Modifier.width(180.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // PAUSE OVERLAY (only when not locked offline)
+        if (hud.paused && !hud.finished && !(config.requiresInternet && !isOnline)) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -669,70 +801,156 @@ fun RaceScreen(
             }
         }
 
-        // FINISH PODIUM OVERLAY
+        // PRO MOTORSPORT PODIUM & FULL STANDINGS TABLE
         if (hud.finished && hud.outcome != null) {
             val out = hud.outcome!!
-            val win = out.position == 1
+            val win = out.position == 1 && !out.forfeitedOffline
+            val accent = when {
+                out.forfeitedOffline -> DangerCrimson
+                win -> NitroAmber
+                out.position <= 3 -> NeonEmerald
+                else -> NeonCyan
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(ObsidianBg.copy(alpha = 0.86f)),
+                    .background(ObsidianBg.copy(alpha = 0.88f)),
                 contentAlignment = Alignment.Center
             ) {
                 GlassCard(
-                    modifier = Modifier.fillMaxWidth(0.68f),
-                    borderColor = if (win) NitroAmber else NeonCyan,
-                    accentGlow = if (win) NitroAmber else NeonCyan
+                    modifier = Modifier.fillMaxWidth(0.78f),
+                    borderColor = accent,
+                    accentGlow = accent
                 ) {
+                    // Hero Rank Banner
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.EmojiEvents,
-                            contentDescription = null,
-                            tint = if (win) NitroAmber else NeonCyan,
-                            modifier = Modifier.size(34.dp)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = if (win) "VICTOIRE !" else "${out.position}e PLACE",
-                                style = MaterialTheme.typography.headlineLarge,
-                                color = if (win) NitroAmber else TextPrimary
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = if (out.forfeitedOffline) Icons.Filled.WifiOff else Icons.Filled.EmojiEvents,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(32.dp)
                             )
-                            Text(
-                                text = "Temps : ${formatRaceTime(out.raceTimeMs)}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = NeonCyan
-                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = when {
+                                        out.forfeitedOffline -> "FORFAIT HORS LIGNE"
+                                        win -> "VICTOIRE • P1 !"
+                                        else -> "P${out.position} • ${out.position}e PLACE"
+                                    },
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = accent
+                                )
+                                Text(
+                                    text = "${config.trackId.label} • Temps : ${formatRaceTime(out.raceTimeMs)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TextSecondary
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            HeaderStatPill("Crédits", "+${out.creditsEarned}", NitroAmber)
+                            HeaderStatPill("Fans", "+${out.fansEarned}", PlasmaMagenta)
+                            HeaderStatPill("XP", "+${out.xpEarned}", NeonEmerald)
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        HeaderStatPill("Crédits", "+${out.creditsEarned}", NitroAmber, Modifier.weight(1f))
-                        HeaderStatPill("Fans", "+${out.fansEarned}", PlasmaMagenta, Modifier.weight(1f))
-                        HeaderStatPill("XP", "+${out.xpEarned}", NeonEmerald, Modifier.weight(1f))
+
+                    Spacer(Modifier.height(8.dp))
+
+                    // Full Scrollable Standings Table
+                    if (out.standings.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 60.dp, max = 148.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(ObsidianBg.copy(alpha = 0.72f))
+                                .border(1.dp, CarbonBorder, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                items(out.standings, key = { "${it.position}_${it.name}" }) { row ->
+                                    val rowColor = when (row.position) {
+                                        1 -> NitroAmber
+                                        2 -> TextPrimary
+                                        3 -> PlasmaMagenta
+                                        else -> TextSecondary
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(
+                                                if (row.isPlayer) NeonCyan.copy(alpha = 0.22f)
+                                                else Color.Transparent
+                                            )
+                                            .border(
+                                                if (row.isPlayer) 1.dp else 0.dp,
+                                                if (row.isPlayer) NeonCyan.copy(alpha = 0.7f) else Color.Transparent,
+                                                RoundedCornerShape(6.dp)
+                                            )
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "P${row.position}",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = rowColor,
+                                            modifier = Modifier.width(34.dp)
+                                        )
+                                        Text(
+                                            text = row.name,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (row.isPlayer) Color.White else TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1.0f)
+                                        )
+                                        Text(
+                                            text = row.carName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = NeonCyan,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(0.95f)
+                                        )
+                                        Text(
+                                            text = if (row.position == 1) formatRaceTime(row.timeMs)
+                                            else "+${formatGapMs(row.gapMs)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (row.position == 1) NitroAmber else TextSecondary,
+                                            textAlign = TextAlign.End,
+                                            modifier = Modifier.width(68.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
+
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = "Dérapage : ${out.driftScore} pts • Destructions : ${out.takedowns}",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        if (config.onlineRoomId == null) {
+                        if (config.onlineRoomId == null && config.eventDef == null) {
                             NeonActionButton(
                                 text = "Recommencer",
                                 icon = Icons.Filled.Refresh,
                                 accent = NeonCyan,
                                 secondaryAccent = PlasmaMagenta,
                                 testTag = "finish_restart_button",
-                                onClick = { viewModel.launchQuickRace(config.trackId) },
+                                onClick = { viewModel.launchQuickRace(config.trackId, config.weatherOverride) },
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -750,6 +968,13 @@ fun RaceScreen(
             }
         }
     }
+}
+
+private fun formatGapMs(gapMs: Long): String {
+    val totalTenths = (gapMs.coerceAtLeast(0L) / 100L)
+    val secs = totalTenths / 10L
+    val tenths = totalTenths % 10L
+    return "${secs}.${tenths}s"
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
