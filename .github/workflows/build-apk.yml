@@ -1,0 +1,66 @@
+name: Build Apex Blitz APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Récupérer le projet
+        uses: actions/checkout@v4
+
+      - name: Configurer Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Configurer Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accepter les licences Android et installer le SDK
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" || true
+
+      - name: Restaurer la clé de test déjà enregistrée sur Firebase
+        run: |
+          if [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          else
+            keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Compiler l'APK prêt à installer
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Renommer l'APK
+        run: |
+          APK_PATH=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          cp "$APK_PATH" apex-blitz.apk
+
+      - name: Publier directement dans GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-test
+          name: "Apex Blitz — APK de test"
+          body: "Télécharge directement `apex-blitz.apk` ci-dessous sur ton téléphone Android pour installer et tester la dernière version."
+          files: apex-blitz.apk
+          prerelease: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Sauvegarder aussi en Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: apex-blitz-apk
+          path: apex-blitz.apk
