@@ -36,11 +36,15 @@ jobs:
           fi
           if [ -n "$SDKMANAGER" ]; then
             yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-            "$SDKMANAGER" "platform-tools" "platforms;android-36" "platforms;android-37.0" > /dev/null 2>&1 || true
+            "$SDKMANAGER" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" || true
+            "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" > /dev/null 2>&1 || true
           else
             echo "sdkmanager non trouvé; Gradle utilisera le SDK disponible."
           fi
+          echo "=== Platforms ==="
           ls -1 "$SDK_DIR/platforms" 2>/dev/null || true
+          echo "=== Build-tools ==="
+          ls -1 "$SDK_DIR/build-tools" 2>/dev/null || true
 
       - name: Vérifier les secrets de signature Release
         id: check_secrets
@@ -67,7 +71,7 @@ jobs:
             printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$GITHUB_WORKSPACE/my-upload-key.jks"
             test -s "$GITHUB_WORKSPACE/my-upload-key.jks"
             echo "Clé Release restaurée."
-            keytool -list -keystore "$GITHUB_WORKSPACE/my-upload-key.jks" -storepass "$STORE_PASSWORD" | grep -E "Alias name|Nom d'alias|SHA1|SHA256" || true
+            keytool -list -v -keystore "$GITHUB_WORKSPACE/my-upload-key.jks" -storepass "$STORE_PASSWORD" | grep -E "Alias name|Nom d'alias|SHA1:|SHA256:" || true
           else
             if [ -f debug.keystore.base64 ]; then
               tr -d '[:space:]' < debug.keystore.base64 | base64 -d > "$GITHUB_WORKSPACE/debug.keystore"
@@ -90,7 +94,15 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --no-configuration-cache --stacktrace
+          set +e
+          ./gradlew assembleRelease --no-daemon --no-configuration-cache --console=plain --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" 2>&1 | tee /tmp/gradle.log
+          CODE=${PIPESTATUS[0]}
+          set -e
+          if [ "$CODE" -ne 0 ]; then
+            echo "===== RESUME DE L'ERREUR ====="
+            grep -n -C 4 -E "FAILURE:|What went wrong:|Execution failed|Caused by:|e: file:|OutOfMemoryError" /tmp/gradle.log | tail -n 60 || tail -n 40 /tmp/gradle.log
+            exit "$CODE"
+          fi
           APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
           test -n "$APK_PATH"
           cp "$APK_PATH" "$GITHUB_WORKSPACE/apex-blitz-release.apk"
@@ -103,7 +115,15 @@ jobs:
         if: steps.check_secrets.outputs.mode != 'release'
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --no-configuration-cache --stacktrace
+          set +e
+          ./gradlew assembleDebug --no-daemon --no-configuration-cache --console=plain --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" 2>&1 | tee /tmp/gradle.log
+          CODE=${PIPESTATUS[0]}
+          set -e
+          if [ "$CODE" -ne 0 ]; then
+            echo "===== RESUME DE L'ERREUR ====="
+            grep -n -C 4 -E "FAILURE:|What went wrong:|Execution failed|Caused by:|e: file:|OutOfMemoryError" /tmp/gradle.log | tail -n 60 || tail -n 40 /tmp/gradle.log
+            exit "$CODE"
+          fi
           APK_PATH=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
           test -n "$APK_PATH"
           cp "$APK_PATH" "$GITHUB_WORKSPACE/apex-blitz-debug.apk"
