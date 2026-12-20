@@ -117,12 +117,12 @@ jobs:
         run: |
           chmod +x gradlew
           set +e
-          ./gradlew assembleRelease --no-daemon --no-configuration-cache --console=plain --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" 2>&1 | tee /tmp/gradle.log
+          ./gradlew assembleRelease --no-daemon --no-configuration-cache --console=plain --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true" 2>&1 | tee /tmp/gradle.log
           CODE=${PIPESTATUS[0]}
           set -e
           if [ "$CODE" -ne 0 ]; then
             echo "===== RESUME DE L'ERREUR ====="
-            grep -n -C 4 -E "FAILURE:|What went wrong:|Execution failed|Caused by:|e: file:|OutOfMemoryError" /tmp/gradle.log | tail -n 60 || tail -n 40 /tmp/gradle.log
+            grep -n -C 4 -E "FAILURE:|What went wrong:|Execution failed|Caused by:|e: file:|OutOfMemoryError|Could not (GET|HEAD|resolve)|403|429|SSL|PKIX|timeout" /tmp/gradle.log | tail -n 80 || tail -n 50 /tmp/gradle.log
             exit "$CODE"
           fi
           APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
@@ -138,12 +138,12 @@ jobs:
         run: |
           chmod +x gradlew
           set +e
-          ./gradlew assembleDebug --no-daemon --no-configuration-cache --console=plain --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" 2>&1 | tee /tmp/gradle.log
+          ./gradlew assembleDebug --no-daemon --no-configuration-cache --console=plain --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true" 2>&1 | tee /tmp/gradle.log
           CODE=${PIPESTATUS[0]}
           set -e
           if [ "$CODE" -ne 0 ]; then
             echo "===== RESUME DE L'ERREUR ====="
-            grep -n -C 4 -E "FAILURE:|What went wrong:|Execution failed|Caused by:|e: file:|OutOfMemoryError" /tmp/gradle.log | tail -n 60 || tail -n 40 /tmp/gradle.log
+            grep -n -C 4 -E "FAILURE:|What went wrong:|Execution failed|Caused by:|e: file:|OutOfMemoryError|Could not (GET|HEAD|resolve)|403|429|SSL|PKIX|timeout" /tmp/gradle.log | tail -n 80 || tail -n 50 /tmp/gradle.log
             exit "$CODE"
           fi
           APK_PATH=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
