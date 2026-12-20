@@ -574,21 +574,51 @@ object MeshBuilder {
                     val h = prop.height
                     val pL = base - right * half
                     val pR = base + right * half
-                    addOrientedBox(acc, pL + Vec3(0f, h * 0.5f, 0f), right, forward, 1.1f, h, 1.1f, prop.colorRgb, 0f)
-                    addOrientedBox(acc, pR + Vec3(0f, h * 0.5f, 0f), right, forward, 1.1f, h, 1.1f, prop.colorRgb, 0f)
-                    addOrientedBox(acc, base + Vec3(0f, h, 0f), right, forward, prop.width + 1.4f, 1.25f, 1.45f, prop.colorRgb, 0f)
-                    addOrientedBox(acc, base + Vec3(0f, h - 0.5f, 0f), right, forward, prop.width, 0.48f, 1.6f, prop.accentRgb, 1f)
+                    addOrientedBox(acc, pL + Vec3(0f, h * 0.5f, 0f), right, forward, 1.15f, h, 1.15f, prop.colorRgb, 0f)
+                    addOrientedBox(acc, pR + Vec3(0f, h * 0.5f, 0f), right, forward, 1.15f, h, 1.15f, prop.colorRgb, 0f)
+                    addOrientedBox(acc, base + Vec3(0f, h, 0f), right, forward, prop.width + 1.8f, 1.45f, 1.65f, prop.colorRgb, 0f)
+                    // Illuminated overhead highway sign panels
+                    addOrientedBox(acc, base + Vec3(0f, h - 0.1f, 0f), right, forward, prop.width * 0.72f, 2.2f, 0.45f, floatArrayOf(0.08f, 0.16f, 0.28f), 0.15f)
+                    addOrientedBox(acc, base + Vec3(0f, h - 0.85f, 0f), right, forward, prop.width, 0.36f, 1.75f, prop.accentRgb, 1f)
                 }
                 0 -> {
-                    // Realistic tower with alternating warm/cool lit window bands + rooftop beacon
-                    addOrientedBox(acc, base + Vec3(0f, prop.height * 0.5f, 0f), right, forward, prop.width, prop.height, prop.depth, prop.colorRgb, 0f)
-                    val floors = (prop.height / 5.5f).toInt().coerceIn(3, 9)
-                    for (f in 1..floors) {
-                        val fy = f * (prop.height / (floors + 1f))
-                        val winCol = if (f % 3 == 0) floatArrayOf(1.0f, 0.84f, 0.52f) else prop.accentRgb
-                        addOrientedBox(acc, base + Vec3(0f, fy, 0f), right, forward, prop.width + 0.16f, 0.72f, prop.depth + 0.16f, winCol, if (f % 2 == 0) 0.75f else 0.35f)
+                    // Multi-tier architectural skyscraper with glass lobby, warm/cool window grids, vertical fins & rooftop crown
+                    val towerH = prop.height * 1.38f
+                    val baseDark = floatArrayOf(prop.colorRgb[0] * 0.65f, prop.colorRgb[1] * 0.68f, prop.colorRgb[2] * 0.78f)
+                    val warmWin = floatArrayOf(1.0f, 0.84f, 0.54f)
+                    val coolWin = floatArrayOf(0.72f, 0.90f, 1.0f)
+
+                    // Ground podium / lobby
+                    addOrientedBox(acc, base + Vec3(0f, 3.2f, 0f), right, forward, prop.width * 1.08f, 6.4f, prop.depth * 1.08f, baseDark, -0.35f)
+                    addOrientedBox(acc, base + Vec3(0f, 2.2f, 0f), right, forward, prop.width * 1.10f, 2.6f, prop.depth * 1.10f, warmWin, 0.55f)
+
+                    // Main tower shaft
+                    addOrientedBox(acc, base + Vec3(0f, towerH * 0.5f, 0f), right, forward, prop.width, towerH, prop.depth, prop.colorRgb, -0.25f)
+
+                    // Dense alternating office window rows
+                    val floors = (towerH / 4.2f).toInt().coerceIn(5, 14)
+                    for (f in 2..floors) {
+                        val fy = f * (towerH / (floors + 1f))
+                        val winCol = when (f % 4) {
+                            0 -> warmWin
+                            2 -> coolWin
+                            else -> prop.accentRgb
+                        }
+                        val emit = if (f % 3 == 0) 0.78f else 0.40f
+                        addOrientedBox(acc, base + Vec3(0f, fy, 0f), right, forward, prop.width + 0.14f, 0.68f, prop.depth + 0.14f, winCol, emit)
                     }
-                    addOrientedBox(acc, base + Vec3(0f, prop.height + 2.5f, 0f), right, forward, 0.45f, 5.0f, 0.45f, prop.accentRgb, 1f)
+
+                    // Corner structural mullions / vertical architectural LED accents
+                    val cornerX = prop.width * 0.49f
+                    addOrientedBox(acc, base + right * cornerX + Vec3(0f, towerH * 0.52f, 0f), right, forward, 0.28f, towerH * 0.94f, prop.depth + 0.22f, prop.accentRgb, 0.55f)
+                    addOrientedBox(acc, base - right * cornerX + Vec3(0f, towerH * 0.52f, 0f), right, forward, 0.28f, towerH * 0.94f, prop.depth + 0.22f, prop.accentRgb, 0.55f)
+
+                    // Stepped mechanical penthouse + spire + aviation beacon
+                    val capH = (towerH * 0.14f).coerceIn(3.5f, 10f)
+                    addOrientedBox(acc, base + Vec3(0f, towerH + capH * 0.5f, 0f), right, forward, prop.width * 0.68f, capH, prop.depth * 0.68f, baseDark, -0.2f)
+                    addOrientedBox(acc, base + Vec3(0f, towerH + capH * 0.85f, 0f), right, forward, prop.width * 0.72f, 0.55f, prop.depth * 0.72f, prop.accentRgb, 0.92f)
+                    addOrientedBox(acc, base + Vec3(0f, towerH + capH + 4.0f, 0f), right, forward, 0.42f, 8.0f, 0.42f, floatArrayOf(0.55f, 0.62f, 0.72f), 0f)
+                    addOrientedBox(acc, base + Vec3(0f, towerH + capH + 8.3f, 0f), right, forward, 0.72f, 0.72f, 0.72f, floatArrayOf(1f, 0.2f, 0.2f), 1f)
                 }
                 1 -> {
                     // Stepped canyon / alpine mesa cliff
@@ -681,167 +711,281 @@ object MeshBuilder {
         acc.quad(v4, v0, v3, v7, rgb[0], rgb[1], rgb[2], 1f, emissive, right * -1f)
     }
 
+    data class CarWheelLayout(
+        val wheelZ: Float,
+        val wheelX: Float,
+        val wheelR: Float,
+        val rearR: Float,
+        val frontW: Float,
+        val rearW: Float,
+        val isF1: Boolean
+    )
+
+    private fun carDims(style: BodyStyle): FloatArray = when (style) {
+        BodyStyle.COUPE_GT -> floatArrayOf(2.08f, 4.58f, 0.48f, 0.44f, 0.36f, 0.37f)
+        BodyStyle.HYPER_WEDGE -> floatArrayOf(2.20f, 4.78f, 0.40f, 0.37f, 0.34f, 0.36f)
+        BodyStyle.MUSCLE_BEAST -> floatArrayOf(2.18f, 4.72f, 0.56f, 0.46f, 0.24f, 0.39f)
+        BodyStyle.PROTO_X -> floatArrayOf(2.26f, 4.92f, 0.36f, 0.33f, 0.50f, 0.37f)
+        BodyStyle.CYBER_GT -> floatArrayOf(2.18f, 4.72f, 0.44f, 0.40f, 0.42f, 0.37f)
+        BodyStyle.TRACK_MONSTER -> floatArrayOf(2.28f, 4.94f, 0.42f, 0.37f, 0.58f, 0.38f)
+        BodyStyle.DRIFT_COUPE -> floatArrayOf(2.06f, 4.54f, 0.46f, 0.42f, 0.48f, 0.36f)
+        BodyStyle.RALLY_HATCH -> floatArrayOf(2.02f, 4.24f, 0.58f, 0.52f, 0.30f, 0.38f)
+        BodyStyle.ARMORED_SUV -> floatArrayOf(2.30f, 4.86f, 0.80f, 0.60f, 0.10f, 0.46f)
+        BodyStyle.FORMULA_OPEN -> floatArrayOf(2.24f, 5.08f, 0.30f, 0.24f, 0.54f, 0.38f)
+    }
+
+    fun carWheelLayout(style: BodyStyle): CarWheelLayout {
+        val d = carDims(style)
+        val width = d[0]
+        val length = d[1]
+        val wheelR = d[5]
+        val isF1 = style == BodyStyle.FORMULA_OPEN
+        return CarWheelLayout(
+            wheelZ = length * 0.305f,
+            wheelX = if (isF1) width * 0.46f else width * 0.465f,
+            wheelR = wheelR,
+            rearR = if (isF1) wheelR * 1.08f else wheelR,
+            frontW = if (isF1) 0.36f else 0.32f,
+            rearW = if (isF1) 0.48f else 0.36f,
+            isF1 = isF1
+        )
+    }
+
+    /** Dedicated live-spinning cylindrical tire + multi-spoke alloy rim mesh centered at (0,0,0) */
+    fun buildWheelMesh(radius: Float, width: Float, rimHex: String): GlMesh {
+        val acc = MeshAccumulator()
+        val tire = floatArrayOf(0.045f, 0.048f, 0.056f)
+        val sidewall = floatArrayOf(0.08f, 0.085f, 0.095f)
+        val rim = hexToRgb(rimHex, floatArrayOf(0.84f, 0.88f, 0.94f))
+        val dark = floatArrayOf(0.06f, 0.07f, 0.09f)
+
+        // 16-sided rubber tire tread
+        acc.cylinderX(0f, 0f, 0f, radius, width, 16, tire[0], tire[1], tire[2], 1f, 0f)
+        // Subtle sidewall bevel ring on both sides
+        for (side in listOf(-1f, 1f)) {
+            val sx = side * (width * 0.5f + 0.006f)
+            acc.cylinderX(sx, 0f, 0f, radius * 0.88f, 0.015f, 14, sidewall[0], sidewall[1], sidewall[2], 1f, 0f)
+            // Recessed dark inner wheel barrel
+            val barrelX = side * (width * 0.5f + 0.012f)
+            acc.cylinderX(barrelX, 0f, 0f, radius * 0.66f, 0.018f, 12, dark[0], dark[1], dark[2], 1f, 0f)
+            // Crisp metallic outer alloy lip
+            acc.cylinderX(barrelX + side * 0.008f, 0f, 0f, radius * 0.68f, 0.012f, 14, rim[0], rim[1], rim[2], 1f, -0.5f)
+            acc.cylinderX(barrelX + side * 0.012f, 0f, 0f, radius * 0.58f, 0.012f, 12, dark[0], dark[1], dark[2], 1f, 0f)
+            // 5 sculpted alloy spokes so rotation is clearly visible while rolling!
+            val spokeX = barrelX + side * 0.020f
+            for (k in 0 until 5) {
+                val ang = (k.toFloat() / 5f) * 2f * PI.toFloat()
+                val cy = cos(ang) * radius * 0.30f
+                val cz = sin(ang) * radius * 0.30f
+                val p0 = Vec3(spokeX, -sin(ang) * 0.045f, cos(ang) * 0.045f)
+                val p1 = Vec3(spokeX, sin(ang) * 0.045f, -cos(ang) * 0.045f)
+                val p2 = Vec3(spokeX, cos(ang) * radius * 0.59f + sin(ang) * 0.032f, sin(ang) * radius * 0.59f - cos(ang) * 0.032f)
+                val p3 = Vec3(spokeX, cos(ang) * radius * 0.59f - sin(ang) * 0.032f, sin(ang) * radius * 0.59f + cos(ang) * 0.032f)
+                acc.quad(p0, p1, p2, p3, rim[0], rim[1], rim[2], 1f, -0.6f, Vec3(side, 0f, 0f))
+                // Small lug detail mid-spoke
+                acc.box(spokeX, cy, cz, 0.016f, 0.04f, 0.04f, rim[0], rim[1], rim[2], 1f, -0.5f)
+            }
+            // Center lock nut
+            acc.cylinderX(spokeX + side * 0.008f, 0f, 0f, radius * 0.16f, 0.024f, 8, rim[0], rim[1], rim[2], 1f, -0.4f)
+        }
+        return acc.build()
+    }
+
     /**
-     * Real multi-part sculpted 3D car generator for all 10 distinct BodyStyles:
-     * - 12-sided cylindrical rubber tires + recessed deep-dish alloy spoke rims + glowing brake calipers
-     * - Sculpted low splitter, flared fenders, sloped hood + vents, angled glass cabin + windshield
-     * - Side mirrors, rear diffuser, dual/quad exhaust pipes, LED headlights & full plasma taillight bar
-     * - Body-specific wings, bullbar/roof rack (SUV), F1 open wheels & halo (FORMULA_OPEN), rally lightbar & roof scoop!
+     * Sculpted realistic 3D supercar/racecar body for all 10 distinct BodyStyles:
+     * - Clean dark ambient contact shadow on the asphalt (NO colored neon carpet!)
+     * - Low front splitter, radiator grille, side air intakes, sculpted hood & flared fenders
+     * - Dark recessed wheel arch liners & red brake calipers (wheels drawn live separately so they spin & steer!)
+     * - Sloped tinted reflective glass canopy, painted A/B/C roof line, side mirrors
+     * - Rear diffuser fins, quad chrome exhausts, LED headlights & full-width taillight bar
      */
     fun buildCarMesh(
         style: BodyStyle,
         paintHex: String,
         rimHex: String,
         underglowHex: String,
-        liveryIndex: Int
+        liveryIndex: Int,
+        includeWheels: Boolean = false
     ): GlMesh {
         val acc = MeshAccumulator()
-        val p = hexToRgb(paintHex, floatArrayOf(0f, 0.9f, 1f))
-        val rim = hexToRgb(rimHex, floatArrayOf(0.92f, 0.95f, 1f))
-        val glow = hexToRgb(underglowHex, floatArrayOf(1f, 0.12f, 0.54f))
-        val dark = floatArrayOf(0.06f, 0.08f, 0.11f)
-        val tire = floatArrayOf(0.04f, 0.045f, 0.055f)
-        val glass = floatArrayOf(0.04f, 0.13f, 0.24f)
-        val chrome = floatArrayOf(0.76f, 0.80f, 0.88f)
-        val caliper = floatArrayOf(1.0f, 0.18f, 0.24f)
+        val p = hexToRgb(paintHex, floatArrayOf(0.85f, 0.12f, 0.16f))
+        val pDark = floatArrayOf(p[0] * 0.72f, p[1] * 0.72f, p[2] * 0.72f)
+        val accent = hexToRgb(underglowHex, floatArrayOf(0.95f, 0.96f, 1f))
+        val dark = floatArrayOf(0.055f, 0.062f, 0.075f)
+        val carbon = floatArrayOf(0.08f, 0.09f, 0.11f)
+        val glass = floatArrayOf(0.03f, 0.09f, 0.16f)
+        val chrome = floatArrayOf(0.80f, 0.84f, 0.90f)
+        val caliper = floatArrayOf(0.92f, 0.14f, 0.16f)
 
-        val dims = when (style) {
-            BodyStyle.COUPE_GT -> floatArrayOf(2.06f, 4.55f, 0.52f, 0.48f, 0.44f, 0.37f)
-            BodyStyle.HYPER_WEDGE -> floatArrayOf(2.18f, 4.75f, 0.42f, 0.40f, 0.38f, 0.36f)
-            BodyStyle.MUSCLE_BEAST -> floatArrayOf(2.18f, 4.68f, 0.60f, 0.48f, 0.28f, 0.40f)
-            BodyStyle.PROTO_X -> floatArrayOf(2.24f, 4.88f, 0.38f, 0.36f, 0.56f, 0.37f)
-            BodyStyle.CYBER_GT -> floatArrayOf(2.16f, 4.70f, 0.46f, 0.43f, 0.48f, 0.37f)
-            BodyStyle.TRACK_MONSTER -> floatArrayOf(2.26f, 4.92f, 0.44f, 0.40f, 0.64f, 0.38f)
-            BodyStyle.DRIFT_COUPE -> floatArrayOf(2.02f, 4.50f, 0.48f, 0.45f, 0.56f, 0.36f)
-            BodyStyle.RALLY_HATCH -> floatArrayOf(2.00f, 4.22f, 0.60f, 0.54f, 0.34f, 0.39f)
-            BodyStyle.ARMORED_SUV -> floatArrayOf(2.28f, 4.82f, 0.84f, 0.62f, 0.12f, 0.47f)
-            BodyStyle.FORMULA_OPEN -> floatArrayOf(2.20f, 5.05f, 0.32f, 0.26f, 0.58f, 0.38f)
-        }
+        val dims = carDims(style)
         val width = dims[0]
         val length = dims[1]
         val bodyH = dims[2]
         val cabinH = dims[3]
         val wingH = dims[4]
         val wheelR = dims[5]
+        val wl = carWheelLayout(style)
 
-        // Underglow pool
+        // Subtle dark ambient contact shadow directly beneath the chassis (no glowing carpet!)
         acc.quad(
-            Vec3(-width * 0.62f, 0.05f, -length * 0.54f),
-            Vec3(width * 0.62f, 0.05f, -length * 0.54f),
-            Vec3(width * 0.62f, 0.05f, length * 0.54f),
-            Vec3(-width * 0.62f, 0.05f, length * 0.54f),
-            glow[0], glow[1], glow[2], 0.48f, emissive = 1f, customNormal = Vec3(0f, 1f, 0f)
+            Vec3(-width * 0.56f, 0.02f, -length * 0.52f),
+            Vec3(width * 0.56f, 0.02f, -length * 0.52f),
+            Vec3(width * 0.56f, 0.02f, length * 0.52f),
+            Vec3(-width * 0.56f, 0.02f, length * 0.52f),
+            0.02f, 0.02f, 0.03f, 0.58f, emissive = 0f, customNormal = Vec3(0f, 1f, 0f)
         )
 
-        val isF1 = style == BodyStyle.FORMULA_OPEN
+        val isF1 = wl.isF1
         val isSuv = style == BodyStyle.ARMORED_SUV
-        val chassisW = if (isF1) width * 0.48f else width * 0.96f
-        val bodyBaseY = wheelR * 0.88f
+        val chassisW = if (isF1) width * 0.46f else width * 0.94f
+        val bodyBaseY = wheelR * 0.56f
 
-        // Carbon floorpan + aggressive front splitter & side skirts
-        acc.box(0f, bodyBaseY - 0.06f, 0f, if (isF1) width * 0.88f else width * 1.04f, 0.12f, length * 1.02f, dark[0], dark[1], dark[2], 1f, emissive = -0.35f)
+        // Carbon floorpan + low aggressive front splitter & side skirts
+        acc.box(0f, bodyBaseY, 0f, if (isF1) width * 0.86f else width * 1.02f, 0.09f, length * 1.02f, carbon[0], carbon[1], carbon[2], 1f, emissive = -0.3f)
+        if (!isF1) {
+            // Front splitter lip
+            acc.box(0f, bodyBaseY - 0.01f, length * 0.50f, chassisW * 1.04f, 0.06f, 0.24f, dark[0], dark[1], dark[2], 1f, -0.3f)
+            // Front radiator grille recess
+            acc.box(0f, bodyBaseY + 0.16f, length * 0.495f, chassisW * 0.54f, 0.20f, 0.06f, dark[0], dark[1], dark[2], 1f, 0f)
+            // Twin lower brake-cooling side air intakes
+            acc.box(-chassisW * 0.36f, bodyBaseY + 0.15f, length * 0.49f, 0.28f, 0.16f, 0.06f, dark[0], dark[1], dark[2], 1f, 0f)
+            acc.box(chassisW * 0.36f, bodyBaseY + 0.15f, length * 0.49f, 0.28f, 0.16f, 0.06f, dark[0], dark[1], dark[2], 1f, 0f)
+        }
 
-        // Sculpted main body shell
+        // Lower body sill / sculpted side doors (inset slightly between wheel arches)
         acc.taperedBox(
-            0f, bodyBaseY, -0.05f,
-            chassisW, chassisW * 0.91f, bodyH,
-            length * 0.98f, length * 0.86f, -0.08f,
-            p[0], p[1], p[2], 1f, emissive = -0.8f
+            0f, bodyBaseY + 0.04f, -0.02f,
+            chassisW * 0.98f, chassisW * 0.92f, bodyH * 0.58f,
+            length * 0.94f, length * 0.90f, -0.04f,
+            pDark[0], pDark[1], pDark[2], 1f, emissive = -0.78f
         )
 
-        // Sculpted sloped front nose/hood bumper section (+Z)
+        // Upper sculpted body shell (wide haunches tapering cleanly toward nose & tail)
         acc.taperedBox(
-            0f, bodyBaseY, length * 0.30f,
-            chassisW * 0.96f, chassisW * 0.82f, bodyH * 0.78f,
-            length * 0.40f, length * 0.28f, -0.06f,
-            p[0], p[1], p[2], 1f, emissive = -0.8f
+            0f, bodyBaseY + bodyH * 0.42f, -0.04f,
+            chassisW * 1.01f, chassisW * 0.89f, bodyH * 0.62f,
+            length * 0.96f, length * 0.84f, -0.10f,
+            p[0], p[1], p[2], 1f, emissive = -0.82f
         )
-        // Hood air intake scoop / vent
+
+        // Sculpted low sloped front nose / hood section (+Z)
+        acc.taperedBox(
+            0f, bodyBaseY + 0.06f, length * 0.29f,
+            chassisW * 0.95f, chassisW * 0.80f, bodyH * 0.72f,
+            length * 0.40f, length * 0.26f, -0.09f,
+            p[0], p[1], p[2], 1f, emissive = -0.82f
+        )
+
+        // Rear deck / muscular haunches (-Z)
+        acc.taperedBox(
+            0f, bodyBaseY + bodyH * 0.38f, -length * 0.28f,
+            chassisW * 1.03f, chassisW * 0.90f, bodyH * 0.64f,
+            length * 0.40f, length * 0.32f, 0.06f,
+            p[0], p[1], p[2], 1f, emissive = -0.82f
+        )
+
+        // Side aerodynamic air intakes sculpted behind the front doors
+        if (!isF1 && !isSuv) {
+            acc.box(-chassisW * 0.50f, bodyBaseY + bodyH * 0.48f, -0.26f, 0.08f, bodyH * 0.38f, 0.72f, dark[0], dark[1], dark[2], 1f, 0f)
+            acc.box(chassisW * 0.50f, bodyBaseY + bodyH * 0.48f, -0.26f, 0.08f, bodyH * 0.38f, 0.72f, dark[0], dark[1], dark[2], 1f, 0f)
+        }
+
+        // Hood air extractor vent or F1 front wing
         if (isF1) {
-            // F1 front wing
-            acc.box(0f, bodyBaseY + 0.02f, length * 0.48f, width * 1.04f, 0.07f, 0.50f, p[0], p[1], p[2], 1f, -0.7f)
-            acc.box(-width * 0.52f, bodyBaseY + 0.10f, length * 0.48f, 0.05f, 0.22f, 0.52f, glow[0], glow[1], glow[2], 1f, 1f)
-            acc.box(width * 0.52f, bodyBaseY + 0.10f, length * 0.48f, 0.05f, 0.22f, 0.52f, glow[0], glow[1], glow[2], 1f, 1f)
+            acc.box(0f, bodyBaseY + 0.03f, length * 0.48f, width * 1.06f, 0.06f, 0.52f, p[0], p[1], p[2], 1f, -0.78f)
+            acc.box(-width * 0.53f, bodyBaseY + 0.12f, length * 0.48f, 0.045f, 0.22f, 0.54f, accent[0], accent[1], accent[2], 1f, 0.2f)
+            acc.box(width * 0.53f, bodyBaseY + 0.12f, length * 0.48f, 0.045f, 0.22f, 0.54f, accent[0], accent[1], accent[2], 1f, 0.2f)
         } else {
-            acc.box(0f, bodyBaseY + bodyH * 0.90f, length * 0.22f, chassisW * 0.32f, 0.09f, length * 0.18f, dark[0], dark[1], dark[2], 1f, -0.3f)
+            acc.box(0f, bodyBaseY + bodyH * 0.88f, length * 0.23f, chassisW * 0.30f, 0.045f, length * 0.16f, dark[0], dark[1], dark[2], 1f, -0.2f)
         }
 
         // Rear diffuser fins
         for (fx in listOf(-0.34f, -0.17f, 0f, 0.17f, 0.34f)) {
-            acc.box(fx * chassisW, bodyBaseY + 0.08f, -length * 0.49f, 0.04f, 0.18f, 0.22f, dark[0], dark[1], dark[2], 1f)
+            acc.box(fx * chassisW, bodyBaseY + 0.12f, -length * 0.49f, 0.035f, 0.20f, 0.24f, dark[0], dark[1], dark[2], 1f, -0.2f)
         }
 
-        // Livery racing stripes across hood & roof
+        // Subtle motorsport livery stripes
         when (liveryIndex) {
-            1 -> acc.box(0f, bodyBaseY + bodyH + 0.01f, 0.06f, 0.36f, 0.025f, length * 0.86f, 0.98f, 0.98f, 1f, 1f, 0.25f)
+            1 -> acc.box(0f, bodyBaseY + bodyH + 0.045f, 0.06f, 0.30f, 0.02f, length * 0.84f, 0.96f, 0.96f, 0.98f, 1f, -0.65f)
             2 -> {
-                acc.box(-0.26f, bodyBaseY + bodyH + 0.01f, 0.06f, 0.15f, 0.025f, length * 0.86f, glow[0], glow[1], glow[2], 1f, 0.65f)
-                acc.box(0.26f, bodyBaseY + bodyH + 0.01f, 0.06f, 0.15f, 0.025f, length * 0.86f, glow[0], glow[1], glow[2], 1f, 0.65f)
+                acc.box(-0.22f, bodyBaseY + bodyH + 0.045f, 0.06f, 0.12f, 0.02f, length * 0.84f, accent[0], accent[1], accent[2], 1f, -0.45f)
+                acc.box(0.22f, bodyBaseY + bodyH + 0.045f, 0.06f, 0.12f, 0.02f, length * 0.84f, accent[0], accent[1], accent[2], 1f, -0.45f)
             }
             3 -> {
-                acc.box(0f, bodyBaseY + bodyH + 0.01f, 0.12f, 0.54f, 0.025f, length * 0.72f, dark[0], dark[1], dark[2], 1f, -0.4f)
-                acc.box(-0.32f, bodyBaseY + bodyH + 0.015f, 0.12f, 0.08f, 0.025f, length * 0.76f, glow[0], glow[1], glow[2], 1f, 0.85f)
-                acc.box(0.32f, bodyBaseY + bodyH + 0.015f, 0.12f, 0.08f, 0.025f, length * 0.76f, glow[0], glow[1], glow[2], 1f, 0.85f)
+                acc.box(0f, bodyBaseY + bodyH + 0.045f, 0.12f, 0.50f, 0.02f, length * 0.70f, carbon[0], carbon[1], carbon[2], 1f, -0.4f)
+                acc.box(-0.28f, bodyBaseY + bodyH + 0.05f, 0.12f, 0.06f, 0.02f, length * 0.74f, accent[0], accent[1], accent[2], 1f, 0.3f)
+                acc.box(0.28f, bodyBaseY + bodyH + 0.05f, 0.12f, 0.06f, 0.02f, length * 0.74f, accent[0], accent[1], accent[2], 1f, 0.3f)
             }
         }
 
-        // Sleek cockpit canopy + windshield glass + pillars
-        val cabZ = if (isSuv) -0.28f else if (style == BodyStyle.RALLY_HATCH) -0.32f else -0.20f
-        val cabLen = if (isSuv) length * 0.68f else if (style == BodyStyle.RALLY_HATCH) length * 0.62f else if (isF1) length * 0.28f else length * 0.50f
-        val cabTopLen = if (isSuv) length * 0.54f else if (style == BodyStyle.RALLY_HATCH) length * 0.44f else if (isF1) length * 0.14f else length * 0.26f
-        val cabW = if (isF1) chassisW * 0.62f else chassisW * 0.82f
+        // Sleek cockpit canopy + tinted reflective windshield + roof cap + pillars
+        val cabZ = if (isSuv) -0.26f else if (style == BodyStyle.RALLY_HATCH) -0.30f else -0.18f
+        val cabLen = if (isSuv) length * 0.66f else if (style == BodyStyle.RALLY_HATCH) length * 0.60f else if (isF1) length * 0.26f else length * 0.48f
+        val cabTopLen = if (isSuv) length * 0.52f else if (style == BodyStyle.RALLY_HATCH) length * 0.42f else if (isF1) length * 0.14f else length * 0.24f
+        val cabW = if (isF1) chassisW * 0.60f else chassisW * 0.80f
 
-        // Outer glass shell
         acc.taperedBox(
-            0f, bodyBaseY + bodyH - 0.02f, cabZ,
-            cabW, cabW * 0.76f, cabinH,
-            cabLen, cabTopLen, if (isSuv) -0.10f else -0.16f,
-            glass[0], glass[1], glass[2], 1f, emissive = -0.92f
+            0f, bodyBaseY + bodyH + 0.01f, cabZ,
+            cabW, cabW * 0.75f, cabinH,
+            cabLen, cabTopLen, if (isSuv) -0.10f else -0.18f,
+            glass[0], glass[1], glass[2], 1f, emissive = -0.94f
         )
-        // Painted roof cap over glass canopy
         if (!isF1) {
+            // Painted roof panel
             acc.box(
-                0f, bodyBaseY + bodyH + cabinH - 0.03f, cabZ - (if (isSuv) 0.10f else 0.16f),
-                cabW * 0.75f, 0.06f, cabTopLen * 0.96f,
-                p[0], p[1], p[2], 1f, emissive = -0.8f
+                0f, bodyBaseY + bodyH + cabinH, cabZ - (if (isSuv) 0.10f else 0.18f),
+                cabW * 0.74f, 0.055f, cabTopLen * 0.94f,
+                p[0], p[1], p[2], 1f, emissive = -0.82f
             )
+            // Rear louvered glass engine bay strip on mid-engine supercars
+            if (style == BodyStyle.HYPER_WEDGE || style == BodyStyle.PROTO_X || style == BodyStyle.CYBER_GT) {
+                for (i in 0 until 4) {
+                    acc.box(0f, bodyBaseY + bodyH + 0.06f, -length * 0.24f - i * 0.24f, cabW * 0.58f, 0.03f, 0.10f, carbon[0], carbon[1], carbon[2], 1f, -0.3f)
+                }
+            }
         } else {
-            // F1 airbox / halo bar
-            acc.box(0f, bodyBaseY + bodyH + 0.30f, -0.45f, 0.22f, 0.42f, 0.75f, p[0], p[1], p[2], 1f, -0.75f)
-            acc.box(0f, bodyBaseY + bodyH + 0.28f, 0.15f, 0.07f, 0.07f, 0.70f, dark[0], dark[1], dark[2], 1f, 0f)
+            acc.box(0f, bodyBaseY + bodyH + 0.28f, -0.46f, 0.22f, 0.42f, 0.76f, p[0], p[1], p[2], 1f, -0.78f)
+            acc.box(0f, bodyBaseY + bodyH + 0.26f, 0.14f, 0.065f, 0.065f, 0.70f, dark[0], dark[1], dark[2], 1f, 0f)
         }
 
-        // Side mirrors (realistic car detail!)
+        // Aerodynamic side mirrors
         if (!isF1) {
-            val mirY = bodyBaseY + bodyH + 0.08f
+            val mirY = bodyBaseY + bodyH + 0.10f
             val mirZ = cabZ + cabLen * 0.34f
-            acc.box(-chassisW * 0.54f, mirY, mirZ, 0.18f, 0.09f, 0.15f, p[0], p[1], p[2], 1f, -0.7f)
-            acc.box(chassisW * 0.54f, mirY, mirZ, 0.18f, 0.09f, 0.15f, p[0], p[1], p[2], 1f, -0.7f)
+            acc.box(-chassisW * 0.52f, mirY, mirZ, 0.17f, 0.08f, 0.14f, p[0], p[1], p[2], 1f, -0.78f)
+            acc.box(chassisW * 0.52f, mirY, mirZ, 0.17f, 0.08f, 0.14f, p[0], p[1], p[2], 1f, -0.78f)
         }
 
-        // Flared wheel arches + 12-sided REAL CYLINDRICAL TIRES + alloy rims + glowing brake calipers!
-        val wheelZ = length * 0.32f
-        val wheelX = if (isF1) width * 0.46f else width * 0.47f
-        for (sz in listOf(-wheelZ, wheelZ)) {
+        // Dark recessed wheel well liners + red brake calipers + flared fender lips
+        for (sz in listOf(-wl.wheelZ, wl.wheelZ)) {
             val isRear = sz < 0f
-            val wR = if (isF1 && isRear) wheelR * 1.08f else wheelR
-            val wW = if (isF1 && isRear) 0.48f else 0.34f
-            for (sx in listOf(-wheelX, wheelX)) {
-                // Rubber tire (12 sides!)
-                acc.cylinderX(sx, wR, sz, wR, wW, 12, tire[0], tire[1], tire[2], 1f, 0f)
-                // Metallic alloy rim dish
-                val outerX = sx + (if (sx < 0f) -wW * 0.5f - 0.01f else wW * 0.5f + 0.01f)
-                acc.cylinderX(outerX, wR, sz, wR * 0.64f, 0.04f, 10, rim[0], rim[1], rim[2], 1f, 0.25f)
-                // Center hub nut
-                acc.cylinderX(outerX + (if (sx < 0f) -0.02f else 0.02f), wR, sz, wR * 0.20f, 0.04f, 8, dark[0], dark[1], dark[2], 1f, 0f)
-                // Glowing spoke cross accent
-                acc.box(outerX + (if (sx < 0f) -0.015f else 0.015f), wR, sz, 0.03f, wR * 1.15f, 0.08f, rim[0], rim[1], rim[2], 1f, 0.5f)
-                acc.box(outerX + (if (sx < 0f) -0.015f else 0.015f), wR, sz, 0.03f, 0.08f, wR * 1.15f, rim[0], rim[1], rim[2], 1f, 0.5f)
-                // Red brake caliper visible inside rim
-                acc.box(outerX + (if (sx < 0f) 0.02f else -0.02f), wR, sz - wR * 0.32f, 0.06f, 0.16f, 0.14f, caliper[0], caliper[1], caliper[2], 1f, 0.6f)
-                // Flared fender arch above tire (skip for open-wheel F1)
+            val wR = if (isRear) wl.rearR else wl.wheelR
+            val wW = if (isRear) wl.rearW else wl.frontW
+            for (sx in listOf(-wl.wheelX, wl.wheelX)) {
+                val sign = if (sx < 0f) -1f else 1f
                 if (!isF1) {
-                    acc.box(sx * 0.96f, bodyBaseY + bodyH * 0.52f, sz, 0.28f, 0.14f, wR * 2.15f, p[0], p[1], p[2], 1f, -0.78f)
+                    // Dark wheel arch recess so tires sit naturally inside fenders
+                    acc.cylinderX(sx - sign * 0.10f, wR, sz, wR * 1.12f, wW * 0.90f, 12, dark[0], dark[1], dark[2], 1f, 0f)
+                    // Sculpted fender flare over top of wheel arch
+                    acc.box(sx * 0.96f, wR * 1.98f, sz, 0.30f, 0.11f, wR * 2.08f, p[0], p[1], p[2], 1f, -0.82f)
+                }
+                // Static painted red brake caliper tucked inside wheel barrel
+                acc.box(sx - sign * 0.03f, wR + 0.04f, sz - wR * 0.28f, 0.08f, 0.18f, 0.14f, caliper[0], caliper[1], caliper[2], 1f, -0.5f)
+            }
+        }
+
+        // Optional static wheels only if explicitly requested (renderer normally draws 4 live spinning/steerable wheels!)
+        if (includeWheels) {
+            val tire = floatArrayOf(0.045f, 0.048f, 0.056f)
+            val rim = hexToRgb(rimHex, floatArrayOf(0.84f, 0.88f, 0.94f))
+            for (sz in listOf(-wl.wheelZ, wl.wheelZ)) {
+                val isRear = sz < 0f
+                val wR = if (isRear) wl.rearR else wl.wheelR
+                val wW = if (isRear) wl.rearW else wl.frontW
+                for (sx in listOf(-wl.wheelX, wl.wheelX)) {
+                    val sign = if (sx < 0f) -1f else 1f
+                    acc.cylinderX(sx, wR, sz, wR, wW, 14, tire[0], tire[1], tire[2], 1f, 0f)
+                    acc.cylinderX(sx + sign * (wW * 0.5f + 0.01f), wR, sz, wR * 0.64f, 0.03f, 12, rim[0], rim[1], rim[2], 1f, -0.45f)
                 }
             }
         }
@@ -849,49 +993,45 @@ object MeshBuilder {
         // Body-specific iconic details
         when (style) {
             BodyStyle.ARMORED_SUV -> {
-                // Heavy front bullbar + roof rack + LED lightbar
-                acc.box(0f, bodyBaseY + 0.18f, length * 0.52f, width * 0.78f, 0.38f, 0.16f, chrome[0], chrome[1], chrome[2], 1f, -0.3f)
-                acc.box(0f, bodyBaseY + bodyH + cabinH + 0.04f, cabZ - 0.1f, width * 0.62f, 0.08f, length * 0.42f, dark[0], dark[1], dark[2], 1f, 0f)
-                acc.box(0f, bodyBaseY + bodyH + cabinH + 0.10f, cabZ + cabLen * 0.24f, width * 0.54f, 0.10f, 0.12f, 1f, 0.96f, 0.7f, 1f, 1f)
+                acc.box(0f, bodyBaseY + 0.22f, length * 0.52f, width * 0.78f, 0.36f, 0.16f, chrome[0], chrome[1], chrome[2], 1f, -0.35f)
+                acc.box(0f, bodyBaseY + bodyH + cabinH + 0.04f, cabZ - 0.1f, width * 0.62f, 0.08f, length * 0.42f, carbon[0], carbon[1], carbon[2], 1f, 0f)
+                acc.box(0f, bodyBaseY + bodyH + cabinH + 0.10f, cabZ + cabLen * 0.24f, width * 0.54f, 0.09f, 0.12f, 1f, 0.96f, 0.78f, 1f, 1f)
             }
             BodyStyle.RALLY_HATCH -> {
-                // Roof intake scoop + quad rally fog lamps on bumper
-                acc.box(0f, bodyBaseY + bodyH + cabinH + 0.06f, cabZ + 0.10f, 0.40f, 0.12f, 0.42f, p[0], p[1], p[2], 1f, -0.7f)
+                acc.box(0f, bodyBaseY + bodyH + cabinH + 0.06f, cabZ + 0.10f, 0.38f, 0.11f, 0.42f, p[0], p[1], p[2], 1f, -0.78f)
                 for (lx in listOf(-0.42f, -0.15f, 0.15f, 0.42f)) {
-                    acc.cylinderZ(lx, bodyBaseY + 0.30f, length * 0.51f, 0.11f, 0.11f, 0.08f, 8, 1f, 0.96f, 0.78f, 1f, 1f)
+                    acc.cylinderZ(lx, bodyBaseY + 0.30f, length * 0.51f, 0.10f, 0.10f, 0.08f, 8, 1f, 0.96f, 0.80f, 1f, 1f)
                 }
             }
             BodyStyle.MUSCLE_BEAST -> {
-                // Exposed supercharger blower popping through the hood
-                acc.box(0f, bodyBaseY + bodyH + 0.10f, length * 0.20f, 0.50f, 0.24f, 0.58f, chrome[0], chrome[1], chrome[2], 1f, -0.4f)
-                acc.box(0f, bodyBaseY + bodyH + 0.22f, length * 0.28f, 0.44f, 0.12f, 0.12f, 1f, 0.15f, 0.2f, 1f, 0.8f)
+                acc.box(0f, bodyBaseY + bodyH + 0.12f, length * 0.20f, 0.48f, 0.22f, 0.58f, chrome[0], chrome[1], chrome[2], 1f, -0.45f)
+                acc.box(0f, bodyBaseY + bodyH + 0.22f, length * 0.28f, 0.42f, 0.11f, 0.10f, 0.95f, 0.16f, 0.18f, 1f, 0.5f)
             }
             else -> Unit
         }
 
-        // GT / F1 Rear Wing Spoiler
+        // GT / F1 Rear Wing Spoiler on twin swan-neck carbon struts
         if (!isSuv) {
             val wingY = bodyBaseY + bodyH + wingH
             val wingZ = -length * 0.44f
-            val wingW = if (isF1) width * 0.82f else width * 1.04f
-            acc.box(-wingW * 0.28f, bodyBaseY + bodyH + wingH * 0.45f, wingZ, 0.08f, wingH, 0.28f, dark[0], dark[1], dark[2], 1f)
-            acc.box(wingW * 0.28f, bodyBaseY + bodyH + wingH * 0.45f, wingZ, 0.08f, wingH, 0.28f, dark[0], dark[1], dark[2], 1f)
-            acc.box(0f, wingY, wingZ, wingW, 0.08f, 0.46f, p[0], p[1], p[2], 1f, -0.7f)
-            // Endplates with glow
-            acc.box(-wingW * 0.50f, wingY, wingZ, 0.06f, 0.28f, 0.50f, glow[0], glow[1], glow[2], 1f, 1f)
-            acc.box(wingW * 0.50f, wingY, wingZ, 0.06f, 0.28f, 0.50f, glow[0], glow[1], glow[2], 1f, 1f)
+            val wingW = if (isF1) width * 0.84f else width * 1.02f
+            acc.box(-wingW * 0.27f, bodyBaseY + bodyH + wingH * 0.45f, wingZ, 0.065f, wingH, 0.24f, carbon[0], carbon[1], carbon[2], 1f, -0.3f)
+            acc.box(wingW * 0.27f, bodyBaseY + bodyH + wingH * 0.45f, wingZ, 0.065f, wingH, 0.24f, carbon[0], carbon[1], carbon[2], 1f, -0.3f)
+            acc.box(0f, wingY, wingZ, wingW, 0.065f, 0.42f, carbon[0], carbon[1], carbon[2], 1f, -0.75f)
+            acc.box(-wingW * 0.50f, wingY, wingZ, 0.05f, 0.24f, 0.46f, p[0], p[1], p[2], 1f, -0.78f)
+            acc.box(wingW * 0.50f, wingY, wingZ, 0.05f, 0.24f, 0.46f, p[0], p[1], p[2], 1f, -0.78f)
         }
 
-        // Glowing LED headlights (+Z front)
-        acc.box(-chassisW * 0.34f, bodyBaseY + bodyH * 0.55f, length * 0.495f, 0.40f, 0.11f, 0.07f, 0.82f, 0.98f, 1.0f, 1f, 1f)
-        acc.box(chassisW * 0.34f, bodyBaseY + bodyH * 0.55f, length * 0.495f, 0.40f, 0.11f, 0.07f, 0.82f, 0.98f, 1.0f, 1f, 1f)
+        // Crisp recessed LED headlights (+Z front)
+        acc.box(-chassisW * 0.34f, bodyBaseY + bodyH * 0.54f, length * 0.495f, 0.44f, 0.09f, 0.06f, 0.90f, 0.97f, 1.0f, 1f, 1f)
+        acc.box(chassisW * 0.34f, bodyBaseY + bodyH * 0.54f, length * 0.495f, 0.44f, 0.09f, 0.06f, 0.90f, 0.97f, 1.0f, 1f, 1f)
 
-        // Full-width plasma taillight bar (-Z rear)
-        acc.box(0f, bodyBaseY + bodyH * 0.68f, -length * 0.495f, chassisW * 0.88f, 0.11f, 0.08f, 1.0f, 0.12f, 0.20f, 1f, 1f)
+        // Full-width sculpted LED taillight bar (-Z rear)
+        acc.box(0f, bodyBaseY + bodyH * 0.66f, -length * 0.495f, chassisW * 0.88f, 0.085f, 0.07f, 1.0f, 0.08f, 0.14f, 1f, 1f)
 
-        // Metallic dual / quad exhaust pipes
+        // Quad chrome exhaust tips inside diffuser
         for (ex in listOf(-chassisW * 0.26f, -chassisW * 0.16f, chassisW * 0.16f, chassisW * 0.26f)) {
-            acc.cylinderZ(ex, bodyBaseY + 0.12f, -length * 0.51f, 0.06f, 0.065f, 0.18f, 8, chrome[0], chrome[1], chrome[2], 1f, -0.3f)
+            acc.cylinderZ(ex, bodyBaseY + 0.14f, -length * 0.51f, 0.055f, 0.06f, 0.18f, 8, chrome[0], chrome[1], chrome[2], 1f, -0.45f)
         }
 
         return acc.build()

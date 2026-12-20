@@ -59,6 +59,7 @@ class RacerEntity(
     var bargeFlash: Float = 0f
     var slipstreamActive: Boolean = false
     var brakingNow: Boolean = false
+    var wheelSpinRad: Float = 0f
 
     // Remote interpolation targets
     var remoteTargetDist: Float = 0f
@@ -145,9 +146,7 @@ data class RaceHudSnapshot(
     val nameTags: List<NameTagHud> = emptyList(),
     val paused: Boolean = false,
     val finished: Boolean = false,
-    val outcome: RaceOutcome? = null,
-    val onlineCount: Int = 1,
-    val botCount: Int = 9
+    val outcome: RaceOutcome? = null
 )
 
 class RaceEngine(
@@ -174,6 +173,7 @@ class RaceEngine(
     @Volatile var tiltSteerValue: Float = 0f
     @Volatile var useTiltControls: Boolean = false
     @Volatile var isPaused: Boolean = false
+    @Volatile var isPlayerLockedOffline: Boolean = false
 
     // Race clocks & juice
     var elapsedMs: Long = 0L
@@ -216,11 +216,10 @@ class RaceEngine(
             rimHex = config.ownedCar.rimHex,
             underglowHex = config.ownedCar.underglowHex,
             liveryIndex = config.ownedCar.liveryIndex.toInt(),
-            // Realistic progressive speeds: starter KARTOS S1 ~172 km/h, top hypercars ~255 km/h
-            maxSpeedMs = 34f + (stats[0] * 0.37f),
-            // Gradual realistic acceleration from 0 km/h
-            accelRate = 7.8f + (stats[1] * 0.095f),
-            gripFactor = 2.15f + (stats[2] * 0.016f),
+            // Gradual realistic street-to-hypercar speed & torque (starts calm from 0 km/h)
+            maxSpeedMs = 29f + (stats[0] * 0.34f),
+            accelRate = 3.9f + (stats[1] * 0.048f),
+            gripFactor = 2.40f + (stats[2] * 0.016f),
             maxIntegrity = 90f + stats[3] * 0.78f,
             nitroBoostBonus = 0.75f + (nitroStat / 100f) * 0.42f
         )
@@ -259,9 +258,9 @@ class RaceEngine(
                         rimHex = colTriple.second,
                         underglowHex = colTriple.third,
                         liveryIndex = (i % 3) + 1,
-                        maxSpeedMs = 34f + (spec.baseSpeed * 0.36f).coerceIn(14f, 38f),
-                        accelRate = 7.6f + (spec.baseAccel * 0.092f),
-                        gripFactor = 2.75f,
+                        maxSpeedMs = 29f + (spec.baseSpeed * 0.33f).coerceIn(11f, 34f),
+                        accelRate = 3.8f + (spec.baseAccel * 0.046f),
+                        gripFactor = 2.80f,
                         maxIntegrity = 100f
                     )
                     val row = (i + 1) / 2
@@ -410,8 +409,20 @@ class RaceEngine(
                 r.totalDistance += (r.remoteTargetDist - r.totalDistance) * (dt * 8f).coerceAtMost(1f)
                 r.lateral += (r.remoteTargetLateral - r.lateral) * (dt * 8f).coerceAtMost(1f)
                 r.speedMs += (r.remoteTargetSpeed - r.speedMs) * (dt * 8f).coerceAtMost(1f)
+                r.wheelSpinRad += (r.speedMs * dt) / 0.37f
                 r.lap = (1 + (r.totalDistance / track.totalLength).toInt()).coerceIn(1, config.laps)
                 if (r.shieldTimer > 0f) r.shieldTimer -= dt
+                continue
+            }
+
+            // When player loses connection, ONLY the player car halts; all rivals keep racing ahead!
+            if (r.isPlayer && isPlayerLockedOffline) {
+                r.speedMs = (r.speedMs * (1f - dt * 4f).coerceAtLeast(0f)).let { if (it < 0.25f) 0f else it }
+                r.steeringInput *= (1f - dt * 6f).coerceAtLeast(0f)
+                r.driftSlip = 0f
+                r.wheelSpinRad += (r.speedMs * dt) / 0.37f
+                r.brakingNow = r.speedMs > 1f
+                audio.updateEngine(0f, false, false, false, paused = true)
                 continue
             }
 
@@ -419,10 +430,11 @@ class RaceEngine(
             if (r.wreckTimer > 0f) {
                 r.wreckTimer -= dt
                 r.speedMs *= (1f - dt * 5f).coerceAtLeast(0f)
+                r.wheelSpinRad += (r.speedMs * dt) / 0.37f
                 if (r.wreckTimer <= 0f) {
                     r.integrity = r.maxIntegrity * 0.65f
                     r.shieldTimer = 2.2f
-                    r.speedMs = 20f
+                    r.speedMs = 14f
                     r.lateral = 0f
                     if (r.isPlayer) addFanBonus("RELANCE", 0)
                 }
@@ -445,17 +457,15 @@ class RaceEngine(
                 } else {
                     (if (steerRightHeld) 1f else 0f) - (if (steerLeftHeld) 1f else 0f)
                 }
-                // Crisp, responsive steering curve
-                r.steeringInput += (targetSteer - r.steeringInput) * (dt * 14f).coerceAtMost(1f)
+                // Smooth, planted steering response
+                r.steeringInput += (targetSteer - r.steeringInput) * (dt * 12f).coerceAtMost(1f)
 
-                val drifting = driftHeld && r.speedMs > 18f && !player.finished
+                val drifting = driftHeld && r.speedMs > 18f && abs(r.steeringInput) > 0.18f && !player.finished
                 r.brakingNow = driftHeld
                 if (drifting) {
-                    r.driftSlip += (r.steeringInput * 0.56f - r.driftSlip) * (dt * 9f).coerceAtMost(1f)
-                    if (abs(r.steeringInput) > 0.18f) {
-                        driftComboBuffer += dt * r.speedMs * 2.5f
-                        if (Random.nextFloat() < 0.65f) spawnWheelSpark(r, 1f, 0.78f, 0.25f)
-                    }
+                    r.driftSlip += (r.steeringInput * 0.36f - r.driftSlip) * (dt * 7f).coerceAtMost(1f)
+                    driftComboBuffer += dt * r.speedMs * 2.5f
+                    if (Random.nextFloat() < 0.65f) spawnWheelSpark(r, 1f, 0.78f, 0.25f)
                 } else {
                     if (driftComboBuffer >= 42f) {
                         val pts = driftComboBuffer.toInt()
@@ -463,7 +473,8 @@ class RaceEngine(
                         addFanBonus("DÉRAPAGE", pts)
                     }
                     driftComboBuffer = 0f
-                    r.driftSlip *= (1f - dt * 10f).coerceAtLeast(0f)
+                    r.driftSlip *= (1f - dt * 14f).coerceAtLeast(0f)
+                    if (abs(r.driftSlip) < 0.005f) r.driftSlip = 0f
                 }
             } else {
                 updateAiSteering(r, dt)
@@ -491,34 +502,38 @@ class RaceEngine(
             if (r.slipstreamActive) targetMax *= 1.11f
             if (r.slowTimer > 0f) targetMax *= 0.64f
             if (r.stunTimer > 0f) targetMax *= 0.35f
-            if (!r.isPlayer && !r.finished) {
+            if (!r.isPlayer && !r.finished && !isPlayerLockedOffline) {
                 val gap = player.totalDistance - r.totalDistance
                 targetMax *= when {
                     gap > 90f -> 1.14f
                     gap < -95f -> 0.85f
                     else -> r.aiSkill
                 }
+            } else if (!r.isPlayer && !r.finished && isPlayerLockedOffline) {
+                // Keep racing at full natural pace while the disconnected player waits!
+                targetMax *= r.aiSkill.coerceAtLeast(0.95f)
             }
             if (r.finished) targetMax *= 0.45f
 
-            val accelMult = if (r.nitroTimer > 0f) 1.85f else if (r.slipstreamActive) 1.24f else 1.0f
-            val brakeDecel = if (r.isPlayer && driftHeld && abs(r.steeringInput) < 0.18f) 20f else 0f
+            val accelMult = if (r.nitroTimer > 0f) 1.55f else if (r.slipstreamActive) 1.18f else 1.0f
+            val brakeDecel = if (r.isPlayer && driftHeld && abs(r.steeringInput) < 0.18f) 18f else 0f
             if (brakeDecel > 0f) {
-                r.speedMs = (r.speedMs - brakeDecel * dt).coerceAtLeast(8f)
+                r.speedMs = (r.speedMs - brakeDecel * dt).coerceAtLeast(4f)
             } else if (r.speedMs < targetMax) {
-                // Realistic torque curve: softer off the line, pulls smoothly into mid/top gear
+                // Realistic progressive torque curve: calm roll-off from 0 km/h, builds smoothly through gears
                 val rpmRatio = (r.speedMs / targetMax.coerceAtLeast(1f)).coerceIn(0f, 1f)
-                val torqueFactor = (0.55f + 0.65f * (1f - rpmRatio * 0.55f)).coerceIn(0.45f, 1.15f)
+                val torqueFactor = (0.38f + 0.62f * (1f - rpmRatio * 0.45f)).coerceIn(0.32f, 0.96f)
                 r.speedMs = (r.speedMs + r.accelRate * accelMult * torqueFactor * dt).coerceAtMost(targetMax)
             } else {
                 r.speedMs += (targetMax - r.speedMs) * (dt * 2.8f).coerceAtMost(1f)
             }
 
             r.totalDistance += r.speedMs * dt
+            r.wheelSpinRad += (r.speedMs * dt) / 0.37f
 
-            // Planted Blur-like rolling grip: car tracks where you steer (no auto-steering or ice sliding!)
-            val latSpeed = (if (r.isPlayer && driftHeld) 2.10f else 1.72f) * (r.gripFactor / 2.6f)
-            val centrifugal = trackSample.curvature * (r.speedMs / 96f) * 0.52f
+            // Planted rolling grip: tires track cleanly where you steer (zero ice sliding!)
+            val latSpeed = (if (r.isPlayer && driftHeld) 1.95f else 1.55f) * (r.gripFactor / 2.6f)
+            val centrifugal = trackSample.curvature * (r.speedMs / 135f) * 0.22f
             r.lateral += (r.steeringInput * latSpeed + centrifugal) * dt
 
             // Manual steering consequence: hitting a guardrail slams & stalls the car sharply!
@@ -819,9 +834,7 @@ class RaceEngine(
             nameTags = latestNameTags,
             paused = isPaused,
             finished = player.finished,
-            outcome = outcome,
-            onlineCount = racers.count { it.isRemoteOnline } + 1,
-            botCount = racers.count { it.isBot }
+            outcome = outcome
         )
     }
 
@@ -831,6 +844,7 @@ class RaceEngine(
         player.finished = true
         player.finishTimeMs = elapsedMs.coerceAtLeast(1500L)
         isPaused = false
+        isPlayerLockedOffline = false
         val lastPos = racers.size.coerceAtLeast(1)
         val standings = buildStandings(forfeitedLast = true)
         outcome = RaceOutcome(

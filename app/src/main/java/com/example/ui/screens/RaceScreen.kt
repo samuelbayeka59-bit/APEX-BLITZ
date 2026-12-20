@@ -144,14 +144,17 @@ fun RaceScreen(
     var offlineSecondsLeft by remember { mutableIntStateOf(60) }
     var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
 
-    // Enforce strict 60-second offline lockout for Career & Online modes
+    // Enforce strict 60-second offline lockout for Career & Online modes:
+    // ONLY the player's car locks/stops; ALL rivals keep advancing on track!
     LaunchedEffect(isOnline, config.requiresInternet, hud.finished) {
         if (!config.requiresInternet || hud.finished) {
+            engine.isPlayerLockedOffline = false
             offlineSecondsLeft = 60
             return@LaunchedEffect
         }
         if (!isOnline) {
-            engine.isPaused = true
+            engine.isPaused = false
+            engine.isPlayerLockedOffline = true
             var rem = 60
             while (rem > 0) {
                 offlineSecondsLeft = rem
@@ -161,9 +164,7 @@ fun RaceScreen(
             offlineSecondsLeft = 0
             engine.forfeitOffline()
         } else {
-            if (offlineSecondsLeft < 60) {
-                engine.isPaused = false
-            }
+            engine.isPlayerLockedOffline = false
             offlineSecondsLeft = 60
         }
     }
@@ -175,7 +176,7 @@ fun RaceScreen(
 
     // Back button pauses race cleanly
     BackHandler {
-        if (hud.finished) viewModel.navigateBack()
+        if (hud.finished) viewModel.quitRace()
         else if (config.requiresInternet && !isOnline) Unit
         else engine.isPaused = !engine.isPaused
     }
@@ -733,7 +734,7 @@ fun RaceScreen(
                             color = NitroAmber
                         )
                         Text(
-                            text = "Reconnectez-vous pour continuer sinon vous terminez dernier.",
+                            text = "Les autres pilotes continuent la course !\nReconnectez-vous avant la fin sinon vous terminez dernier.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary,
                             textAlign = TextAlign.Center
@@ -744,7 +745,7 @@ fun RaceScreen(
                             accent = DangerCrimson,
                             secondaryAccent = PlasmaMagenta,
                             testTag = "offline_forfeit_button",
-                            onClick = { engine.forfeitOffline() },
+                            onClick = { viewModel.quitRace() },
                             modifier = Modifier.width(180.dp)
                         )
                     }
@@ -794,7 +795,7 @@ fun RaceScreen(
                         accent = DangerCrimson,
                         secondaryAccent = PlasmaMagenta,
                         testTag = "pause_exit_button",
-                        onClick = { viewModel.navigateBack() },
+                        onClick = { viewModel.quitRace() },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -960,7 +961,7 @@ fun RaceScreen(
                             accent = NeonEmerald,
                             secondaryAccent = NeonCyan,
                             testTag = "finish_continue_button",
-                            onClick = { viewModel.navigateBack() },
+                            onClick = { viewModel.quitRace() },
                             modifier = Modifier.weight(1f)
                         )
                     }

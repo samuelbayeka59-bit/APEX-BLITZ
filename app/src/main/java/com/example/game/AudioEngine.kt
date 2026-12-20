@@ -600,11 +600,7 @@ class AudioEngine {
     }
 
     fun playPickup() {
-        if (!canPlaySfx()) return
-        thread(isDaemon = true) {
-            playSync(587.33, 60, 0.20f)
-            playSync(1046.5, 110, 0.22f)
-        }
+        // Intentionally silent per user preference (no chime when grabbing pickups).
     }
 
     fun playNitro() {

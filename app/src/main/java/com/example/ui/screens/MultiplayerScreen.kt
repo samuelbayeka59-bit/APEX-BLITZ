@@ -117,8 +117,17 @@ fun MultiplayerScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var showFriendlyDialog by remember { mutableStateOf(false) }
 
-    LaunchedEffect(activeRoom?.id, activeRoom?.status) {
-        if (activeRoom != null && activeRoom.status == "racing" && !matchmakingActive) {
+    val currentScreen by viewModel.currentScreen.collectAsStateWithLifecycle()
+    val activeRaceConfig by viewModel.activeRaceConfig.collectAsStateWithLifecycle()
+
+    LaunchedEffect(activeRoom?.id, activeRoom?.status, currentScreen, activeRaceConfig) {
+        if (
+            currentScreen == com.example.viewmodel.AppScreen.MULTIPLAYER &&
+            activeRaceConfig == null &&
+            activeRoom != null &&
+            activeRoom.status == "racing" &&
+            !matchmakingActive
+        ) {
             viewModel.launchOnlineRace(activeRoom)
         }
     }
@@ -732,7 +741,7 @@ private fun ActiveRoomStagingView(
             Text("${track.label} • ${room.laps} tours", style = MaterialTheme.typography.bodyMedium, color = NeonCyan)
             Spacer(Modifier.height(6.dp))
             Text(
-                if (isFriendly) "Uniquement vos amis invités (0 bot)"
+                if (isFriendly) "Uniquement vos amis invités"
                 else "Recherche de pilotes dans le monde...",
                 style = MaterialTheme.typography.labelSmall,
                 color = TextSecondary

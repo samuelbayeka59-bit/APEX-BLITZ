@@ -53,7 +53,9 @@ class Race3DRenderer(
     private var skyVertCount = 0
 
     private val carMeshCache = HashMap<String, GlMesh>()
+    private val wheelMeshCache = HashMap<String, GlMesh>()
     private val viewMatrix = FloatArray(16)
+    private val wheelMatrix = FloatArray(16)
     private val projMatrix = FloatArray(16)
     private val vpMatrix = FloatArray(16)
     private val modelMatrix = FloatArray(16)
@@ -164,11 +166,43 @@ class Race3DRenderer(
         val spec = GameCatalog.carById(owned.carModelId)
         val key = "${spec.id}|${owned.paintHex}|${owned.rimHex}|${owned.underglowHex}|${owned.liveryIndex}"
         val mesh = carMeshCache.getOrPut(key) {
-            MeshBuilder.buildCarMesh(spec.bodyStyle, owned.paintHex, owned.rimHex, owned.underglowHex, owned.liveryIndex.toInt())
+            MeshBuilder.buildCarMesh(spec.bodyStyle, owned.paintHex, owned.rimHex, owned.underglowHex, owned.liveryIndex.toInt(), includeWheels = false)
         }
         Matrix.setIdentityM(modelMatrix, 0)
         Matrix.rotateM(modelMatrix, 0, turntableYawDeg, 0f, 1f, 0f)
         drawMesh(mesh, modelMatrix)
+        drawCarWheels(spec.bodyStyle, owned.rimHex, modelMatrix, spinRad = 0f, steerDeg = 0f)
+    }
+
+    private fun drawCarWheels(
+        style: com.example.data.BodyStyle,
+        rimHex: String,
+        parentMatrix: FloatArray,
+        spinRad: Float,
+        steerDeg: Float
+    ) {
+        val wl = MeshBuilder.carWheelLayout(style)
+        val spinDeg = Math.toDegrees(spinRad.toDouble()).toFloat()
+        for (sz in listOf(-wl.wheelZ, wl.wheelZ)) {
+            val isFront = sz > 0f
+            val wR = if (isFront) wl.wheelR else wl.rearR
+            val wW = if (isFront) wl.frontW else wl.rearW
+            val wKey = "${wR}_${wW}_$rimHex"
+            val wMesh = wheelMeshCache.getOrPut(wKey) {
+                MeshBuilder.buildWheelMesh(wR, wW, rimHex)
+            }
+            for (sx in listOf(-wl.wheelX, wl.wheelX)) {
+                Matrix.setIdentityM(wheelMatrix, 0)
+                Matrix.translateM(wheelMatrix, 0, sx, wR, sz)
+                if (isFront && kotlin.math.abs(steerDeg) > 0.1f) {
+                    Matrix.rotateM(wheelMatrix, 0, steerDeg, 0f, 1f, 0f)
+                }
+                Matrix.rotateM(wheelMatrix, 0, spinDeg, 1f, 0f, 0f)
+                val finalWheel = FloatArray(16)
+                Matrix.multiplyMM(finalWheel, 0, parentMatrix, 0, wheelMatrix, 0)
+                drawMesh(wMesh, finalWheel)
+            }
+        }
     }
 
     private fun renderRaceScene(engine: RaceEngine, track: TrackGeometry) {
@@ -308,34 +342,37 @@ class Race3DRenderer(
             val wp = s.pos + s.right * (r.lateral * track.roadHalfWidth)
             val yawDeg = Math.toDegrees(atan2(s.forward.x, s.forward.z).toDouble()).toFloat()
 
-            // FIXED STEERING SIGN: in OpenGL right-handed coords, +Y rotation turns LEFT (+X),
-            // so positive steeringInput (RIGHT) must subtract slipDeg!
-            val slipDeg = Math.toDegrees((r.driftSlip * 0.95f + r.steeringInput * 0.24f).toDouble()).toFloat()
+            // Planted grip yaw: front tires visibly steer into corners while chassis stays grounded (no ice skating!)
+            val slipDeg = Math.toDegrees((r.driftSlip * 0.45f + r.steeringInput * 0.095f).toDouble()).toFloat()
+            val frontSteerDeg = -(r.steeringInput * 26f)
             val bankDeg = Math.toDegrees(s.bank.toDouble()).toFloat()
             val dmgRatio = (1f - (r.integrity / r.maxIntegrity)).coerceIn(0f, 1f)
             val wobble = if (r.damageWobble > 0.01f) sin(timeSec * 36f) * r.damageWobble * 4.5f else 0f
-            val rollDeg = (r.steeringInput * 4.8f) + (dmgRatio * 3.2f) + wobble
-            val pitchDeg = (if (r.nitroTimer > 0f) -2.8f else if (r.brakingNow) 2.5f else 0f) + (if (r.wreckTimer > 0f) -8f else 0f)
+            val rollDeg = (r.steeringInput * 2.6f) + (dmgRatio * 2.8f) + wobble
+            val pitchDeg = (if (r.nitroTimer > 0f) -1.9f else if (r.brakingNow) 2.1f else 0f) + (if (r.wreckTimer > 0f) -6f else 0f)
 
             val spec = GameCatalog.carById(r.carModelId)
             val key = "${spec.id}|${r.paintHex}|${r.rimHex}|${r.underglowHex}|${r.liveryIndex}"
             val mesh = carMeshCache.getOrPut(key) {
-                MeshBuilder.buildCarMesh(spec.bodyStyle, r.paintHex, r.rimHex, r.underglowHex, r.liveryIndex)
+                MeshBuilder.buildCarMesh(spec.bodyStyle, r.paintHex, r.rimHex, r.underglowHex, r.liveryIndex, includeWheels = false)
             }
 
             Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, wp.x, wp.y + 0.05f, wp.z)
+            Matrix.translateM(modelMatrix, 0, wp.x, wp.y + 0.02f, wp.z)
             Matrix.rotateM(modelMatrix, 0, yawDeg - slipDeg, 0f, 1f, 0f)
             Matrix.rotateM(modelMatrix, 0, -bankDeg + rollDeg, 0f, 0f, 1f)
             Matrix.rotateM(modelMatrix, 0, pitchDeg, 1f, 0f, 0f)
 
+            val carTransform = modelMatrix.copyOf()
             if (r.wreckTimer > 0f) {
-                drawMeshTinted(mesh, modelMatrix, 0.22f, 0.14f, 0.12f, 0.95f)
+                drawMeshTinted(mesh, carTransform, 0.22f, 0.14f, 0.12f, 0.95f)
             } else if (r.hitFlash > 0.25f) {
-                drawMeshTinted(mesh, modelMatrix, 1f, 0.42f, 0.25f, 1f)
+                drawMeshTinted(mesh, carTransform, 1f, 0.42f, 0.25f, 1f)
             } else {
-                drawMesh(mesh, modelMatrix)
+                drawMesh(mesh, carTransform)
             }
+            // Draw 4 live rolling wheels with front steering angle!
+            drawCarWheels(spec.bodyStyle, r.rimHex, carTransform, spinRad = r.wheelSpinRad, steerDeg = frontSteerDeg)
 
             // Dynamic glowing brake lights when braking or drifting
             if (r.brakingNow && cube != null) {

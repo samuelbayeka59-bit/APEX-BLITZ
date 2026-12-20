@@ -193,15 +193,30 @@ class AppViewModel(
         _currentScreen.value = screen
     }
 
+    fun quitRace() {
+        val room = (activeRoomState.value as? UiState.Success)?.data
+        val roomIdToLeave = _activeRaceConfig.value?.onlineRoomId ?: room?.id ?: _activeRoomId.value
+        val wasOnline = _activeRaceConfig.value?.onlineRoomId != null || _activeRoomId.value != null
+        matchmakingJob?.cancel()
+        matchmakingJob = null
+        _matchmakingActive.value = false
+        _matchmakingSeats.value = emptyList()
+        _activeRaceConfig.value = null
+        _activeRoomId.value = null
+        audioEngine.stopEngine()
+        audioEngine.startMenuMusic()
+        _currentScreen.value = if (wasOnline) AppScreen.HOME else _previousScreen.value
+        if (room != null && roomIdToLeave != null) {
+            viewModelScope.launch {
+                runCatching { repository.leaveOnlineRoom(currentUserId, room) }
+            }
+        }
+    }
+
     fun navigateBack() {
         audioEngine.playUiClick()
         when (_currentScreen.value) {
-            AppScreen.RACE -> {
-                _activeRaceConfig.value = null
-                audioEngine.stopEngine()
-                audioEngine.startMenuMusic()
-                _currentScreen.value = _previousScreen.value
-            }
+            AppScreen.RACE -> quitRace()
             AppScreen.CAREER, AppScreen.GARAGE, AppScreen.MULTIPLAYER -> {
                 _currentScreen.value = AppScreen.HOME
             }
