@@ -260,6 +260,67 @@ class TrackGeometry(val trackId: TrackId) {
         return sample.pos + sample.right * (lateralOffset * roadHalfWidth) + sample.up * heightOffset
     }
 
+    data class TrackProjection(
+        val s: Float,
+        val lateralNorm: Float, // -1..+1 relative to roadHalfWidth (may exceed ±1 outside barrier)
+        val lateralMeters: Float,
+        val sample: TrackSample
+    )
+
+    /** Fast local projection of a world (x, z) point onto the track centerline for true manual driving physics. */
+    fun projectOntoTrack(worldX: Float, worldZ: Float, hintDist: Float): TrackProjection {
+        val n = samples.size
+        var h = hintDist % totalLength
+        if (h < 0f) h += totalLength
+        val approxIdx = ((h / totalLength) * n).toInt().coerceIn(0, n - 1)
+        val searchHalf = 22
+
+        var bestIdx = approxIdx
+        var bestDistSq = Float.MAX_VALUE
+        for (offset in -searchHalf..searchHalf) {
+            val idx = ((approxIdx + offset) % n + n) % n
+            val p = samples[idx].pos
+            val dx = worldX - p.x
+            val dz = worldZ - p.z
+            val d2 = dx * dx + dz * dz
+            if (d2 < bestDistSq) {
+                bestDistSq = d2
+                bestIdx = idx
+            }
+        }
+        // Fallback full scan only if car jumped very far from hint
+        if (bestDistSq > 1600f) {
+            for (i in 0 until n) {
+                val p = samples[i].pos
+                val dx = worldX - p.x
+                val dz = worldZ - p.z
+                val d2 = dx * dx + dz * dz
+                if (d2 < bestDistSq) {
+                    bestDistSq = d2
+                    bestIdx = i
+                }
+            }
+        }
+
+        val a = samples[bestIdx]
+        val next = samples[(bestIdx + 1) % n]
+        val segLen = ((if (bestIdx == n - 1) totalLength - a.s else next.s - a.s)).coerceAtLeast(0.5f)
+        val flatFwd = Vec3(a.forward.x, 0f, a.forward.z).normalized()
+        val relX = worldX - a.pos.x
+        val relZ = worldZ - a.pos.z
+        val along = (relX * flatFwd.x + relZ * flatFwd.z).coerceIn(-segLen, segLen)
+        val sDist = ((a.s + along) % totalLength + totalLength) % totalLength
+        val interp = sampleAtDistance(sDist)
+        val flatRight = Vec3(interp.right.x, 0f, interp.right.z).normalized()
+        val latMeters = (worldX - interp.pos.x) * flatRight.x + (worldZ - interp.pos.z) * flatRight.z
+        return TrackProjection(
+            s = sDist,
+            lateralNorm = latMeters / roadHalfWidth,
+            lateralMeters = latMeters,
+            sample = interp
+        )
+    }
+
     private fun catmullRom(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: Float): Vec3 {
         val t2 = t * t
         val t3 = t2 * t

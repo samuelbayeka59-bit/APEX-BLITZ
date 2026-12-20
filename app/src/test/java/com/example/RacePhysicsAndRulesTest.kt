@@ -49,7 +49,7 @@ class RacePhysicsAndRulesTest {
 
     @Test
     fun gradualLaunchStartsSlowAndBuildsProgressively() {
-        val engine = buildEngine(requiresInternet = false)
+        val engine = buildEngine(requiresInternet = false, isFriendlyRace = true)
         engine.raceStarted = true
         engine.countdownTimer = 0f
 
@@ -60,11 +60,11 @@ class RacePhysicsAndRulesTest {
         val speedAfter1sKmh = engine.player.speedMs * 3.6f
         assertTrue("1s speed should be calm & progressive (was $speedAfter1sKmh km/h)", speedAfter1sKmh in 5f..35f)
 
-        // Advance 5.0 more seconds (total 6.0s)
-        repeat(150) { engine.step(1f / 30f) }
-        val speedAfter6sKmh = engine.player.speedMs * 3.6f
-        assertTrue("6s speed should climb significantly higher than 1s ($speedAfter6sKmh vs $speedAfter1sKmh)", speedAfter6sKmh > speedAfter1sKmh + 40f)
-        assertTrue("Starter car speed stays realistic under 220 km/h (was $speedAfter6sKmh)", speedAfter6sKmh < 220f)
+        // Advance 2.0 more seconds (total 3.0s, still on the opening straight before curve)
+        repeat(60) { engine.step(1f / 30f) }
+        val speedAfter3sKmh = engine.player.speedMs * 3.6f
+        assertTrue("3s speed should climb smoothly higher than 1s ($speedAfter3sKmh vs $speedAfter1sKmh)", speedAfter3sKmh > speedAfter1sKmh + 25f)
+        assertTrue("Starter car speed stays realistic under 220 km/h (was $speedAfter3sKmh)", speedAfter3sKmh < 220f)
     }
 
     @Test
@@ -118,12 +118,54 @@ class RacePhysicsAndRulesTest {
 
         engine.forfeitOffline()
         val snap = engine.snapshot()
+        val outcome = snap.outcome
 
         assertTrue(snap.finished)
         assertFalse(engine.isPlayerLockedOffline)
-        assertNotNull(snap.outcome)
-        assertTrue(snap.outcome!!.forfeitedOffline)
-        assertEquals(engine.racers.size, snap.outcome!!.position)
+        assertNotNull(outcome)
+        assertTrue(outcome?.forfeitedOffline == true)
+        assertEquals(engine.racers.size, outcome?.position)
+    }
+
+    @Test
+    fun noAutoSteerDrivingStraightKeepsHeadingConstant() {
+        val engine = buildEngine(requiresInternet = false)
+        engine.raceStarted = true
+        engine.countdownTimer = 0f
+        engine.steerLeftHeld = false
+        engine.steerRightHeld = false
+
+        val initialHeading = engine.player.headingRad
+        // Drive straight for 2 seconds without touching steering (before any curved corner wall hit)
+        repeat(60) { engine.step(1f / 30f) }
+
+        assertEquals("Steering input must stay zero when untouched", 0f, engine.player.steeringInput, 0.001f)
+        assertEquals("Car must NOT auto-steer when player lets go", initialHeading, engine.player.headingRad, 0.02f)
+    }
+
+    @Test
+    fun solidCarCollisionSeparatesOverlappingCars() {
+        val engine = buildEngine(requiresInternet = false)
+        engine.raceStarted = true
+        engine.countdownTimer = 0f
+
+        val a = engine.player
+        val b = engine.racers.first { !it.isPlayer }
+        // Place cars overlapping side-by-side at the same track position
+        b.worldX = a.worldX + 0.6f
+        b.worldZ = a.worldZ
+        b.velX = -6f
+        b.velZ = 20f
+        a.velX = 6f
+        a.velZ = 20f
+        a.speedMs = 21f
+        b.speedMs = 21f
+
+        val beforeDist = kotlin.math.hypot((b.worldX - a.worldX).toDouble(), (b.worldZ - a.worldZ).toDouble()).toFloat()
+        engine.step(1f / 60f)
+        val afterDist = kotlin.math.hypot((b.worldX - a.worldX).toDouble(), (b.worldZ - a.worldZ).toDouble()).toFloat()
+
+        assertTrue("Solid collision MUST separate overlapping cars (before=$beforeDist, after=$afterDist)", afterDist > beforeDist + 0.8f)
     }
 
     @Test

@@ -8,11 +8,14 @@ import com.example.data.OwnedCar
 import com.example.data.PowerUpType
 import com.example.data.TimeOfDayWeather
 import com.example.data.TrackId
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.PI
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -27,6 +30,7 @@ class Race3DRenderer(
 
     private var litProgram = 0
     private var skyProgram = 0
+    private var particleProgram = 0
 
     // Lit shader handles
     private var aPos = 0; private var aNormal = 0; private var aColor = 0; private var aEmissive = 0
@@ -37,6 +41,11 @@ class Race3DRenderer(
     // Sky shader handles
     private var sPos = 0; private var sMVP = 0
     private var sZenith = 0; private var sHorizon = 0; private var sGlow = 0
+
+    // Soft billboard particle shader handles
+    private var pPos = 0; private var pUV = 0; private var pMVP = 0
+    private var pColor = 0; private var pKind = 0
+    private var quadBuf: FloatBuffer? = null
 
     private var trackMesh: GlMesh? = null
     private var structuresMesh: GlMesh? = null
@@ -77,6 +86,7 @@ class Race3DRenderer(
 
         litProgram = GlShaders.createLitProgram()
         skyProgram = GlShaders.createSkyProgram()
+        particleProgram = GlShaders.createParticleProgram()
 
         aPos = GLES20.glGetAttribLocation(litProgram, "aPosition")
         aNormal = GLES20.glGetAttribLocation(litProgram, "aNormal")
@@ -97,6 +107,26 @@ class Race3DRenderer(
         sZenith = GLES20.glGetUniformLocation(skyProgram, "uZenithColor")
         sHorizon = GLES20.glGetUniformLocation(skyProgram, "uHorizonColor")
         sGlow = GLES20.glGetUniformLocation(skyProgram, "uGlowColor")
+
+        pPos = GLES20.glGetAttribLocation(particleProgram, "aPosition")
+        pUV = GLES20.glGetAttribLocation(particleProgram, "aUV")
+        pMVP = GLES20.glGetUniformLocation(particleProgram, "uMVPMatrix")
+        pColor = GLES20.glGetUniformLocation(particleProgram, "uColor")
+        pKind = GLES20.glGetUniformLocation(particleProgram, "uKind")
+
+        // Reusable unit billboard quad (x, y, z, u, v) for soft smoke/ember/spark rendering
+        val qData = floatArrayOf(
+            -0.5f, -0.5f, 0f, 0f, 0f,
+             0.5f, -0.5f, 0f, 1f, 0f,
+             0.5f,  0.5f, 0f, 1f, 1f,
+            -0.5f, -0.5f, 0f, 0f, 0f,
+             0.5f,  0.5f, 0f, 1f, 1f,
+            -0.5f,  0.5f, 0f, 0f, 1f
+        )
+        quadBuf = ByteBuffer.allocateDirect(qData.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply {
+            put(qData)
+            position(0)
+        }
 
         // Prebuild all 8 distinct 3D power-up emblem meshes!
         PowerUpType.entries.forEach { t -> powerUpMeshes[t] = MeshBuilder.buildPowerUpMesh(t) }
@@ -207,24 +237,32 @@ class Race3DRenderer(
 
     private fun renderRaceScene(engine: RaceEngine, track: TrackGeometry) {
         val p = engine.player
-        val pSample = track.sampleAtDistance(p.totalDistance)
-        val pPos = pSample.pos + pSample.right * (p.lateral * track.roadHalfWidth)
+        val pSample = track.sampleAtDistance(p.lastTrackS)
+        val pPos = Vec3(p.worldX, p.worldY, p.worldZ)
+        val pFwd = Vec3(sin(p.headingRad), 0f, cos(p.headingRad))
+        val pRight = Vec3(-cos(p.headingRad), 0f, sin(p.headingRad))
+        val upVec = Vec3(0f, 1f, 0f)
 
-        // Closer cinematic Blur-style chase camera so sculpted 3D cars fill the frame cleanly
+        // Closer cinematic Blur-style chase camera tracking the car's TRUE world heading!
         val aspect = viewportW.toFloat() / viewportH.toFloat()
         val speedNorm = (p.speedMs / 75f).coerceIn(0f, 1.35f)
-        val baseFov = if (aspect < 1f) 62f else 52f
-        val fov = baseFov + speedNorm * 8f + (if (p.nitroTimer > 0f) 9f else 0f)
+        val baseFov = if (aspect < 1f) 60f else 50f
+        val fov = baseFov + speedNorm * 8f + (if (p.nitroTimer > 0f) 8f else 0f)
         Matrix.perspectiveM(projMatrix, 0, fov, aspect, 0.35f, 460f)
 
-        val camDistBack = (if (pSample.inTunnel) 5.65f else 6.25f) + (if (p.nitroTimer > 0f) 0.95f else 0f)
-        val camHeight = (if (pSample.inTunnel) 2.20f else 2.48f) + (if (aspect < 1f) 0.38f else 0f)
-        val desiredCam = pPos - pSample.forward * camDistBack + pSample.up * camHeight + pSample.right * (-p.steeringInput * 0.55f)
-        val desiredLook = pPos + pSample.forward * 18f + pSample.up * 1.05f + pSample.right * (p.steeringInput * 0.62f)
+        val camDistBack = (if (pSample.inTunnel) 5.25f else 5.85f) + (if (p.nitroTimer > 0f) 0.75f else 0f)
+        val camHeight = (if (pSample.inTunnel) 2.02f else 2.22f) + (if (aspect < 1f) 0.35f else 0f)
+        val desiredCam = pPos - pFwd * camDistBack + upVec * camHeight + pRight * (-p.steeringInput * 0.42f)
+        val desiredLook = pPos + pFwd * 16f + upVec * 0.96f + pRight * (p.steeringInput * 0.35f)
 
-        val lerp = 0.24f
-        smoothCamPos = smoothCamPos * (1f - lerp) + desiredCam * lerp
-        smoothLookAt = smoothLookAt * (1f - lerp) + desiredLook * lerp
+        val lerp = 0.20f
+        if ((smoothCamPos - desiredCam).length() > 40f) {
+            smoothCamPos = desiredCam
+            smoothLookAt = desiredLook
+        } else {
+            smoothCamPos = smoothCamPos * (1f - lerp) + desiredCam * lerp
+            smoothLookAt = smoothLookAt * (1f - lerp) + desiredLook * lerp
+        }
 
         val shake = engine.shakeIntensity * 0.45f
         val sx = if (shake > 0.01f) (Random.nextFloat() - 0.5f) * shake else 0f
@@ -333,23 +371,24 @@ class Race3DRenderer(
             drawMeshTinted(ring, modelMatrix, engine.shockwaveColor[0], engine.shockwaveColor[1], engine.shockwaveColor[2], (1f - t) * 0.9f)
         }
 
-        // Draw all sculpted 3D cars with natural steering, body roll, pitch, damage effects & overhead pseudo labels!
+        // Draw all sculpted 3D cars in TRUE WORLD SPACE (zero track rail-snapping, zero orange hit saturation!)
         val reticles = ArrayList<TargetReticleHud>()
         val nameTags = ArrayList<NameTagHud>()
         val targetAhead = engine.findTargetAhead(p)
         for (r in engine.racers) {
-            val s = track.sampleAtDistance(r.totalDistance)
-            val wp = s.pos + s.right * (r.lateral * track.roadHalfWidth)
-            val yawDeg = Math.toDegrees(atan2(s.forward.x, s.forward.z).toDouble()).toFloat()
+            val s = track.sampleAtDistance(r.lastTrackS)
+            val wp = Vec3(r.worldX, r.worldY, r.worldZ)
+            val carFwd = Vec3(sin(r.headingRad), 0f, cos(r.headingRad))
+            val yawDeg = Math.toDegrees(r.headingRad.toDouble()).toFloat()
 
-            // Planted grip yaw: front tires visibly steer into corners while chassis stays grounded (no ice skating!)
-            val slipDeg = Math.toDegrees((r.driftSlip * 0.45f + r.steeringInput * 0.095f).toDouble()).toFloat()
-            val frontSteerDeg = -(r.steeringInput * 26f)
+            // True steering wheels angle directly reflects bicycle model steerAngleRad!
+            val frontSteerDeg = -Math.toDegrees(r.steerAngleRad.toDouble()).toFloat().coerceIn(-28f, 28f)
+            val driftVisualDeg = -Math.toDegrees((r.driftSlip * 0.55f).toDouble()).toFloat()
             val bankDeg = Math.toDegrees(s.bank.toDouble()).toFloat()
             val dmgRatio = (1f - (r.integrity / r.maxIntegrity)).coerceIn(0f, 1f)
-            val wobble = if (r.damageWobble > 0.01f) sin(timeSec * 36f) * r.damageWobble * 4.5f else 0f
-            val rollDeg = (r.steeringInput * 2.6f) + (dmgRatio * 2.8f) + wobble
-            val pitchDeg = (if (r.nitroTimer > 0f) -1.9f else if (r.brakingNow) 2.1f else 0f) + (if (r.wreckTimer > 0f) -6f else 0f)
+            val wobble = if (r.damageWobble > 0.01f) sin(timeSec * 36f) * r.damageWobble * 3.8f else 0f
+            val rollDeg = (r.steeringInput * 2.5f) + (dmgRatio * 2.4f) + wobble
+            val pitchDeg = (if (r.nitroTimer > 0f) -1.8f else if (r.brakingNow) 2.2f else 0f) + (if (r.wreckTimer > 0f) -6f else 0f)
 
             val spec = GameCatalog.carById(r.carModelId)
             val key = "${spec.id}|${r.paintHex}|${r.rimHex}|${r.underglowHex}|${r.liveryIndex}"
@@ -359,42 +398,28 @@ class Race3DRenderer(
 
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, wp.x, wp.y + 0.02f, wp.z)
-            Matrix.rotateM(modelMatrix, 0, yawDeg - slipDeg, 0f, 1f, 0f)
+            Matrix.rotateM(modelMatrix, 0, yawDeg + driftVisualDeg, 0f, 1f, 0f)
             Matrix.rotateM(modelMatrix, 0, -bankDeg + rollDeg, 0f, 0f, 1f)
             Matrix.rotateM(modelMatrix, 0, pitchDeg, 1f, 0f, 0f)
 
             val carTransform = modelMatrix.copyOf()
             if (r.wreckTimer > 0f) {
-                drawMeshTinted(mesh, carTransform, 0.22f, 0.14f, 0.12f, 0.95f)
-            } else if (r.hitFlash > 0.25f) {
-                drawMeshTinted(mesh, carTransform, 1f, 0.42f, 0.25f, 1f)
+                drawMeshTinted(mesh, carTransform, 0.18f, 0.14f, 0.12f, 0.96f)
             } else {
+                // Keep real glossy automotive paint on collisions (zero flat orange full-car tint!)
                 drawMesh(mesh, carTransform)
             }
-            // Draw 4 live rolling wheels with front steering angle!
+            // Draw 4 live spinning wheels with real front steering angle!
             drawCarWheels(spec.bodyStyle, r.rimHex, carTransform, spinRad = r.wheelSpinRad, steerDeg = frontSteerDeg)
 
             // Dynamic glowing brake lights when braking or drifting
             if (r.brakingNow && cube != null) {
-                val bPos = wp - s.forward * 2.38f + s.up * 0.72f
+                val bPos = wp - carFwd * 2.34f + Vec3(0f, 0.72f, 0f)
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, bPos.x, bPos.y, bPos.z)
-                Matrix.rotateM(modelMatrix, 0, yawDeg - slipDeg, 0f, 1f, 0f)
-                Matrix.scaleM(modelMatrix, 0, 1.85f, 0.22f, 0.16f)
-                drawMeshTinted(cube, modelMatrix, 1f, 0.08f, 0.12f, 0.95f)
-            }
-
-            // Nitro exhaust twin flames
-            if (r.nitroTimer > 0f && cube != null) {
-                for (ex in listOf(-0.46f, 0.46f)) {
-                    val fPos = wp - s.forward * 2.95f + s.right * ex + s.up * 0.44f
-                    Matrix.setIdentityM(modelMatrix, 0)
-                    Matrix.translateM(modelMatrix, 0, fPos.x, fPos.y, fPos.z)
-                    Matrix.rotateM(modelMatrix, 0, yawDeg - slipDeg, 0f, 1f, 0f)
-                    val flameLen = 1.6f + Random.nextFloat() * 1.45f
-                    Matrix.scaleM(modelMatrix, 0, 0.32f, 0.24f, flameLen)
-                    drawMeshTinted(cube, modelMatrix, 0.0f, 0.95f, 1.0f, 0.92f)
-                }
+                Matrix.rotateM(modelMatrix, 0, yawDeg + driftVisualDeg, 0f, 1f, 0f)
+                Matrix.scaleM(modelMatrix, 0, 1.75f, 0.14f, 0.10f)
+                drawMeshTinted(cube, modelMatrix, 1f, 0.08f, 0.12f, 0.96f)
             }
 
             // Shield dome
@@ -435,31 +460,95 @@ class Race3DRenderer(
         engine.latestReticles = reticles
         engine.latestNameTags = nameTags
 
-        // 3D Rain streaks (respect custom weather override!)
+        // 3D Rain streaks positioned relative to camera forward direction!
         val showRain = if (weather == TimeOfDayWeather.AUTO) track.trackId.hasRain else weather.isRain
         if (showRain && !pSample.inTunnel && cube != null) {
-            val drops = if (weather == TimeOfDayWeather.STORM) 64 else 42
+            val drops = if (weather == TimeOfDayWeather.STORM) 64 else 40
             for (i in 0 until drops) {
-                val rx = smoothCamPos.x + ((Random.nextFloat() - 0.5f) * 32f)
-                val ry = smoothCamPos.y + ((Random.nextFloat() - 0.1f) * 16f)
-                val rz = smoothCamPos.z + (Random.nextFloat() * 32f)
+                val lat = (Random.nextFloat() - 0.5f) * 28f
+                val ahead = 4f + Random.nextFloat() * 28f
+                val rp = smoothCamPos + pFwd * ahead + pRight * lat + Vec3(0f, (Random.nextFloat() - 0.15f) * 14f, 0f)
                 Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, rx, ry, rz)
-                Matrix.scaleM(modelMatrix, 0, 0.04f, 1.35f, 0.04f)
-                drawMeshTinted(cube, modelMatrix, 0.65f, 0.85f, 1.0f, 0.42f)
+                Matrix.translateM(modelMatrix, 0, rp.x, rp.y, rp.z)
+                Matrix.scaleM(modelMatrix, 0, 0.03f, 1.25f, 0.03f)
+                drawMeshTinted(cube, modelMatrix, 0.65f, 0.85f, 1.0f, 0.36f)
             }
         }
 
-        // Particles (sparks, debris, smoke, fire, explosions!)
-        if (cube != null) {
-            for (pt in engine.particles) {
-                val alpha = (pt.life / pt.maxLife).coerceIn(0f, 1f)
-                Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, pt.x, pt.y, pt.z)
-                Matrix.scaleM(modelMatrix, 0, pt.size * (0.4f + alpha * 0.6f), pt.size * (0.4f + alpha * 0.6f), pt.size * (0.4f + alpha * 0.6f))
-                drawMeshTinted(cube, modelMatrix, pt.r, pt.g, pt.b, alpha)
+        // Soft camera-facing radial billboard smoke puffs, fiery embers & thin spark streaks!
+        drawBillboardParticles(engine)
+    }
+
+    private fun drawBillboardParticles(engine: RaceEngine) {
+        val buf = quadBuf ?: return
+        val hasNitro = engine.racers.any { it.nitroTimer > 0f }
+        if (engine.particles.isEmpty() && !hasNitro) return
+
+        // Camera basis vectors extracted from row-major viewMatrix (OpenGL column-major storage)
+        val camRightX = viewMatrix[0]; val camRightY = viewMatrix[4]; val camRightZ = viewMatrix[8]
+        val camUpX = viewMatrix[1]; val camUpY = viewMatrix[5]; val camUpZ = viewMatrix[9]
+        val camFwdX = viewMatrix[2]; val camFwdY = viewMatrix[6]; val camFwdZ = viewMatrix[10]
+
+        GLES20.glUseProgram(particleProgram)
+        GLES20.glDepthMask(false)
+
+        buf.position(0)
+        GLES20.glEnableVertexAttribArray(pPos)
+        GLES20.glVertexAttribPointer(pPos, 3, GLES20.GL_FLOAT, false, 20, buf)
+        buf.position(3)
+        GLES20.glEnableVertexAttribArray(pUV)
+        GLES20.glVertexAttribPointer(pUV, 2, GLES20.GL_FLOAT, false, 20, buf)
+
+        val bill = FloatArray(16)
+        fun renderOne(x: Float, y: Float, z: Float, sx: Float, sy: Float, r: Float, g: Float, b: Float, a: Float, kind: Float) {
+            bill[0] = camRightX * sx; bill[1] = camRightY * sx; bill[2] = camRightZ * sx; bill[3] = 0f
+            bill[4] = camUpX * sy;    bill[5] = camUpY * sy;    bill[6] = camUpZ * sy;    bill[7] = 0f
+            bill[8] = camFwdX;        bill[9] = camFwdY;        bill[10] = camFwdZ;       bill[11] = 0f
+            bill[12] = x;             bill[13] = y;             bill[14] = z;             bill[15] = 1f
+            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, bill, 0)
+            GLES20.glUniformMatrix4fv(pMVP, 1, false, mvpMatrix, 0)
+            GLES20.glUniform4f(pColor, r, g, b, a)
+            GLES20.glUniform1f(pKind, kind)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+        }
+
+        // Pass 1: Soft translucent wispy smoke (normal alpha blending)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        for (pt in engine.particles) {
+            if (pt.kind != 0) continue
+            val t = (pt.life / pt.maxLife).coerceIn(0f, 1f)
+            val fade = t * (1f - (1f - t) * 0.4f)
+            renderOne(pt.x, pt.y, pt.z, pt.size, pt.size, pt.r, pt.g, pt.b, pt.alpha * fade, 0f)
+        }
+
+        // Pass 2: Additive glow for embers, nitro plumes & thin bright metal spark streaks
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
+        for (r in engine.racers) {
+            if (r.nitroTimer <= 0f) continue
+            val fx = sin(r.headingRad); val fz = cos(r.headingRad)
+            val rx = -cos(r.headingRad); val rz = sin(r.headingRad)
+            for (ex in listOf(-0.42f, 0.42f)) {
+                val px = r.worldX - fx * 2.48f + rx * ex
+                val py = r.worldY + 0.42f
+                val pz = r.worldZ - fz * 2.48f + rz * ex
+                val sz = 0.58f + Random.nextFloat() * 0.34f
+                renderOne(px, py, pz, sz, sz * 0.72f, 0.05f, 0.85f, 1.0f, 0.78f, 1f)
             }
         }
+        for (pt in engine.particles) {
+            if (pt.kind == 0) continue
+            val t = (pt.life / pt.maxLife).coerceIn(0f, 1f)
+            if (pt.kind == 2) {
+                renderOne(pt.x, pt.y, pt.z, pt.size * 2.8f, pt.size * 0.75f, pt.r, pt.g, pt.b, pt.alpha * t, 2f)
+            } else {
+                renderOne(pt.x, pt.y, pt.z, pt.size, pt.size, pt.r, pt.g, pt.b, pt.alpha * t, 1f)
+            }
+        }
+
+        GLES20.glDisableVertexAttribArray(pPos)
+        GLES20.glDisableVertexAttribArray(pUV)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glDepthMask(true)
     }
 
     private fun drawSky(trackId: TrackId, camPos: Vec3, weather: TimeOfDayWeather = TimeOfDayWeather.AUTO) {

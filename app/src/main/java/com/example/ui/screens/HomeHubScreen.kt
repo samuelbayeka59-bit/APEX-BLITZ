@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
@@ -43,6 +44,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -107,6 +110,7 @@ fun HomeHubScreen(
     val paintColor = parseHexColor(ownedCar.paintHex, NeonCyan)
 
     var selectedTrackForLaunch by remember { mutableStateOf<TrackId?>(null) }
+    var showEditPseudoDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -159,13 +163,29 @@ fun HomeHubScreen(
                         }
                     }
                 }
-                Text(
-                    text = "Pilote : ${profile.displayName} • Niv. ${profile.level}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { showEditPseudoDialog = true }
+                        .padding(vertical = 2.dp, horizontal = 2.dp)
+                        .testTag("edit_pseudo_button"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        text = "Pilote : ${profile.displayName} • Niv. ${profile.level}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Icon(
+                        imageVector = Icons.Filled.Edit,
+                        contentDescription = "Modifier le pseudo",
+                        tint = NeonCyan,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
             }
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -483,6 +503,86 @@ fun HomeHubScreen(
             }
         )
     }
+
+    if (showEditPseudoDialog) {
+        EditPseudoDialog(
+            currentName = profile.displayName,
+            onDismiss = { showEditPseudoDialog = false },
+            onSave = { newName ->
+                showEditPseudoDialog = false
+                viewModel.updatePlayerDisplayName(newName)
+            }
+        )
+    }
+}
+
+@Composable
+private fun EditPseudoDialog(
+    currentName: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    var text by remember(currentName) { mutableStateOf(currentName) }
+    val trimmed = text.trim()
+    val valid = trimmed.length in 3..20
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CarbonElevated,
+        title = {
+            Text(
+                text = "MODIFIER MON PSEUDO",
+                style = MaterialTheme.typography.titleMedium,
+                color = NeonCyan
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Votre nouveau pseudo sera synchronisé dans ce jeu et sur tous vos autres jeux liés au compte.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { if (it.length <= 20) text = it },
+                    singleLine = true,
+                    label = { Text("Nouveau pseudo") },
+                    supportingText = {
+                        Text(
+                            text = if (valid) "${trimmed.length}/20 caractères" else "Entre 3 et 20 caractères",
+                            color = if (valid) TextMuted else NitroAmber
+                        )
+                    },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = NeonCyan,
+                        unfocusedBorderColor = CarbonBorder,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary,
+                        cursorColor = NeonCyan
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("edit_pseudo_input")
+                )
+            }
+        },
+        confirmButton = {
+            NeonActionButton(
+                text = "ENREGISTRER",
+                icon = Icons.Filled.Check,
+                accent = NeonEmerald,
+                secondaryAccent = NeonCyan,
+                testTag = "save_pseudo_button",
+                onClick = { if (valid) onSave(trimmed) }
+            )
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Annuler", color = TextSecondary)
+            }
+        }
+    )
 }
 
 @Composable

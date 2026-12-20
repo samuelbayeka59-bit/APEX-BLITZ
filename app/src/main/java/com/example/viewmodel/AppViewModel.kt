@@ -792,6 +792,26 @@ class AppViewModel(
         }
     }
 
+    fun updatePlayerDisplayName(newName: String) {
+        val clean = newName.trim().take(20)
+        if (clean.length < 3) {
+            _statusMessage.value = "Le pseudo doit contenir au moins 3 caractères."
+            return
+        }
+        viewModelScope.launch {
+            _isBusy.value = true
+            repository.updateDisplayName(currentUserId, clean)
+                .onSuccess {
+                    audioEngine.playPurchaseChime()
+                    _statusMessage.value = "Pseudo mis à jour : $clean (synchronisé sur tous vos jeux)"
+                }
+                .onFailure {
+                    _statusMessage.value = "Impossible de modifier le pseudo. Vérifiez votre connexion."
+                }
+            _isBusy.value = false
+        }
+    }
+
     private suspend fun unwrapOrRethrow(
         error: Throwable,
         tag: String,

@@ -9,8 +9,11 @@ import com.example.data.RaceStandingEntry
 import com.example.data.RacerNameGenerator
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.math.tan
 import kotlin.random.Random
 
 data class PowerUpSlot(
@@ -35,6 +38,16 @@ class RacerEntity(
     var maxIntegrity: Float,
     var nitroBoostBonus: Float = 1.0f
 ) {
+    // True world-space vehicle state (ZERO rail-snapping or auto-steering!)
+    var worldX: Float = 0f
+    var worldZ: Float = 0f
+    var velX: Float = 0f
+    var velZ: Float = 0f
+    var headingRad: Float = 0f
+    var steerAngleRad: Float = 0f
+    var lastTrackS: Float = 0f
+    var worldY: Float = 0f
+
     var totalDistance: Float = 0f
     var lateral: Float = 0f // -1 (LEFT) .. +1 (RIGHT)
     var speedMs: Float = 0f
@@ -98,7 +111,10 @@ class ParticleEntity(
     var size: Float,
     var life: Float,
     var maxLife: Float,
-    var gravity: Float = 14f
+    var gravity: Float = 14f,
+    var kind: Int = 0, // 0 = soft wispy smoke, 1 = fiery ember/glow, 2 = bright spark streak
+    var alpha: Float = 0.35f,
+    var growRate: Float = 0f
 )
 
 data class TargetReticleHud(
@@ -225,6 +241,7 @@ class RaceEngine(
         )
         player.totalDistance = 6f
         player.lateral = 0f
+        placeOnTrackWorld(player)
         racers.add(player)
 
         // Friendly mode ("Amical"): ZERO bots! Only player + real accepted friends synced via Firestore.
@@ -273,6 +290,7 @@ class RaceEngine(
                     ent.lateral = col
                     ent.aiTargetLane = col
                     ent.aiSkill = 0.86f + i * 0.019f
+                    placeOnTrackWorld(ent)
                     racers.add(ent)
                 }
             } else {
@@ -308,10 +326,31 @@ class RaceEngine(
                     ent.lateral = col
                     ent.aiTargetLane = col
                     ent.aiSkill = 0.86f + i * 0.019f
+                    placeOnTrackWorld(ent)
                     racers.add(ent)
                 }
             }
         }
+    }
+
+    private fun placeOnTrackWorld(r: RacerEntity) {
+        val s = track.sampleAtDistance(r.totalDistance)
+        val p = s.pos + s.right * (r.lateral * track.roadHalfWidth)
+        r.worldX = p.x
+        r.worldZ = p.z
+        r.worldY = p.y
+        r.headingRad = atan2(s.forward.x, s.forward.z)
+        r.steerAngleRad = 0f
+        r.velX = sin(r.headingRad) * r.speedMs
+        r.velZ = cos(r.headingRad) * r.speedMs
+        r.lastTrackS = modDist(r.totalDistance)
+    }
+
+    private fun wrapAngle(a: Float): Float {
+        var r = a
+        while (r > PI.toFloat()) r -= (2f * PI.toFloat())
+        while (r < -PI.toFloat()) r += (2f * PI.toFloat())
+        return r
     }
 
     /** Replaces AI bots with real remote humans from Firestore while keeping the grid at exactly 10 racers. */
@@ -350,6 +389,7 @@ class RaceEngine(
                 ent.shieldTimer = if (r.shieldActive) 2.5f else 0f
                 ent.finished = r.finished
                 ent.finishTimeMs = r.finishTimeMs
+                placeOnTrackWorld(ent)
                 racers.add(ent)
             } else if (existing.isRemoteOnline) {
                 existing.remoteTargetDist = r.progress.toFloat() * track.totalLength
@@ -409,6 +449,7 @@ class RaceEngine(
                 r.totalDistance += (r.remoteTargetDist - r.totalDistance) * (dt * 8f).coerceAtMost(1f)
                 r.lateral += (r.remoteTargetLateral - r.lateral) * (dt * 8f).coerceAtMost(1f)
                 r.speedMs += (r.remoteTargetSpeed - r.speedMs) * (dt * 8f).coerceAtMost(1f)
+                placeOnTrackWorld(r)
                 r.wheelSpinRad += (r.speedMs * dt) / 0.37f
                 r.lap = (1 + (r.totalDistance / track.totalLength).toInt()).coerceIn(1, config.laps)
                 if (r.shieldTimer > 0f) r.shieldTimer -= dt
@@ -436,6 +477,7 @@ class RaceEngine(
                     r.shieldTimer = 2.2f
                     r.speedMs = 14f
                     r.lateral = 0f
+                    placeOnTrackWorld(r)
                     if (r.isPlayer) addFanBonus("RELANCE", 0)
                 }
                 emitDamageSmoke(r, dt)
@@ -449,23 +491,25 @@ class RaceEngine(
             if (r.bargeFlash > 0f) r.bargeFlash = (r.bargeFlash - dt).coerceAtLeast(0f)
             r.brakingNow = false
 
-            val trackSample = track.sampleAtDistance(r.totalDistance)
-
+            val isDriftingNow: Boolean
             if (r.isPlayer) {
                 val targetSteer = if (useTiltControls) {
                     tiltSteerValue.coerceIn(-1f, 1f)
                 } else {
                     (if (steerRightHeld) 1f else 0f) - (if (steerLeftHeld) 1f else 0f)
                 }
-                // Smooth, planted steering response
-                r.steeringInput += (targetSteer - r.steeringInput) * (dt * 12f).coerceAtMost(1f)
+                // Crisp manual steering wheel response (returns cleanly to 0 when released!)
+                val steerResp = if (abs(targetSteer) > 0.05f) 9.5f else 11.5f
+                r.steeringInput += (targetSteer - r.steeringInput) * (dt * steerResp).coerceAtMost(1f)
+                if (abs(targetSteer) < 0.01f && abs(r.steeringInput) < 0.01f) r.steeringInput = 0f
 
-                val drifting = driftHeld && r.speedMs > 18f && abs(r.steeringInput) > 0.18f && !player.finished
+                isDriftingNow = driftHeld && r.speedMs > 18f && abs(r.steeringInput) > 0.18f && !player.finished
                 r.brakingNow = driftHeld
-                if (drifting) {
-                    r.driftSlip += (r.steeringInput * 0.36f - r.driftSlip) * (dt * 7f).coerceAtMost(1f)
+                if (isDriftingNow) {
+                    r.driftSlip += (r.steeringInput * 0.24f - r.driftSlip) * (dt * 7f).coerceAtMost(1f)
                     driftComboBuffer += dt * r.speedMs * 2.5f
-                    if (Random.nextFloat() < 0.65f) spawnWheelSpark(r, 1f, 0.78f, 0.25f)
+                    if (Random.nextFloat() < 0.45f) spawnTireSmoke(r)
+                    if (Random.nextFloat() < 0.35f) spawnWheelSpark(r, 1f, 0.78f, 0.25f)
                 } else {
                     if (driftComboBuffer >= 42f) {
                         val pts = driftComboBuffer.toInt()
@@ -477,6 +521,7 @@ class RaceEngine(
                     if (abs(r.driftSlip) < 0.005f) r.driftSlip = 0f
                 }
             } else {
+                isDriftingNow = false
                 updateAiSteering(r, dt)
             }
 
@@ -518,7 +563,7 @@ class RaceEngine(
             val accelMult = if (r.nitroTimer > 0f) 1.55f else if (r.slipstreamActive) 1.18f else 1.0f
             val brakeDecel = if (r.isPlayer && driftHeld && abs(r.steeringInput) < 0.18f) 18f else 0f
             if (brakeDecel > 0f) {
-                r.speedMs = (r.speedMs - brakeDecel * dt).coerceAtLeast(4f)
+                r.speedMs = (r.speedMs - brakeDecel * dt).coerceAtLeast(0f)
             } else if (r.speedMs < targetMax) {
                 // Realistic progressive torque curve: calm roll-off from 0 km/h, builds smoothly through gears
                 val rpmRatio = (r.speedMs / targetMax.coerceAtLeast(1f)).coerceIn(0f, 1f)
@@ -528,41 +573,111 @@ class RaceEngine(
                 r.speedMs += (targetMax - r.speedMs) * (dt * 2.8f).coerceAtMost(1f)
             }
 
-            r.totalDistance += r.speedMs * dt
+            // TRUE WORLD-SPACE BICYCLE STEERING PHYSICS (Zero auto-following of track curves!)
+            val maxSteerAngle = 0.44f
+            val speedDamp = 1f + (r.speedMs / 62f)
+            val effMaxSteer = (maxSteerAngle / speedDamp) * (r.gripFactor / 2.6f).coerceIn(0.85f, 1.25f)
+            r.steerAngleRad = r.steeringInput * effMaxSteer
+
+            // Bicycle model yaw rate: positive steeringInput = RIGHT = decreases headingRad in OpenGL coords
+            // (TrackGeometry.baseRight = forward x up = (-cos(h), 0, sin(h))!)
+            val wheelbaseM = 2.85f
+            val yawRate = if (r.speedMs > 0.3f) {
+                val rawRate = (r.speedMs / wheelbaseM) * tan(r.steerAngleRad)
+                val driftBoost = if (isDriftingNow) 1.32f else 1.0f
+                (rawRate * driftBoost).coerceIn(-1.95f, 1.95f)
+            } else 0f
+            r.headingRad = wrapAngle(r.headingRad - yawRate * dt)
+
+            val fwdX = sin(r.headingRad)
+            val fwdZ = cos(r.headingRad)
+            val rightX = -cos(r.headingRad)
+            val rightZ = sin(r.headingRad)
+
+            // Forward drive + high lateral tire grip so car genuinely steers on asphalt instead of sliding!
+            val targetVx = fwdX * r.speedMs
+            val targetVz = fwdZ * r.speedMs
+            val vFwd = r.velX * fwdX + r.velZ * fwdZ
+            val vLat = r.velX * rightX + r.velZ * rightZ
+            val gripRate = if (isDriftingNow) 3.8f else (11.5f * (r.gripFactor / 2.6f))
+            val newVFwd = vFwd + ((r.speedMs - vFwd) * (dt * 7.5f).coerceAtMost(1f))
+            val newVLat = vLat * (1f - (gripRate * dt).coerceAtMost(0.95f))
+            r.velX = fwdX * newVFwd + rightX * newVLat
+            r.velZ = fwdZ * newVFwd + rightZ * newVLat
+            if (r.speedMs < 0.05f && abs(newVFwd) < 0.1f) {
+                r.velX = 0f; r.velZ = 0f
+            } else if (newVFwd < 0.5f && r.speedMs > 1f) {
+                r.velX = targetVx * 0.5f + r.velX * 0.5f
+                r.velZ = targetVz * 0.5f + r.velZ * 0.5f
+            }
+
+            r.worldX += r.velX * dt
+            r.worldZ += r.velZ * dt
             r.wheelSpinRad += (r.speedMs * dt) / 0.37f
 
-            // Planted rolling grip: tires track cleanly where you steer (zero ice sliding!)
-            val latSpeed = (if (r.isPlayer && driftHeld) 1.95f else 1.55f) * (r.gripFactor / 2.6f)
-            val centrifugal = trackSample.curvature * (r.speedMs / 135f) * 0.22f
-            r.lateral += (r.steeringInput * latSpeed + centrifugal) * dt
+            // Project true world (x, z) back onto track centerline for progress, laps & physical guardrails
+            val proj = track.projectOntoTrack(r.worldX, r.worldZ, r.lastTrackS)
+            var ds = proj.s - r.lastTrackS
+            if (ds < -track.totalLength * 0.5f) ds += track.totalLength
+            if (ds > track.totalLength * 0.5f) ds -= track.totalLength
+            r.totalDistance += ds
+            r.lastTrackS = proj.s
+            r.worldY = proj.sample.pos.y
+            r.lateral = proj.lateralNorm.coerceIn(-1.2f, 1.2f)
 
-            // Manual steering consequence: hitting a guardrail slams & stalls the car sharply!
+            // Physical concrete barrier collision response!
             var playerScraping = false
-            if (r.lateral > 0.94f || r.lateral < -0.94f) {
-                val hardImpact = abs(r.steeringInput) < 0.1f && abs(trackSample.curvature) > 0.18f
-                r.lateral = r.lateral.coerceIn(-0.94f, 0.94f)
-                if (r.lastHitCooldown <= 0f && r.speedMs > 12f) {
-                    // Heavy crash stalls speed steeply toward near-stop if rammed directly
-                    r.speedMs *= if (hardImpact) 0.28f else 0.58f
-                    applyDamage(r, if (hardImpact) 12f else 5.5f, pushLateral = 0f, isWall = true)
-                    r.lastHitCooldown = 0.55f
-                    if (r.isPlayer) {
-                        shakeIntensity = maxOf(shakeIntensity, if (hardImpact) 0.58f else 0.26f)
-                        audio.playImpact()
+            val wallLimitMeters = track.roadHalfWidth - 1.15f
+            if (abs(proj.lateralMeters) > wallLimitMeters) {
+                val sideSign = if (proj.lateralMeters > 0f) 1f else -1f
+                val flatRight = Vec3(proj.sample.right.x, 0f, proj.sample.right.z).normalized()
+                val flatFwd = Vec3(proj.sample.forward.x, 0f, proj.sample.forward.z).normalized()
+                val pen = abs(proj.lateralMeters) - wallLimitMeters
+
+                // Push car cleanly back onto asphalt along barrier normal
+                r.worldX -= flatRight.x * (pen * sideSign)
+                r.worldZ -= flatRight.z * (pen * sideSign)
+                r.lateral = (sideSign * (wallLimitMeters / track.roadHalfWidth)).coerceIn(-0.96f, 0.96f)
+
+                // Measure velocity into wall for realistic scrape vs head-on stall!
+                val vIntoWall = (r.velX * flatRight.x + r.velZ * flatRight.z) * sideSign
+                if (vIntoWall > 0f) {
+                    val impactRatio = (vIntoWall / r.speedMs.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    val bounce = 0.25f
+                    r.velX -= flatRight.x * (vIntoWall * (1f + bounce) * sideSign)
+                    r.velZ -= flatRight.z * (vIntoWall * (1f + bounce) * sideSign)
+
+                    // Gently nudge heading along wall tangent when scraping hard so car doesn't glue forever
+                    val wallYaw = atan2(flatFwd.x, flatFwd.z)
+                    val angErr = wrapAngle(wallYaw - r.headingRad)
+                    r.headingRad = wrapAngle(r.headingRad + angErr * (dt * (4.5f + impactRatio * 6f)).coerceAtMost(0.45f))
+
+                    if (r.lastHitCooldown <= 0f && vIntoWall > 4.5f) {
+                        val hardImpact = impactRatio > 0.45f && vIntoWall > 9.5f
+                        r.speedMs *= if (hardImpact) 0.42f else 0.72f
+                        applyDamage(r, if (hardImpact) 12f else 4.5f, pushLateral = 0f, isWall = true)
+                        r.lastHitCooldown = 0.45f
+                        if (r.isPlayer) {
+                            shakeIntensity = maxOf(shakeIntensity, if (hardImpact) 0.55f else 0.22f)
+                            audio.playImpact()
+                        }
+                    } else {
+                        r.speedMs *= (1f - dt * 1.8f).coerceAtLeast(0.84f)
                     }
-                } else {
-                    r.speedMs *= (1f - dt * 1.4f).coerceAtLeast(0.85f)
+                    // Emit bright thin sparks at the guardrail scrape point
+                    val spX = r.worldX + flatRight.x * sideSign * 1.0f
+                    val spZ = r.worldZ + flatRight.z * sideSign * 1.0f
+                    spawnSparkBurst(Vec3(spX, r.worldY + 0.45f, spZ), if (vIntoWall > 8f) 6 else 2)
                 }
                 if (r.isPlayer) {
                     playerScraping = true
-                    spawnWheelSpark(r, 1f, 0.72f, 0.2f)
                 }
             }
             if (r.isPlayer) {
                 audio.updateEngine(
                     speedRatio = (r.speedMs / r.maxSpeedMs).coerceIn(0f, 1.35f),
                     nitroActive = r.nitroTimer > 0f,
-                    drifting = driftHeld && abs(r.steeringInput) > 0.18f && r.speedMs > 18f,
+                    drifting = isDriftingNow,
                     wallScrape = playerScraping,
                     paused = false
                 )
@@ -602,11 +717,27 @@ class RaceEngine(
                 }
             }
 
-            // Nitro exhaust flame particles
-            if (r.nitroTimer > 0f && Random.nextFloat() < 0.85f) {
-                val p = track.worldPos(r.totalDistance - 2.3f, r.lateral, 0.45f)
+            // Nitro exhaust plasma ember particles (soft glowing embers, zero blocky cubes!)
+            if (r.nitroTimer > 0f && Random.nextFloat() < 0.75f && particles.size < 160) {
+                val fx = sin(r.headingRad)
+                val fz = cos(r.headingRad)
                 particles.add(
-                    ParticleEntity(p.x, p.y, p.z, (Random.nextFloat() - 0.5f) * 2.2f, 0.9f, (Random.nextFloat() - 0.5f) * 2.2f, 0f, 0.92f, 1f, 0.55f, 0.24f, 0.24f, gravity = 0f)
+                    ParticleEntity(
+                        x = r.worldX - fx * 2.45f + (Random.nextFloat() - 0.5f) * 0.45f,
+                        y = r.worldY + 0.42f,
+                        z = r.worldZ - fz * 2.45f + (Random.nextFloat() - 0.5f) * 0.45f,
+                        vx = -fx * 4f + (Random.nextFloat() - 0.5f) * 1.4f,
+                        vy = 0.5f + Random.nextFloat() * 0.7f,
+                        vz = -fz * 4f + (Random.nextFloat() - 0.5f) * 1.4f,
+                        r = 0.15f, g = 0.85f, b = 1.0f,
+                        size = 0.42f,
+                        life = 0.18f,
+                        maxLife = 0.18f,
+                        gravity = 0f,
+                        kind = 1,
+                        alpha = 0.65f,
+                        growRate = 0.9f
+                    )
                 )
             }
 
@@ -637,36 +768,55 @@ class RaceEngine(
 
     private fun emitDamageSmoke(r: RacerEntity, dt: Float) {
         val ratio = (r.integrity / r.maxIntegrity).coerceIn(0f, 1f)
-        if (ratio > 0.72f && r.wreckTimer <= 0f) return
+        if (ratio > 0.68f && r.wreckTimer <= 0f) return
+        if (particles.size > 170) return
         val prob = when {
-            r.wreckTimer > 0f -> 0.95f
-            ratio < 0.35f -> 0.75f
-            else -> 0.35f
+            r.wreckTimer > 0f -> 0.55f
+            ratio < 0.35f -> 0.32f
+            else -> 0.14f
         }
-        if (Random.nextFloat() < prob * (dt * 60f).coerceAtMost(1.5f)) {
-            val hood = track.worldPos(r.totalDistance + 1.3f, r.lateral, 1.05f)
-            val isFlame = (ratio < 0.40f || r.wreckTimer > 0f) && Random.nextFloat() < 0.55f
-            val (cr, cg, cb) = if (isFlame) {
-                Triple(1.0f, 0.42f + Random.nextFloat() * 0.35f, 0.08f)
-            } else {
-                val g = 0.16f + Random.nextFloat() * 0.14f
-                Triple(g, g, g)
-            }
-            particles.add(
-                ParticleEntity(
-                    hood.x + (Random.nextFloat() - 0.5f) * 0.9f,
-                    hood.y,
-                    hood.z + (Random.nextFloat() - 0.5f) * 0.9f,
-                    (Random.nextFloat() - 0.5f) * 1.8f,
-                    2.6f + Random.nextFloat() * 2.5f,
-                    (Random.nextFloat() - 0.5f) * 1.8f,
-                    cr, cg, cb,
-                    if (isFlame) 0.52f else 0.75f,
-                    if (isFlame) 0.35f else 0.75f,
-                    if (isFlame) 0.35f else 0.75f,
-                    gravity = -2.2f
+        if (Random.nextFloat() < prob * (dt * 60f).coerceAtMost(1.2f)) {
+            val fx = sin(r.headingRad)
+            val fz = cos(r.headingRad)
+            val rx = r.worldX + fx * 1.15f + (Random.nextFloat() - 0.5f) * 0.6f
+            val rz = r.worldZ + fz * 1.15f + (Random.nextFloat() - 0.5f) * 0.6f
+            val isFlame = (ratio < 0.35f || r.wreckTimer > 0f) && Random.nextFloat() < 0.35f
+            if (isFlame) {
+                particles.add(
+                    ParticleEntity(
+                        x = rx, y = r.worldY + 0.95f, z = rz,
+                        vx = -fx * 2f + (Random.nextFloat() - 0.5f) * 1.2f,
+                        vy = 1.6f + Random.nextFloat() * 1.4f,
+                        vz = -fz * 2f + (Random.nextFloat() - 0.5f) * 1.2f,
+                        r = 1.0f, g = 0.45f + Random.nextFloat() * 0.30f, b = 0.08f,
+                        size = 0.42f,
+                        life = 0.24f,
+                        maxLife = 0.24f,
+                        gravity = -1.2f,
+                        kind = 1,
+                        alpha = 0.55f,
+                        growRate = 0.8f
+                    )
                 )
-            )
+            } else {
+                val g = 0.22f + Random.nextFloat() * 0.14f
+                particles.add(
+                    ParticleEntity(
+                        x = rx, y = r.worldY + 0.95f, z = rz,
+                        vx = -fx * 1.5f + (Random.nextFloat() - 0.5f) * 1.0f,
+                        vy = 1.8f + Random.nextFloat() * 1.2f,
+                        vz = -fz * 1.5f + (Random.nextFloat() - 0.5f) * 1.0f,
+                        r = g, g = g, b = g + 0.03f,
+                        size = 0.52f,
+                        life = 0.62f,
+                        maxLife = 0.62f,
+                        gravity = -1.4f,
+                        kind = 0,
+                        alpha = if (r.isPlayer) 0.24f else 0.30f,
+                        growRate = 1.55f
+                    )
+                )
+            }
         }
     }
 
@@ -865,36 +1015,111 @@ class RaceEngine(
     private fun updateAiSteering(r: RacerEntity, dt: Float) {
         r.aiLaneTimer -= dt
         if (r.aiLaneTimer <= 0f) {
-            r.aiLaneTimer = 1.5f + Random.nextFloat() * 2.1f
-            r.aiTargetLane = (Random.nextFloat() - 0.5f) * 1.45f
+            r.aiLaneTimer = 1.6f + Random.nextFloat() * 2.4f
+            r.aiTargetLane = (Random.nextFloat() - 0.5f) * 1.25f
         }
-        val diff = r.aiTargetLane - r.lateral
-        r.steeringInput = (diff * 2.2f).coerceIn(-0.85f, 0.85f)
+        // Look ahead along the track centerline and steer using the EXACT same manual bicycle physics!
+        val lookDist = (18f + r.speedMs * 0.42f).coerceIn(18f, 36f)
+        val lookSample = track.sampleAtDistance(r.lastTrackS + lookDist)
+        val targetPt = lookSample.pos + lookSample.right * (r.aiTargetLane * track.roadHalfWidth)
+        val desiredYaw = atan2(targetPt.x - r.worldX, targetPt.z - r.worldZ)
+        val angErr = wrapAngle(desiredYaw - r.headingRad)
+        // Negative because steeringInput > 0 (RIGHT) decreases headingRad in OpenGL coords
+        val targetSteer = (-angErr * 2.5f).coerceIn(-1f, 1f)
+        r.steeringInput += (targetSteer - r.steeringInput) * (dt * 8.5f).coerceAtMost(1f)
     }
 
+    /**
+     * SOLID 2-CIRCLE WORLD-SPACE ELASTIC COLLISION RESOLUTION:
+     * Cars physically push apart, exchange momentum along the contact normal, and emit crisp metal sparks.
+     * Never pass through or saturate solid orange!
+     */
     private fun handleCarCollisions() {
+        val bumperOffset = 1.18f
+        val bumperRadius = 1.08f
+        val minDist = bumperRadius * 2f
+        val minDistSq = minDist * minDist
+        val restitution = 0.35f
+
         for (i in racers.indices) {
+            val a = racers[i]
+            if (a.wreckTimer > 0f) continue
+            val afx = sin(a.headingRad); val afz = cos(a.headingRad)
+
             for (j in i + 1 until racers.size) {
-                val a = racers[i]
                 val b = racers[j]
-                if (a.wreckTimer > 0f || b.wreckTimer > 0f) continue
-                val dd = abs(a.totalDistance - b.totalDistance)
-                val dl = abs(a.lateral - b.lateral)
-                if (dd < 4.6f && dl < 0.25f) {
-                    val push = if (a.lateral < b.lateral) -0.15f else 0.15f
-                    a.lateral = (a.lateral + push).coerceIn(-0.92f, 0.92f)
-                    b.lateral = (b.lateral - push).coerceIn(-0.92f, 0.92f)
-                    if (a.lastHitCooldown <= 0f && b.lastHitCooldown <= 0f) {
-                        val relDmg = 5f + abs(a.speedMs - b.speedMs) * 0.35f
-                        applyDamage(a, relDmg * 0.7f, pushLateral = 0f, isWall = true)
-                        applyDamage(b, relDmg, pushLateral = 0f, isWall = true)
-                        a.lastHitCooldown = 0.55f
-                        b.lastHitCooldown = 0.55f
-                        val mid = track.worldPos((a.totalDistance + b.totalDistance) * 0.5f, (a.lateral + b.lateral) * 0.5f, 0.9f)
-                        spawnBurst(mid, floatArrayOf(1f, 0.82f, 0.25f), 10)
-                        if (a.isPlayer || b.isPlayer) {
-                            shakeIntensity = maxOf(shakeIntensity, 0.38f)
-                            audio.playImpact()
+                if (b.wreckTimer > 0f) continue
+                val bfx = sin(b.headingRad); val bfz = cos(b.headingRad)
+
+                var hitNx = 0f
+                var hitNz = 0f
+                var maxOverlap = 0f
+                var contactX = 0f
+                var contactZ = 0f
+
+                for (sa in -1..1 step 2) {
+                    val ax = a.worldX + afx * (bumperOffset * sa)
+                    val az = a.worldZ + afz * (bumperOffset * sa)
+                    for (sb in -1..1 step 2) {
+                        val bx = b.worldX + bfx * (bumperOffset * sb)
+                        val bz = b.worldZ + bfz * (bumperOffset * sb)
+                        val dx = bx - ax
+                        val dz = bz - az
+                        val d2 = dx * dx + dz * dz
+                        if (d2 < minDistSq) {
+                            val d = sqrt(d2.coerceAtLeast(0.0001f))
+                            val ov = minDist - d
+                            if (ov > maxOverlap) {
+                                maxOverlap = ov
+                                hitNx = dx / d
+                                hitNz = dz / d
+                                contactX = (ax + bx) * 0.5f
+                                contactZ = (az + bz) * 0.5f
+                            }
+                        }
+                    }
+                }
+
+                if (maxOverlap > 0.001f) {
+                    // Positional separation so cars stay strictly solid and never overlap
+                    val sep = maxOverlap * 0.52f
+                    if (!a.isRemoteOnline && !(a.isPlayer && isPlayerLockedOffline)) {
+                        a.worldX -= hitNx * sep
+                        a.worldZ -= hitNz * sep
+                    }
+                    if (!b.isRemoteOnline && !(b.isPlayer && isPlayerLockedOffline)) {
+                        b.worldX += hitNx * sep
+                        b.worldZ += hitNz * sep
+                    }
+
+                    // Elastic impulse velocity transfer along contact normal
+                    val rvx = b.velX - a.velX
+                    val rvz = b.velZ - a.velZ
+                    val vn = rvx * hitNx + rvz * hitNz
+                    if (vn < 0f) {
+                        val impulse = -(1f + restitution) * vn * 0.5f
+                        if (!a.isRemoteOnline) {
+                            a.velX -= hitNx * impulse
+                            a.velZ -= hitNz * impulse
+                            a.speedMs = sqrt(a.velX * a.velX + a.velZ * a.velZ)
+                        }
+                        if (!b.isRemoteOnline) {
+                            b.velX += hitNx * impulse
+                            b.velZ += hitNz * impulse
+                            b.speedMs = sqrt(b.velX * b.velX + b.velZ * b.velZ)
+                        }
+
+                        if (a.lastHitCooldown <= 0f && b.lastHitCooldown <= 0f && -vn > 2.2f) {
+                            val relDmg = 3.5f + (-vn) * 0.35f
+                            applyDamage(a, relDmg * 0.7f, pushLateral = 0f, isWall = true)
+                            applyDamage(b, relDmg, pushLateral = 0f, isWall = true)
+                            a.lastHitCooldown = 0.42f
+                            b.lastHitCooldown = 0.42f
+                            spawnSparkBurst(Vec3(contactX, (a.worldY + b.worldY) * 0.5f + 0.65f, contactZ), 8)
+                            if (a.isPlayer || b.isPlayer) {
+                                shakeIntensity = maxOf(shakeIntensity, ((-vn) * 0.04f).coerceIn(0.18f, 0.52f))
+                                audio.playImpact()
+                            }
                         }
                     }
                 }
@@ -952,9 +1177,9 @@ class RaceEngine(
     }
 
     private fun applyDamage(r: RacerEntity, amount: Float, pushLateral: Float, isWall: Boolean) {
-        val p = track.worldPos(r.totalDistance, r.lateral, 1.0f)
+        val p = Vec3(r.worldX, r.worldY + 0.9f, r.worldZ)
         if (r.shieldTimer > 0f) {
-            spawnBurst(p, floatArrayOf(0.45f, 0.92f, 1f), 10)
+            spawnBurst(p, floatArrayOf(0.45f, 0.92f, 1f), 8)
             if (r.isPlayer) audio.playShieldDeflect()
             return
         }
@@ -964,14 +1189,18 @@ class RaceEngine(
         if (!isWall) {
             r.slowTimer = 1.45f
             r.stunTimer = 0.35f
+            val s = track.sampleAtDistance(r.lastTrackS)
+            val flatRight = Vec3(s.right.x, 0f, s.right.z).normalized()
+            val shoveM = pushLateral * 4.5f
+            r.velX += flatRight.x * shoveM * 2.2f
+            r.velZ += flatRight.z * shoveM * 2.2f
+            r.worldX += flatRight.x * shoveM * 0.4f
+            r.worldZ += flatRight.z * shoveM * 0.4f
             r.lateral = (r.lateral + pushLateral).coerceIn(-0.90f, 0.90f)
             shockwavePos = p
             shockwaveTimer = 0.36f
             shockwaveColor = floatArrayOf(1f, 0.16f, 0.45f)
-            spawnBurst(p, floatArrayOf(1f, 0.35f, 0.15f), 16)
-        } else {
-            // Flying metal debris shards!
-            spawnBurst(p, floatArrayOf(0.85f, 0.72f, 0.32f), 6)
+            spawnBurst(p, floatArrayOf(1f, 0.42f, 0.15f), 12)
         }
 
         if (r.isPlayer) {
@@ -1001,19 +1230,105 @@ class RaceEngine(
         }
     }
 
-    private fun spawnWheelSpark(r: RacerEntity, cr: Float, cg: Float, cb: Float) {
-        val p = track.worldPos(r.totalDistance - 1.5f, r.lateral + (if (r.steeringInput > 0) -0.1f else 0.1f), 0.3f)
+    private fun spawnTireSmoke(r: RacerEntity) {
+        if (particles.size > 165) return
+        val fx = sin(r.headingRad)
+        val fz = cos(r.headingRad)
+        val rx = -cos(r.headingRad)
+        val rz = sin(r.headingRad)
+        val side = if (Random.nextBoolean()) 0.78f else -0.78f
         particles.add(
-            ParticleEntity(p.x, p.y, p.z, (Random.nextFloat() - 0.5f) * 6f, 1.5f + Random.nextFloat() * 3f, (Random.nextFloat() - 0.5f) * 6f, cr, cg, cb, 0.32f, 0.32f, 0.32f)
+            ParticleEntity(
+                x = r.worldX - fx * 1.45f + rx * side,
+                y = r.worldY + 0.18f,
+                z = r.worldZ - fz * 1.45f + rz * side,
+                vx = (Random.nextFloat() - 0.5f) * 0.8f,
+                vy = 0.65f + Random.nextFloat() * 0.5f,
+                vz = (Random.nextFloat() - 0.5f) * 0.8f,
+                r = 0.76f, g = 0.78f, b = 0.82f,
+                size = 0.42f,
+                life = 0.48f,
+                maxLife = 0.48f,
+                gravity = -0.8f,
+                kind = 0,
+                alpha = 0.26f,
+                growRate = 1.65f
+            )
         )
     }
 
-    private fun spawnBurst(pos: Vec3, rgb: FloatArray, count: Int) {
-        repeat(count) {
+    private fun spawnWheelSpark(r: RacerEntity, cr: Float, cg: Float, cb: Float) {
+        if (particles.size > 180) return
+        val fx = sin(r.headingRad)
+        val fz = cos(r.headingRad)
+        val rx = -cos(r.headingRad)
+        val rz = sin(r.headingRad)
+        val side = if (r.steeringInput > 0) -0.95f else 0.95f
+        particles.add(
+            ParticleEntity(
+                x = r.worldX - fx * 1.35f + rx * side,
+                y = r.worldY + 0.22f,
+                z = r.worldZ - fz * 1.35f + rz * side,
+                vx = -fx * 5f + (Random.nextFloat() - 0.5f) * 4f,
+                vy = 1.2f + Random.nextFloat() * 2.5f,
+                vz = -fz * 5f + (Random.nextFloat() - 0.5f) * 4f,
+                r = cr, g = cg, b = cb,
+                size = 0.18f,
+                life = 0.22f,
+                maxLife = 0.22f,
+                gravity = 12f,
+                kind = 2,
+                alpha = 0.92f,
+                growRate = 0f
+            )
+        )
+    }
+
+    private fun spawnSparkBurst(pos: Vec3, count: Int) {
+        val room = (180 - particles.size).coerceAtLeast(0)
+        repeat(minOf(count, room)) {
             val ang = Random.nextFloat() * 2f * PI.toFloat()
-            val spd = 4f + Random.nextFloat() * 14f
+            val spd = 4f + Random.nextFloat() * 11f
             particles.add(
-                ParticleEntity(pos.x, pos.y, pos.z, cos(ang) * spd, 2.5f + Random.nextFloat() * 10f, sin(ang) * spd, rgb[0], rgb[1], rgb[2], 0.46f, 0.55f, 0.55f)
+                ParticleEntity(
+                    x = pos.x, y = pos.y, z = pos.z,
+                    vx = cos(ang) * spd,
+                    vy = 1.5f + Random.nextFloat() * 5.5f,
+                    vz = sin(ang) * spd,
+                    r = 1.0f, g = 0.80f + Random.nextFloat() * 0.18f, b = 0.25f,
+                    size = 0.19f,
+                    life = 0.24f,
+                    maxLife = 0.24f,
+                    gravity = 14f,
+                    kind = 2,
+                    alpha = 0.95f,
+                    growRate = 0f
+                )
+            )
+        }
+    }
+
+    private fun spawnBurst(pos: Vec3, rgb: FloatArray, count: Int) {
+        val room = (185 - particles.size).coerceAtLeast(0)
+        repeat(minOf(count, room)) { idx ->
+            val ang = Random.nextFloat() * 2f * PI.toFloat()
+            val spd = 2.5f + Random.nextFloat() * 9.5f
+            val isSpark = idx % 2 == 0
+            particles.add(
+                ParticleEntity(
+                    x = pos.x, y = pos.y, z = pos.z,
+                    vx = cos(ang) * spd,
+                    vy = 1.5f + Random.nextFloat() * 6.5f,
+                    vz = sin(ang) * spd,
+                    r = rgb[0], g = rgb[1], b = rgb[2],
+                    size = if (isSpark) 0.22f else 0.56f,
+                    life = if (isSpark) 0.26f else 0.45f,
+                    maxLife = if (isSpark) 0.26f else 0.45f,
+                    gravity = if (isSpark) 12f else -1.5f,
+                    kind = if (isSpark) 2 else 1,
+                    alpha = if (isSpark) 0.92f else 0.55f,
+                    growRate = if (isSpark) 0f else 1.2f
+                )
             )
         }
     }
@@ -1030,6 +1345,7 @@ class RaceEngine(
                 p.y += p.vy * dt
                 p.z += p.vz * dt
                 p.vy -= p.gravity * dt
+                if (p.growRate > 0f) p.size += p.growRate * dt
             }
         }
     }

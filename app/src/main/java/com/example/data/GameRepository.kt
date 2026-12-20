@@ -10,6 +10,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -449,17 +450,30 @@ class GameRepository(
             val uid = requireUserId()
             check(uid == userId)
             val batch = db.batch()
-            batch.update(
+            batch.set(
                 nexusRef(uid),
-                mapOf("displayName" to safeName, "updatedAt" to FieldValue.serverTimestamp())
+                mapOf(
+                    "displayName" to safeName,
+                    "pseudo" to safeName,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ),
+                SetOptions.merge()
             )
-            batch.update(
+            batch.set(
                 playersCol().document(uid),
-                mapOf("displayName" to safeName, "updatedAt" to FieldValue.serverTimestamp())
+                mapOf(
+                    "displayName" to safeName,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ),
+                SetOptions.merge()
             )
-            batch.update(
+            batch.set(
                 leaderboardCol().document(uid),
-                mapOf("displayName" to safeName, "updatedAt" to FieldValue.serverTimestamp())
+                mapOf(
+                    "displayName" to safeName,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ),
+                SetOptions.merge()
             )
             batch.commit().await()
             Result.success(Unit)
