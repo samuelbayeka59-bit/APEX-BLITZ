@@ -652,7 +652,7 @@ class RaceEngine(
             val inRavineOpening = proj.sample.ravineSide != 0 && proj.sample.ravineSide == sideInt
             val wallLimitMeters = when {
                 inRavineOpening -> Float.MAX_VALUE
-                inShortcutOpening -> track.roadHalfWidth + 5.6f
+                inShortcutOpening -> track.roadHalfWidth + 7.4f
                 else -> track.roadHalfWidth - 1.15f
             }
             if (inShortcutOpening && abs(proj.lateralMeters) > track.roadHalfWidth - 0.5f && r.speedMs > 10f) {
@@ -1538,26 +1538,26 @@ class RaceEngine(
             4, 5 -> 0.36f
             else -> 0.22f
         }
-        // Tight economy: Quick Race pays very little; players progress via Career & Online
+        // Challenging economy: every new car requires real racing effort & podium finishes
         val baseCredits = when {
             ev != null -> ev.rewardCredits
-            config.onlineRoomId != null && !config.isFriendlyRace -> 420
-            config.isFriendlyRace -> 80
-            else -> 42
+            config.onlineRoomId != null && !config.isFriendlyRace -> 220
+            config.isFriendlyRace -> 50
+            else -> 35
         }
         val baseFans = when {
             ev != null -> ev.rewardFans
-            config.onlineRoomId != null && !config.isFriendlyRace -> 320
-            config.isFriendlyRace -> 60
-            else -> 45
+            config.onlineRoomId != null && !config.isFriendlyRace -> 240
+            config.isFriendlyRace -> 50
+            else -> 40
         }
         val baseXp = when {
             ev != null -> ev.rewardXp
-            config.onlineRoomId != null && !config.isFriendlyRace -> 240
-            config.isFriendlyRace -> 70
-            else -> 50
+            config.onlineRoomId != null && !config.isFriendlyRace -> 180
+            config.isFriendlyRace -> 55
+            else -> 42
         }
-        val tdBonus = if (isQuickRace) takedowns * 8 else takedowns * 25
+        val tdBonus = if (isQuickRace) takedowns * 5 else takedowns * 10
         return RaceOutcome(
             position = pos,
             totalRacers = racers.size,

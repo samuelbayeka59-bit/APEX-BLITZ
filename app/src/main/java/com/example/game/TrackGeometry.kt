@@ -35,7 +35,8 @@ data class TrackSample(
     val inTunnel: Boolean = false,
     val onBridge: Boolean = false,
     val shortcutSide: Int = 0, // -1 left shortcut open, +1 right shortcut open, 0 closed
-    val ravineSide: Int = 0    // -1 left cliff drop-off, +1 right cliff drop-off, 0 safe wall
+    val ravineSide: Int = 0,   // -1 left cliff drop-off, +1 right cliff drop-off, 0 safe wall
+    val inDoubleRoad: Boolean = false
 )
 
 data class BoostPadDef(
@@ -91,6 +92,7 @@ class TrackGeometry(val trackId: TrackId) {
     val bridgeZones: List<StructureZone>
     val shortcutZones: List<SideZone>
     val ravineZones: List<SideZone>
+    val doubleZones: List<StructureZone>
     val minimapPoints: List<Pair<Float, Float>>
     val waterLevelY: Float
 
@@ -126,10 +128,12 @@ class TrackGeometry(val trackId: TrackId) {
         val bridges = buildBridgeZones(trackId, count)
         val shortcuts = buildShortcutZones(trackId, count)
         val ravines = buildRavineZones(trackId, count)
+        val doubles = buildDoubleRoadZones(trackId, count)
         tunnelZones = tunnels
         bridgeZones = bridges
         shortcutZones = shortcuts
         ravineZones = ravines
+        doubleZones = doubles
 
         fun idxIn(idx: Int, zones: List<StructureZone>): Boolean =
             zones.any { idx in it.startIdx..it.endIdx }
@@ -172,7 +176,8 @@ class TrackGeometry(val trackId: TrackId) {
                     inTunnel = idxIn(i, tunnels),
                     onBridge = idxIn(i, bridges),
                     shortcutSide = sideIn(i, shortcuts),
-                    ravineSide = sideIn(i, ravines)
+                    ravineSide = sideIn(i, ravines),
+                    inDoubleRoad = idxIn(i, doubles)
                 )
             )
         }
@@ -232,75 +237,122 @@ class TrackGeometry(val trackId: TrackId) {
     }
 
     private fun buildTunnelZones(id: TrackId, count: Int): List<StructureZone> = when (id) {
-        TrackId.NEON_BAY -> listOf(StructureZone((count * 0.62f).toInt(), (count * 0.76f).toInt()))
-        TrackId.CANYON_RUN -> listOf(StructureZone((count * 0.36f).toInt(), (count * 0.50f).toInt()))
-        TrackId.MIDNIGHT_DOCKS -> emptyList()
-        TrackId.REDLINE_GORGE -> listOf(StructureZone((count * 0.24f).toInt(), (count * 0.38f).toInt()))
-        TrackId.METRO_TUNNEL -> listOf(
-            StructureZone((count * 0.08f).toInt(), (count * 0.44f).toInt()),
-            StructureZone((count * 0.56f).toInt(), (count * 0.88f).toInt())
+        TrackId.NEON_BAY -> listOf(
+            StructureZone((count * 0.16f).toInt(), (count * 0.24f).toInt()),
+            StructureZone((count * 0.62f).toInt(), (count * 0.74f).toInt())
         )
-        TrackId.SKY_BRIDGE -> emptyList()
-        TrackId.SOLAR_DESERT -> emptyList()
-        TrackId.STORM_COAST -> listOf(StructureZone((count * 0.52f).toInt(), (count * 0.68f).toInt()))
+        TrackId.CANYON_RUN -> listOf(
+            StructureZone((count * 0.34f).toInt(), (count * 0.46f).toInt()),
+            StructureZone((count * 0.74f).toInt(), (count * 0.80f).toInt())
+        )
+        TrackId.MIDNIGHT_DOCKS -> listOf(
+            StructureZone((count * 0.58f).toInt(), (count * 0.68f).toInt())
+        )
+        TrackId.REDLINE_GORGE -> listOf(
+            StructureZone((count * 0.24f).toInt(), (count * 0.36f).toInt()),
+            StructureZone((count * 0.68f).toInt(), (count * 0.76f).toInt())
+        )
+        TrackId.METRO_TUNNEL -> listOf(
+            StructureZone((count * 0.06f).toInt(), (count * 0.40f).toInt()),
+            StructureZone((count * 0.54f).toInt(), (count * 0.86f).toInt())
+        )
+        TrackId.SKY_BRIDGE -> listOf(
+            StructureZone((count * 0.49f).toInt(), (count * 0.57f).toInt())
+        )
+        TrackId.SOLAR_DESERT -> listOf(
+            StructureZone((count * 0.66f).toInt(), (count * 0.74f).toInt())
+        )
+        TrackId.STORM_COAST -> listOf(
+            StructureZone((count * 0.52f).toInt(), (count * 0.66f).toInt())
+        )
     }
 
     private fun buildBridgeZones(id: TrackId, count: Int): List<StructureZone> = when (id) {
         TrackId.NEON_BAY -> listOf(
-            StructureZone((count * 0.14f).toInt(), (count * 0.30f).toInt()),
+            StructureZone((count * 0.28f).toInt(), (count * 0.40f).toInt()),
             StructureZone((count * 0.80f).toInt(), (count * 0.90f).toInt())
         )
-        TrackId.CANYON_RUN -> listOf(StructureZone((count * 0.68f).toInt(), (count * 0.80f).toInt()))
+        TrackId.CANYON_RUN -> listOf(StructureZone((count * 0.64f).toInt(), (count * 0.72f).toInt()))
         TrackId.MIDNIGHT_DOCKS -> listOf(
-            StructureZone((count * 0.22f).toInt(), (count * 0.42f).toInt()),
+            StructureZone((count * 0.22f).toInt(), (count * 0.38f).toInt()),
             StructureZone((count * 0.72f).toInt(), (count * 0.84f).toInt())
         )
-        TrackId.REDLINE_GORGE -> listOf(StructureZone((count * 0.58f).toInt(), (count * 0.76f).toInt()))
-        TrackId.METRO_TUNNEL -> listOf(StructureZone((count * 0.46f).toInt(), (count * 0.54f).toInt()))
+        TrackId.REDLINE_GORGE -> listOf(StructureZone((count * 0.54f).toInt(), (count * 0.66f).toInt()))
+        TrackId.METRO_TUNNEL -> listOf(StructureZone((count * 0.43f).toInt(), (count * 0.51f).toInt()))
         TrackId.SKY_BRIDGE -> listOf(
-            StructureZone((count * 0.10f).toInt(), (count * 0.48f).toInt()),
-            StructureZone((count * 0.58f).toInt(), (count * 0.90f).toInt())
+            StructureZone((count * 0.10f).toInt(), (count * 0.46f).toInt()),
+            StructureZone((count * 0.60f).toInt(), (count * 0.89f).toInt())
         )
-        TrackId.SOLAR_DESERT -> listOf(StructureZone((count * 0.30f).toInt(), (count * 0.48f).toInt()))
-        TrackId.STORM_COAST -> listOf(StructureZone((count * 0.12f).toInt(), (count * 0.36f).toInt()))
+        TrackId.SOLAR_DESERT -> listOf(StructureZone((count * 0.30f).toInt(), (count * 0.44f).toInt()))
+        TrackId.STORM_COAST -> listOf(StructureZone((count * 0.12f).toInt(), (count * 0.34f).toInt()))
     }
 
-    /** Multiple diverging Blur-style shortcut alleys / underground bypasses per track! */
-    private fun buildShortcutZones(id: TrackId, count: Int): List<SideZone> = when (id) {
+    /** Double-road split highway segments with raised central median divider! */
+    private fun buildDoubleRoadZones(id: TrackId, count: Int): List<StructureZone> = when (id) {
         TrackId.NEON_BAY -> listOf(
-            SideZone((count * 0.08f).toInt(), (count * 0.13f).toInt(), 1),
-            SideZone((count * 0.40f).toInt(), (count * 0.46f).toInt(), -1),
-            SideZone((count * 0.54f).toInt(), (count * 0.60f).toInt(), 1)
-        )
-        TrackId.CANYON_RUN -> listOf(
-            SideZone((count * 0.14f).toInt(), (count * 0.20f).toInt(), -1),
-            SideZone((count * 0.54f).toInt(), (count * 0.61f).toInt(), 1)
-        )
-        TrackId.SOLAR_DESERT -> listOf(
-            SideZone((count * 0.12f).toInt(), (count * 0.19f).toInt(), 1),
-            SideZone((count * 0.56f).toInt(), (count * 0.63f).toInt(), -1),
-            SideZone((count * 0.78f).toInt(), (count * 0.85f).toInt(), 1)
-        )
-        TrackId.METRO_TUNNEL -> listOf(
-            SideZone((count * 0.18f).toInt(), (count * 0.25f).toInt(), -1),
-            SideZone((count * 0.64f).toInt(), (count * 0.72f).toInt(), 1)
+            StructureZone((count * 0.01f).toInt(), (count * 0.06f).toInt()),
+            StructureZone((count * 0.44f).toInt(), (count * 0.56f).toInt())
         )
         TrackId.MIDNIGHT_DOCKS -> listOf(
-            SideZone((count * 0.10f).toInt(), (count * 0.16f).toInt(), -1),
-            SideZone((count * 0.48f).toInt(), (count * 0.56f).toInt(), 1),
-            SideZone((count * 0.86f).toInt(), (count * 0.92f).toInt(), -1)
+            StructureZone((count * 0.02f).toInt(), (count * 0.09f).toInt()),
+            StructureZone((count * 0.42f).toInt(), (count * 0.54f).toInt())
         )
-        TrackId.REDLINE_GORGE -> listOf(
-            SideZone((count * 0.12f).toInt(), (count * 0.18f).toInt(), 1),
-            SideZone((count * 0.42f).toInt(), (count * 0.49f).toInt(), -1)
+        TrackId.SOLAR_DESERT -> listOf(
+            StructureZone((count * 0.02f).toInt(), (count * 0.10f).toInt()),
+            StructureZone((count * 0.48f).toInt(), (count * 0.58f).toInt())
         )
-        TrackId.SKY_BRIDGE -> listOf(
-            SideZone((count * 0.50f).toInt(), (count * 0.56f).toInt(), -1),
+        else -> listOf(
+            StructureZone((count * 0.02f).toInt(), (count * 0.08f).toInt()),
+            StructureZone((count * 0.50f).toInt(), (count * 0.58f).toInt())
+        )
+    }
+
+    /** Multiple frequent, unmistakable Blur-style shortcut bypasses starting early in EVERY lap! */
+    private fun buildShortcutZones(id: TrackId, count: Int): List<SideZone> = when (id) {
+        TrackId.NEON_BAY -> listOf(
+            SideZone((count * 0.03f).toInt(), (count * 0.09f).toInt(), 1),
+            SideZone((count * 0.25f).toInt(), (count * 0.31f).toInt(), -1),
+            SideZone((count * 0.41f).toInt(), (count * 0.48f).toInt(), 1),
+            SideZone((count * 0.54f).toInt(), (count * 0.60f).toInt(), -1),
             SideZone((count * 0.91f).toInt(), (count * 0.96f).toInt(), 1)
         )
+        TrackId.CANYON_RUN -> listOf(
+            SideZone((count * 0.04f).toInt(), (count * 0.10f).toInt(), -1),
+            SideZone((count * 0.14f).toInt(), (count * 0.21f).toInt(), 1),
+            SideZone((count * 0.50f).toInt(), (count * 0.58f).toInt(), 1),
+            SideZone((count * 0.72f).toInt(), (count * 0.78f).toInt(), -1)
+        )
+        TrackId.SOLAR_DESERT -> listOf(
+            SideZone((count * 0.04f).toInt(), (count * 0.11f).toInt(), 1),
+            SideZone((count * 0.18f).toInt(), (count * 0.25f).toInt(), -1),
+            SideZone((count * 0.55f).toInt(), (count * 0.63f).toInt(), 1),
+            SideZone((count * 0.78f).toInt(), (count * 0.86f).toInt(), -1)
+        )
+        TrackId.METRO_TUNNEL -> listOf(
+            SideZone((count * 0.03f).toInt(), (count * 0.09f).toInt(), 1),
+            SideZone((count * 0.18f).toInt(), (count * 0.26f).toInt(), -1),
+            SideZone((count * 0.60f).toInt(), (count * 0.68f).toInt(), 1),
+            SideZone((count * 0.87f).toInt(), (count * 0.94f).toInt(), -1)
+        )
+        TrackId.MIDNIGHT_DOCKS -> listOf(
+            SideZone((count * 0.03f).toInt(), (count * 0.10f).toInt(), -1),
+            SideZone((count * 0.42f).toInt(), (count * 0.50f).toInt(), 1),
+            SideZone((count * 0.85f).toInt(), (count * 0.93f).toInt(), -1)
+        )
+        TrackId.REDLINE_GORGE -> listOf(
+            SideZone((count * 0.04f).toInt(), (count * 0.11f).toInt(), 1),
+            SideZone((count * 0.39f).toInt(), (count * 0.47f).toInt(), -1),
+            SideZone((count * 0.70f).toInt(), (count * 0.77f).toInt(), 1)
+        )
+        TrackId.SKY_BRIDGE -> listOf(
+            SideZone((count * 0.03f).toInt(), (count * 0.09f).toInt(), 1),
+            SideZone((count * 0.50f).toInt(), (count * 0.58f).toInt(), -1),
+            SideZone((count * 0.90f).toInt(), (count * 0.96f).toInt(), 1)
+        )
         TrackId.STORM_COAST -> listOf(
-            SideZone((count * 0.39f).toInt(), (count * 0.45f).toInt(), -1),
-            SideZone((count * 0.72f).toInt(), (count * 0.79f).toInt(), 1)
+            SideZone((count * 0.04f).toInt(), (count * 0.10f).toInt(), -1),
+            SideZone((count * 0.37f).toInt(), (count * 0.44f).toInt(), -1),
+            SideZone((count * 0.70f).toInt(), (count * 0.78f).toInt(), 1)
         )
     }
 
@@ -348,7 +400,8 @@ class TrackGeometry(val trackId: TrackId) {
             a.inTunnel || b.inTunnel,
             a.onBridge || b.onBridge,
             if (t < 0.5f) a.shortcutSide else b.shortcutSide,
-            if (t < 0.5f) a.ravineSide else b.ravineSide
+            if (t < 0.5f) a.ravineSide else b.ravineSide,
+            a.inDoubleRoad || b.inDoubleRoad
         )
     }
 
@@ -649,7 +702,7 @@ class TrackGeometry(val trackId: TrackId) {
                     yaw = crossYaw,
                     width = 16f,
                     height = 0.6f,
-                    depth = 140f,
+                    depth = 165f,
                     colorRgb = floatArrayOf(0.09f, 0.10f, 0.13f),
                     accentRgb = floatArrayOf(1.0f, 0.78f, 0.28f),
                     kind = 13
@@ -657,156 +710,270 @@ class TrackGeometry(val trackId: TrackId) {
             )
         }
 
-        // Rich roadside districts: covered street markets, lit houses/shops, rural fields/farms, skyscrapers, mesas, cranes, trees & solar arrays
-        for (i in pts.indices step 2) {
-            val s = pts[i]
+        // Elevated highway OVERPASSES crossing DIRECTLY ABOVE the player's road (multi-level cities like Blur!)
+        val overSteps = listOf(0.05f, 0.22f, 0.38f, 0.57f, 0.79f, 0.94f)
+        for (frac in overSteps) {
+            val idx = (pts.size * frac).toInt().coerceIn(2, pts.lastIndex - 2)
+            val s = pts[idx]
             if (s.inTunnel || s.onBridge) continue
-            val yaw = atan2(s.forward.x, s.forward.z)
-            for (side in listOf(-1f, 1f)) {
-                // Keep shortcut bypass & ravine cliffside open with clear sightline!
-                if (s.shortcutSide != 0 && s.shortcutSide == side.toInt()) continue
-                if (s.ravineSide != 0 && s.ravineSide == side.toInt()) continue
-                val roll = nextRand()
-                // Rural open fields & wooden farmhouses on countryside/mountain/desert stretches
-                if (roll < 0.20f && (id == TrackId.CANYON_RUN || id == TrackId.SOLAR_DESERT || id == TrackId.STORM_COAST || id == TrackId.REDLINE_GORGE)) {
-                    val fDist = roadHalfWidth + 16.0f + nextRand() * 14f
-                    val fp = s.pos + s.right * (side * fDist)
-                    val fieldCol = if (id == TrackId.SOLAR_DESERT) floatArrayOf(0.56f, 0.44f, 0.22f) else floatArrayOf(0.18f, 0.34f, 0.12f)
-                    list.add(
-                        SceneryProp(
-                            Vec3(fp.x, fp.y - 0.5f, fp.z), yaw, 22f, 4.8f, 26f,
-                            fieldCol, floatArrayOf(0.46f, 0.22f, 0.14f), 12
-                        )
-                    )
-                    continue
-                }
-                // Front-row bustling street market stalls & lit corner shops right beside the apron
-                if (roll < 0.24f && id != TrackId.SOLAR_DESERT && id != TrackId.SKY_BRIDGE) {
-                    val mDist = roadHalfWidth + 6.6f + nextRand() * 3.2f
-                    val mp = s.pos + s.right * (side * mDist)
-                    val awning = when ((i + if (side > 0f) 1 else 0) % 4) {
-                        0 -> floatArrayOf(0.88f, 0.24f, 0.18f)
-                        1 -> floatArrayOf(0.14f, 0.64f, 0.78f)
-                        2 -> floatArrayOf(0.95f, 0.64f, 0.10f)
-                        else -> floatArrayOf(0.22f, 0.72f, 0.42f)
-                    }
-                    list.add(
-                        SceneryProp(
-                            Vec3(mp.x, mp.y - 0.5f, mp.z), yaw, 5.4f, 4.6f, 6.2f,
-                            floatArrayOf(0.36f, 0.24f, 0.16f), awning, 6
-                        )
-                    )
-                    continue
-                }
-                if (roll < 0.48f && (id == TrackId.NEON_BAY || id == TrackId.MIDNIGHT_DOCKS || id == TrackId.METRO_TUNNEL || id == TrackId.STORM_COAST || id == TrackId.REDLINE_GORGE)) {
-                    val hDist = roadHalfWidth + 10.5f + nextRand() * 6f
-                    val hp = s.pos + s.right * (side * hDist)
-                    val hHeight = 8.0f + nextRand() * 9.5f
-                    val wallTone = 0.14f + nextRand() * 0.14f
-                    val shopGlow = if (nextRand() > 0.5f) floatArrayOf(1.0f, 0.74f, 0.34f) else floatArrayOf(0.22f, 0.82f, 1.0f)
-                    list.add(
-                        SceneryProp(
-                            Vec3(hp.x, hp.y - 1.2f, hp.z), yaw, 8.5f + nextRand() * 4f, hHeight, 8.5f + nextRand() * 4f,
-                            floatArrayOf(wallTone * 1.15f, wallTone * 1.05f, wallTone * 1.18f), shopGlow, 7
-                        )
-                    )
-                    continue
-                }
+            val crossYaw = atan2(s.right.x, s.right.z)
+            val deckPos = Vec3(s.pos.x, s.pos.y + 10.6f, s.pos.z)
+            list.add(
+                SceneryProp(
+                    pos = deckPos,
+                    yaw = crossYaw,
+                    width = 14.5f,
+                    height = 10.6f,
+                    depth = 140f,
+                    colorRgb = floatArrayOf(0.20f, 0.22f, 0.27f),
+                    accentRgb = floatArrayOf(1.0f, 0.80f, 0.28f),
+                    kind = 14
+                )
+            )
+        }
 
-                val dist = roadHalfWidth + 13.0f + nextRand() * 20f
-                val p = s.pos + s.right * (side * dist)
-                when (id) {
-                    TrackId.NEON_BAY, TrackId.METRO_TUNNEL -> {
-                        val h = 22f + nextRand() * 58f
-                        val w = 9f + nextRand() * 9.5f
-                        val d = 9f + nextRand() * 11f
-                        val neon = if (side < 0f) floatArrayOf(0f, 0.9f, 1f) else floatArrayOf(1f, 0.16f, 0.54f)
-                        val tone = 0.07f + nextRand() * 0.08f
-                        list.add(
-                            SceneryProp(Vec3(p.x, p.y - 2f, p.z), yaw, w, h, d, floatArrayOf(tone, tone * 1.2f, tone * 1.75f), neon, 0)
-                        )
-                    }
-                    TrackId.CANYON_RUN -> {
-                        val h = 16f + nextRand() * 40f
-                        val w = 12f + nextRand() * 15f
-                        val d = 12f + nextRand() * 15f
-                        val warm = 0.24f + nextRand() * 0.16f
+        // Glowing Shortcut Entry Arch Portals right at the start of EVERY shortcut bypass!
+        for (sc in shortcutZones) {
+            val s = pts[sc.startIdx.coerceIn(0, pts.lastIndex)]
+            val yaw = atan2(s.forward.x, s.forward.z)
+            val archPos = s.pos + s.right * (sc.sideSign * (roadHalfWidth + 4.3f))
+            list.add(
+                SceneryProp(
+                    pos = archPos,
+                    yaw = yaw,
+                    width = 8.8f,
+                    height = 6.8f,
+                    depth = 1.6f,
+                    colorRgb = floatArrayOf(0.07f, 0.14f, 0.22f),
+                    accentRgb = floatArrayOf(0.0f, 0.95f, 1.0f),
+                    kind = 17
+                )
+            )
+            // Mid-shortcut glowing arrow beacon arch
+            val midS = pts[((sc.startIdx + sc.endIdx) / 2).coerceIn(0, pts.lastIndex)]
+            val midYaw = atan2(midS.forward.x, midS.forward.z)
+            val midPos = midS.pos + midS.right * (sc.sideSign * (roadHalfWidth + 4.3f))
+            list.add(
+                SceneryProp(
+                    pos = midPos,
+                    yaw = midYaw,
+                    width = 8.8f,
+                    height = 6.2f,
+                    depth = 1.1f,
+                    colorRgb = floatArrayOf(0.09f, 0.14f, 0.20f),
+                    accentRgb = floatArrayOf(1.0f, 0.72f, 0.08f),
+                    kind = 17
+                )
+            )
+        }
+
+        // Rich DENSE roadside districts interpolated between segments (~18m spacing instead of ~90m!)
+        // Districts rotate every ~20% of the lap so the scenery constantly changes and never bores the player!
+        val houseWallColors = listOf(
+            floatArrayOf(0.76f, 0.42f, 0.28f), // warm terracotta
+            floatArrayOf(0.82f, 0.76f, 0.64f), // sunlit cream
+            floatArrayOf(0.32f, 0.46f, 0.62f), // coastal slate blue
+            floatArrayOf(0.72f, 0.62f, 0.34f), // ochre stucco
+            floatArrayOf(0.38f, 0.52f, 0.40f), // sage green
+            floatArrayOf(0.66f, 0.28f, 0.32f)  // brick red
+        )
+        for (i in pts.indices) {
+            val a = pts[i]
+            val b = pts[(i + 1) % pts.size]
+            if (a.inTunnel || a.onBridge) continue
+            val district = ((i.toFloat() / pts.size) * 5f).toInt().coerceIn(0, 4)
+
+            // 2 sub-slots per segment -> dense continuous neighborhood/city streets!
+            for (sub in 0..1) {
+                val t = sub * 0.5f
+                val sPos = a.pos * (1f - t) + b.pos * t
+                val sRight = (a.right * (1f - t) + b.right * t).normalized()
+                val sFwd = (a.forward * (1f - t) + b.forward * t).normalized()
+                val yaw = atan2(sFwd.x, sFwd.z)
+
+                for (side in listOf(-1f, 1f)) {
+                    // Keep shortcut bypass & ravine cliffside open with clear sightline!
+                    if (a.shortcutSide != 0 && a.shortcutSide == side.toInt()) continue
+                    if (a.ravineSide != 0 && a.ravineSide == side.toInt()) continue
+                    val roll = nextRand()
+
+                    // Periodic roadside glowing gas/service station in urban/commercial stretches
+                    if (sub == 0 && i % 16 == 4 && side > 0f) {
+                        val gPos = sPos + sRight * (side * (roadHalfWidth + 13.5f))
+                        val stationAccent = if ((i / 16) % 2 == 0) floatArrayOf(0.95f, 0.22f, 0.18f) else floatArrayOf(0.0f, 0.85f, 1.0f)
                         list.add(
                             SceneryProp(
-                                Vec3(p.x, p.y - 3f, p.z), yaw + nextRand() * 0.6f, w, h, d,
-                                floatArrayOf(warm * 1.25f, warm * 0.62f, warm * 0.45f),
-                                if (side < 0f) floatArrayOf(1f, 0.62f, 0f) else floatArrayOf(0.95f, 0.78f, 0.35f),
-                                1
+                                Vec3(gPos.x, gPos.y - 0.4f, gPos.z), yaw, 13f, 6.2f, 18f,
+                                floatArrayOf(0.86f, 0.88f, 0.90f), stationAccent, 16
                             )
                         )
+                        continue
                     }
-                    TrackId.MIDNIGHT_DOCKS -> {
-                        val h = 8f + nextRand() * 24f
-                        val w = 6.5f + nextRand() * 6f
-                        val d = 11f + nextRand() * 8f
-                        val accent = if (nextRand() > 0.5f) floatArrayOf(1f, 0.58f, 0f) else floatArrayOf(0f, 0.9f, 1f)
-                        list.add(SceneryProp(Vec3(p.x, p.y - 1.5f, p.z), yaw, w, h, d, floatArrayOf(0.09f, 0.13f, 0.17f), accent, 3))
-                    }
-                    TrackId.REDLINE_GORGE -> {
-                        val useTree = nextRand() > 0.38f
-                        if (useTree) {
-                            list.add(
-                                SceneryProp(
-                                    Vec3(p.x, p.y - 1.0f, p.z), yaw, 4.6f, 11f + nextRand() * 9f, 4.6f,
-                                    floatArrayOf(0.06f, 0.24f, 0.14f), floatArrayOf(0.32f, 0.18f, 0.10f), 4
+
+                    // Choose rich varied buildings based on the current district biome!
+                    when (district) {
+                        0 -> {
+                            // Quartier Résidentiel: colorful suburban pitched-roof houses + front gardens + trees
+                            if (roll < 0.72f) {
+                                val hDist = roadHalfWidth + 10.5f + nextRand() * 6.5f
+                                val hp = sPos + sRight * (side * hDist)
+                                val wallCol = houseWallColors[((i + sub) + (if (side > 0f) 2 else 0)) % houseWallColors.size]
+                                val roofTint = if (nextRand() > 0.5f) floatArrayOf(0.48f, 0.18f, 0.14f) else floatArrayOf(0.20f, 0.22f, 0.26f)
+                                list.add(
+                                    SceneryProp(
+                                        Vec3(hp.x, hp.y - 0.4f, hp.z), yaw, 9.2f + nextRand() * 3.5f, 6.2f + nextRand() * 3.2f, 9.8f + nextRand() * 3.5f,
+                                        wallCol, roofTint, 15
+                                    )
                                 )
-                            )
-                        } else {
-                            val h = 18f + nextRand() * 44f
-                            list.add(
-                                SceneryProp(
-                                    Vec3(p.x, p.y - 3f, p.z), yaw + nextRand() * 0.5f, 10f + nextRand() * 10f, h, 10f + nextRand() * 10f,
-                                    floatArrayOf(0.18f, 0.11f, 0.19f), floatArrayOf(1f, 0.28f, 0.35f), 1
+                            } else {
+                                val tp = sPos + sRight * (side * (roadHalfWidth + 7.5f + nextRand() * 4f))
+                                list.add(
+                                    SceneryProp(
+                                        Vec3(tp.x, tp.y - 0.5f, tp.z), yaw, 4.4f, 9f + nextRand() * 6f, 4.4f,
+                                        floatArrayOf(0.10f, 0.36f, 0.16f), floatArrayOf(0.32f, 0.20f, 0.11f), 4
+                                    )
                                 )
-                            )
+                            }
                         }
-                    }
-                    TrackId.SKY_BRIDGE -> {
-                        val h = 26f + nextRand() * 52f
-                        list.add(
-                            SceneryProp(
-                                Vec3(p.x, p.y - 8f, p.z), yaw, 9f + nextRand() * 7f, h, 9f + nextRand() * 8f,
-                                floatArrayOf(0.18f, 0.22f, 0.32f), floatArrayOf(1f, 0.76f, 0.36f), 0
-                            )
-                        )
-                    }
-                    TrackId.SOLAR_DESERT -> {
-                        if (nextRand() > 0.34f) {
-                            list.add(
-                                SceneryProp(
-                                    Vec3(p.x, p.y - 0.5f, p.z), yaw, 9.5f, 5.5f, 7.5f,
-                                    floatArrayOf(0.08f, 0.24f, 0.48f), floatArrayOf(1f, 0.85f, 0.3f), 5
+                        1 -> {
+                            // Centre-ville Néon: tall glass skyscrapers + bustling street market stalls & lit corner shops
+                            if (roll < 0.42f) {
+                                val dDist = roadHalfWidth + 14.5f + nextRand() * 14f
+                                val dp = sPos + sRight * (side * dDist)
+                                val h = 24f + nextRand() * 54f
+                                val tone = 0.09f + nextRand() * 0.09f
+                                val neon = if (side < 0f) floatArrayOf(0f, 0.9f, 1f) else floatArrayOf(1f, 0.18f, 0.54f)
+                                list.add(
+                                    SceneryProp(
+                                        Vec3(dp.x, dp.y - 2f, dp.z), yaw, 10f + nextRand() * 8f, h, 10f + nextRand() * 9f,
+                                        floatArrayOf(tone, tone * 1.25f, tone * 1.8f), neon, 0
+                                    )
                                 )
-                            )
-                        } else {
-                            list.add(
-                                SceneryProp(
-                                    Vec3(p.x, p.y - 2f, p.z), yaw, 14f, 20f + nextRand() * 20f, 12f,
-                                    floatArrayOf(0.68f, 0.48f, 0.28f), floatArrayOf(1f, 0.78f, 0.2f), 1
+                            } else if (roll < 0.72f) {
+                                val hp = sPos + sRight * (side * (roadHalfWidth + 10.2f + nextRand() * 4.5f))
+                                val wallTone = 0.22f + nextRand() * 0.16f
+                                val shopGlow = if (nextRand() > 0.5f) floatArrayOf(1.0f, 0.74f, 0.32f) else floatArrayOf(0.18f, 0.86f, 1.0f)
+                                list.add(
+                                    SceneryProp(
+                                        Vec3(hp.x, hp.y - 0.8f, hp.z), yaw, 8.8f + nextRand() * 4f, 8.5f + nextRand() * 8.5f, 8.5f + nextRand() * 4f,
+                                        floatArrayOf(wallTone * 1.15f, wallTone * 1.05f, wallTone * 1.18f), shopGlow, 7
+                                    )
                                 )
-                            )
+                            } else {
+                                val mp = sPos + sRight * (side * (roadHalfWidth + 6.8f + nextRand() * 2.5f))
+                                val awning = when ((i + if (side > 0f) 1 else 0) % 4) {
+                                    0 -> floatArrayOf(0.88f, 0.22f, 0.18f)
+                                    1 -> floatArrayOf(0.12f, 0.64f, 0.80f)
+                                    2 -> floatArrayOf(0.95f, 0.64f, 0.10f)
+                                    else -> floatArrayOf(0.20f, 0.74f, 0.42f)
+                                }
+                                list.add(
+                                    SceneryProp(
+                                        Vec3(mp.x, mp.y - 0.4f, mp.z), yaw, 5.4f, 4.6f, 6.2f,
+                                        floatArrayOf(0.38f, 0.24f, 0.16f), awning, 6
+                                    )
+                                )
+                            }
                         }
-                    }
-                    TrackId.STORM_COAST -> {
-                        if (nextRand() > 0.42f) {
-                            list.add(
-                                SceneryProp(
-                                    Vec3(p.x, p.y - 1f, p.z), yaw, 4.6f, 11f + nextRand() * 8f, 4.6f,
-                                    floatArrayOf(0.05f, 0.20f, 0.16f), floatArrayOf(0.28f, 0.16f, 0.08f), 4
+                        2 -> {
+                            // Faubourg Commerçant: mix of lit brick shops, colorful houses & trees
+                            if (roll < 0.46f) {
+                                val hp = sPos + sRight * (side * (roadHalfWidth + 10.5f + nextRand() * 5.5f))
+                                val wallCol = houseWallColors[(i + (if (side > 0f) 1 else 3)) % houseWallColors.size]
+                                list.add(
+                                    SceneryProp(
+                                        Vec3(hp.x, hp.y - 0.4f, hp.z), yaw, 9.5f + nextRand() * 3f, 6.8f + nextRand() * 3f, 9.5f + nextRand() * 3f,
+                                        wallCol, floatArrayOf(0.24f, 0.20f, 0.18f), 15
+                                    )
                                 )
-                            )
-                        } else {
-                            list.add(
-                                SceneryProp(
-                                    Vec3(p.x, p.y - 2f, p.z), yaw, 11f, 22f + nextRand() * 24f, 12f,
-                                    floatArrayOf(0.10f, 0.14f, 0.20f), floatArrayOf(0.35f, 0.85f, 1f), 1
+                            } else if (roll < 0.82f) {
+                                val hp = sPos + sRight * (side * (roadHalfWidth + 11.2f + nextRand() * 5f))
+                                val shopGlow = if (side < 0f) floatArrayOf(1.0f, 0.78f, 0.34f) else floatArrayOf(0.25f, 0.88f, 0.96f)
+                                list.add(
+                                    SceneryProp(
+                                        Vec3(hp.x, hp.y - 0.8f, hp.z), yaw, 9.2f, 9.2f + nextRand() * 6f, 9.2f,
+                                        floatArrayOf(0.30f, 0.28f, 0.32f), shopGlow, 7
+                                    )
                                 )
-                            )
+                            } else {
+                                val tp = sPos + sRight * (side * (roadHalfWidth + 7.4f + nextRand() * 3f))
+                                list.add(
+                                    SceneryProp(
+                                        Vec3(tp.x, tp.y - 0.5f, tp.z), yaw, 4.6f, 10f + nextRand() * 6f, 4.6f,
+                                        floatArrayOf(0.08f, 0.32f, 0.15f), floatArrayOf(0.32f, 0.18f, 0.10f), 4
+                                    )
+                                )
+                            }
+                        }
+                        3 -> {
+                            // Campagne / Champs / Fermes: open green/golden fields, barns, farmhouses & trees
+                            if (roll < 0.42f) {
+                                val fp = sPos + sRight * (side * (roadHalfWidth + 14.5f + nextRand() * 8f))
+                                val fieldCol = if (id == TrackId.SOLAR_DESERT) floatArrayOf(0.62f, 0.48f, 0.24f) else floatArrayOf(0.18f, 0.40f, 0.14f)
+                                list.add(
+                                    SceneryProp(
+                                        Vec3(fp.x, fp.y - 0.4f, fp.z), yaw, 20f, 5.2f, 22f,
+                                        fieldCol, floatArrayOf(0.56f, 0.22f, 0.16f), 12
+                                    )
+                                )
+                            } else if (roll < 0.72f) {
+                                val tp = sPos + sRight * (side * (roadHalfWidth + 8.5f + nextRand() * 12f))
+                                list.add(
+                                    SceneryProp(
+                                        Vec3(tp.x, tp.y - 0.6f, tp.z), yaw, 4.8f, 11f + nextRand() * 8f, 4.8f,
+                                        floatArrayOf(0.08f, 0.30f, 0.14f), floatArrayOf(0.32f, 0.18f, 0.10f), 4
+                                    )
+                                )
+                            } else if (id == TrackId.SOLAR_DESERT) {
+                                val sp = sPos + sRight * (side * (roadHalfWidth + 12f + nextRand() * 8f))
+                                list.add(
+                                    SceneryProp(
+                                        Vec3(sp.x, sp.y - 0.5f, sp.z), yaw, 9.5f, 5.5f, 7.5f,
+                                        floatArrayOf(0.08f, 0.28f, 0.56f), floatArrayOf(1f, 0.85f, 0.3f), 5
+                                    )
+                                )
+                            } else {
+                                val mp = sPos + sRight * (side * (roadHalfWidth + 16f + nextRand() * 12f))
+                                val warm = 0.26f + nextRand() * 0.16f
+                                list.add(
+                                    SceneryProp(
+                                        Vec3(mp.x, mp.y - 2f, mp.z), yaw + nextRand() * 0.5f, 12f + nextRand() * 10f, 18f + nextRand() * 32f, 12f + nextRand() * 10f,
+                                        floatArrayOf(warm * 1.2f, warm * 0.68f, warm * 0.48f), floatArrayOf(1f, 0.65f, 0.1f), 1
+                                    )
+                                )
+                            }
+                        }
+                        else -> {
+                            // Quartier Docks / Industrie / Skyline Mix
+                            if (roll < 0.36f) {
+                                val cp = sPos + sRight * (side * (roadHalfWidth + 12.0f + nextRand() * 8f))
+                                val cCol = when ((i + sub) % 3) {
+                                    0 -> floatArrayOf(0.68f, 0.18f, 0.16f)
+                                    1 -> floatArrayOf(0.12f, 0.32f, 0.56f)
+                                    else -> floatArrayOf(0.72f, 0.48f, 0.12f)
+                                }
+                                list.add(
+                                    SceneryProp(Vec3(cp.x, cp.y - 0.8f, cp.z), yaw, 6.5f, 8f + nextRand() * 14f, 11f, cCol, floatArrayOf(1f, 0.72f, 0.1f), 3)
+                                )
+                            } else if (roll < 0.68f) {
+                                val dp = sPos + sRight * (side * (roadHalfWidth + 14.5f + nextRand() * 12f))
+                                val tone = 0.10f + nextRand() * 0.09f
+                                list.add(
+                                    SceneryProp(
+                                        Vec3(dp.x, dp.y - 2f, dp.z), yaw, 9.5f + nextRand() * 6f, 22f + nextRand() * 42f, 9.5f + nextRand() * 7f,
+                                        floatArrayOf(tone, tone * 1.15f, tone * 1.55f), floatArrayOf(0f, 0.88f, 1f), 0
+                                    )
+                                )
+                            } else {
+                                val hp = sPos + sRight * (side * (roadHalfWidth + 10.5f + nextRand() * 4.5f))
+                                val wallCol = houseWallColors[(i + sub) % houseWallColors.size]
+                                list.add(
+                                    SceneryProp(
+                                        Vec3(hp.x, hp.y - 0.4f, hp.z), yaw, 8.8f, 6.5f + nextRand() * 2.5f, 9.0f,
+                                        wallCol, floatArrayOf(0.20f, 0.22f, 0.25f), 15
+                                    )
+                                )
+                            }
                         }
                     }
                 }

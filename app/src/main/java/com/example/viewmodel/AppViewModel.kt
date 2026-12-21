@@ -371,6 +371,15 @@ class AppViewModel(
         val profile = currentProfile()
         val isFriendly = room.roomName.startsWith("Amical •")
         _previousScreen.value = AppScreen.MULTIPLAYER
+        val weatherChoices = listOf(
+            TimeOfDayWeather.DAY,
+            TimeOfDayWeather.DAWN,
+            TimeOfDayWeather.DUSK,
+            TimeOfDayWeather.NIGHT,
+            TimeOfDayWeather.RAIN,
+            TimeOfDayWeather.STORM
+        )
+        val roomWeather = weatherChoices[kotlin.math.abs(room.id.hashCode()) % weatherChoices.size]
         _activeRaceConfig.value = RaceConfig(
             trackId = TrackId.fromRaw(room.trackId),
             laps = room.laps.toInt().coerceIn(1, 5),
@@ -382,7 +391,7 @@ class AppViewModel(
             playerName = profile.displayName,
             isFriendlyRace = isFriendly,
             totalRacersCount = if (isFriendly) room.memberUids.size.coerceAtLeast(1) else 10,
-            weatherOverride = TimeOfDayWeather.AUTO,
+            weatherOverride = roomWeather,
             preAssignedRivals = if (isFriendly) emptyList() else preAssignedRivals,
             requiresInternet = true
         )
@@ -553,11 +562,12 @@ class AppViewModel(
      * - Populates left-side "JOUEURS LISTÉS" panel immediately with real players.
      * - After 20s, trickles remaining seats up to 10 one by one with unique names from the 10k generator.
      */
-    fun startQuickMatchmaking(preferredTrack: TrackId = TrackId.NEON_BAY) {
+    fun startQuickMatchmaking(preferredTrack: TrackId? = null) {
         if (!networkMonitor.checkCurrentlyOnline()) {
             _statusMessage.value = "Connexion internet requise pour la recherche en ligne."
             return
         }
+        val chosenTrack = preferredTrack ?: TrackId.entries.random()
         val profile = currentProfile()
         val (spec, owned) = currentSelectedCarPair()
         matchmakingJob?.cancel()
@@ -577,7 +587,7 @@ class AppViewModel(
             val res = repository.findOrCreateMatchmakingRoom(
                 userId = currentUserId,
                 displayName = profile.displayName,
-                preferredTrack = preferredTrack,
+                preferredTrack = chosenTrack,
                 car = owned
             )
             _isBusy.value = false

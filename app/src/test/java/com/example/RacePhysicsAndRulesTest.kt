@@ -389,4 +389,29 @@ class RacePhysicsAndRulesTest {
         assertTrue("Falling off ravine edge must trigger wreck explosion timer", engine.player.wreckTimer > 0f)
         assertEquals("Falling off ravine edge must zero integrity before respawn", 0f, engine.player.integrity, 0.01f)
     }
+
+    @Test
+    fun allTracksHaveTunnelsDoubleRoadsOverpassesHousesAndEarlyShortcuts() {
+        for (id in TrackId.entries) {
+            val track = TrackGeometry(id)
+            assertTrue("Track $id must have underground tunnel zones", track.tunnelZones.isNotEmpty())
+            assertTrue("Track $id must have double-road median zones", track.doubleZones.isNotEmpty())
+            assertTrue(
+                "Track $id must expose an early visible shortcut within the first 12% of the lap",
+                track.shortcutZones.any { it.startIdx <= (track.samples.size * 0.12f).toInt() }
+            )
+            assertTrue("Track $id must include overhead overpass cross-bridges (kind 14)", track.scenery.any { it.kind == 14 })
+            assertTrue("Track $id must include suburban houses (kind 15)", track.scenery.any { it.kind == 15 })
+            assertTrue("Track $id must include gas/service stations (kind 16)", track.scenery.any { it.kind == 16 })
+            assertTrue("Track $id must include glowing shortcut entry portals (kind 17)", track.scenery.any { it.kind == 17 })
+        }
+    }
+
+    @Test
+    fun economyRequiresRealEffortForEvenSecondCar() {
+        val secondCar = GameCatalog.cars[1]
+        assertTrue("Second car should cost >= 10000 CR (was ${secondCar.unlockCost})", secondCar.unlockCost >= 10000)
+        assertTrue("Starting credits default should be tight (<= 500 CR)", com.example.data.PlayerProfile().credits <= 500L)
+        assertTrue("First career event credit reward should be tight (<= 100 CR)", GameCatalog.careerEvents.first().rewardCredits <= 100)
+    }
 }

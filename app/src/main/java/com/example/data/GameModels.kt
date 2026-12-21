@@ -145,7 +145,7 @@ data class PlayerProfile(
     val nexusId: String = "",
     val gamePlayerId: String = "",
     val displayName: String = "Pilote",
-    val credits: Long = 3500L,
+    val credits: Long = 250L,
     val fans: Long = 0L,
     val xp: Long = 0L,
     val level: Long = 1L,

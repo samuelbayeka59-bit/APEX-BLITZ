@@ -367,31 +367,67 @@ object MeshBuilder {
                 acc.quad(aR + a.up * railH, aR + a.right * 0.35f + a.up * railH, bR + b.right * 0.35f + b.up * railH, bR + b.up * railH, steelPost[0], steelPost[1], steelPost[2], 1f, -0.2f, a.up)
             }
 
-            // Diverging glowing shortcut bypass asphalt strip & cyan marker beacon!
+            // Raised double-road median divider splitting the highway into twin carriageways!
+            if (a.inDoubleRoad && !a.onBridge) {
+                val medW = 1.15f
+                val medH = 0.62f
+                val mL = -medW * 0.5f; val mR = medW * 0.5f
+                acc.quad(a.pos + a.right * mL, a.pos + a.right * mL + a.up * medH, b.pos + b.right * mL + b.up * medH, b.pos + b.right * mL, concrete[0], concrete[1], concrete[2], 1f, 0f, a.right * -1f)
+                acc.quad(a.pos + a.right * mR, b.pos + b.right * mR, b.pos + b.right * mR + b.up * medH, a.pos + a.right * mR + a.up * medH, concrete[0], concrete[1], concrete[2], 1f, 0f, a.right)
+                acc.quad(a.pos + a.right * mL + a.up * medH, a.pos + a.right * mR + a.up * medH, b.pos + b.right * mR + b.up * medH, b.pos + b.right * mL + b.up * medH, 0.16f, 0.30f, 0.14f, 1f, 0f, a.up)
+                // Twin-arm center highway lamp every 3 segments
+                if (i % 3 == 0) {
+                    val cBase = a.pos + a.up * medH
+                    addOrientedBox(acc, cBase + a.up * 4.2f, a.right, a.forward, 0.24f, 8.4f, 0.24f, steelPost, -0.2f)
+                    addOrientedBox(acc, cBase + a.up * 8.4f, a.right, a.forward, 4.4f, 0.18f, 0.20f, steelPost, -0.2f)
+                    addOrientedBox(acc, cBase - a.right * 2.0f + a.up * 8.28f, a.right, a.forward, 0.72f, 0.16f, 0.34f, lampWarm, 1.0f)
+                    addOrientedBox(acc, cBase + a.right * 2.0f + a.up * 8.28f, a.right, a.forward, 0.72f, 0.16f, 0.34f, lampWarm, 1.0f)
+                }
+                if (i % 2 == 0) {
+                    val refl = if ((i / 2) % 2 == 0) floatArrayOf(1f, 0.74f, 0.14f) else floatArrayOf(0.95f, 0.96f, 1f)
+                    addOrientedBox(acc, a.pos + a.up * (medH + 0.16f), a.right, a.forward, 0.22f, 0.22f, 0.45f, refl, 0.95f)
+                }
+            }
+
+            // Wide unmistakable glowing shortcut bypass lane & cyan/amber neon edge guide!
             if (a.shortcutSide != 0) {
                 val sSign = a.shortcutSide.toFloat()
                 val scIn = sSign * hw
-                val scOut = sSign * (hw + 6.8f)
+                val scOut = sSign * (hw + 8.6f)
                 val scA0 = a.pos + a.right * scIn - a.up * 0.01f
                 val scA1 = a.pos + a.right * scOut - a.up * 0.01f
                 val scB0 = b.pos + b.right * scIn - b.up * 0.01f
                 val scB1 = b.pos + b.right * scOut - b.up * 0.01f
                 if (sSign > 0f) {
-                    acc.quad(scA0, scA1, scB1, scB0, 0.08f, 0.14f, 0.18f, 1f, emissive = -0.35f, customNormal = a.up)
+                    acc.quad(scA0, scA1, scB1, scB0, 0.09f, 0.18f, 0.24f, 1f, emissive = -0.35f, customNormal = a.up)
                 } else {
-                    acc.quad(scA1, scA0, scB0, scB1, 0.08f, 0.14f, 0.18f, 1f, emissive = -0.35f, customNormal = a.up)
+                    acc.quad(scA1, scA0, scB0, scB1, 0.09f, 0.18f, 0.24f, 1f, emissive = -0.35f, customNormal = a.up)
                 }
-                // Glowing cyan outer shortcut curb & entry chevrons
-                val glowEdge = sSign * (hw + 6.45f)
-                val glowIn = sSign * (hw + 6.0f)
-                val colGlow = if (i % 2 == 0) floatArrayOf(0.0f, 0.92f, 1.0f) else floatArrayOf(1.0f, 0.65f, 0.05f)
+                // Glowing cyan/amber entry seam + outer barrier rail stripe
+                val seamCol = if (i % 2 == 0) floatArrayOf(0.0f, 0.95f, 1.0f) else floatArrayOf(1.0f, 0.72f, 0.06f)
+                val seamIn = sSign * (hw - 0.18f)
+                val seamOut = sSign * (hw + 0.22f)
                 acc.quad(
-                    a.pos + a.right * glowIn + a.up * 0.06f,
-                    a.pos + a.right * glowEdge + a.up * 0.06f,
-                    b.pos + b.right * glowEdge + b.up * 0.06f,
-                    b.pos + b.right * glowIn + b.up * 0.06f,
-                    colGlow[0], colGlow[1], colGlow[2], 1f, emissive = 0.95f, customNormal = a.up
+                    a.pos + a.right * seamIn + a.up * 0.055f,
+                    a.pos + a.right * seamOut + a.up * 0.055f,
+                    b.pos + b.right * seamOut + b.up * 0.055f,
+                    b.pos + b.right * seamIn + b.up * 0.055f,
+                    seamCol[0], seamCol[1], seamCol[2], 1f, emissive = 0.98f, customNormal = a.up
                 )
+                val glowEdge = sSign * (hw + 8.55f)
+                val glowIn = sSign * (hw + 7.90f)
+                acc.quad(
+                    a.pos + a.right * glowIn + a.up * 0.07f,
+                    a.pos + a.right * glowEdge + a.up * 0.07f,
+                    b.pos + b.right * glowEdge + b.up * 0.07f,
+                    b.pos + b.right * glowIn + b.up * 0.07f,
+                    seamCol[0], seamCol[1], seamCol[2], 1f, emissive = 1.0f, customNormal = a.up
+                )
+                // Raised outer concrete shortcut wall with lit neon strip
+                val scOuterA = a.pos + a.right * glowEdge
+                val scOuterB = b.pos + b.right * glowEdge
+                acc.quad(scOuterA, scOuterA + a.up * 1.15f, scOuterB + b.up * 1.15f, scOuterB, 0.18f, 0.24f, 0.32f, 1f, 0f, a.right * -sSign)
+                acc.quad(scOuterA + a.up * 0.85f, scOuterA + a.up * 1.08f, scOuterB + b.up * 1.08f, scOuterB + b.up * 0.85f, seamCol[0], seamCol[1], seamCol[2], 1f, 0.95f, a.right * -sSign)
             }
 
             // Dramatic cliffside drop-off rock wall on ravine edges!
@@ -804,9 +840,87 @@ object MeshBuilder {
                 13 -> {
                     // Multi-level overpass lower highway crossing underneath elevated bridges!
                     addOrientedBox(acc, base, right, forward, prop.width, prop.height, prop.depth, prop.colorRgb, -0.32f)
-                    addOrientedBox(acc, base + Vec3(0f, 0.36f, 0f), right, forward, 0.35f, 0.08f, prop.depth, prop.accentRgb, 0.2f)
+                    addOrientedBox(acc, base + Vec3(0f, 0.36f, 0f), right, forward, 0.35f, 0.08f, prop.depth, prop.accentRgb, 0.25f)
                     addOrientedBox(acc, base - right * (prop.width * 0.5f) + Vec3(0f, 0.6f, 0f), right, forward, 0.6f, 1.1f, prop.depth, floatArrayOf(0.32f, 0.34f, 0.38f), 0f)
                     addOrientedBox(acc, base + right * (prop.width * 0.5f) + Vec3(0f, 0.6f, 0f), right, forward, 0.6f, 1.1f, prop.depth, floatArrayOf(0.32f, 0.34f, 0.38f), 0f)
+                }
+                14 -> {
+                    // Overhead elevated highway overpass crossing DIRECTLY ABOVE the player's road!
+                    val deckH = 1.6f
+                    val pierH = prop.height
+                    // Thick concrete bridge deck spanning perpendicularly across our road
+                    addOrientedBox(acc, base, right, forward, prop.width, deckH, prop.depth, prop.colorRgb, 0f)
+                    // Upper barrier walls
+                    addOrientedBox(acc, base - right * (prop.width * 0.48f) + Vec3(0f, 1.35f, 0f), right, forward, 0.65f, 1.25f, prop.depth, floatArrayOf(0.34f, 0.36f, 0.40f), 0f)
+                    addOrientedBox(acc, base + right * (prop.width * 0.48f) + Vec3(0f, 1.35f, 0f), right, forward, 0.65f, 1.25f, prop.depth, floatArrayOf(0.34f, 0.36f, 0.40f), 0f)
+                    // Glowing amber clearance & safety strip on underside edge facing oncoming drivers
+                    addOrientedBox(acc, base - right * (prop.width * 0.50f) - Vec3(0f, 0.45f, 0f), right, forward, 0.35f, 0.35f, 24f, prop.accentRgb, 0.95f)
+                    addOrientedBox(acc, base + right * (prop.width * 0.50f) - Vec3(0f, 0.45f, 0f), right, forward, 0.35f, 0.35f, 24f, prop.accentRgb, 0.95f)
+                    // Concrete support piers safely outside our road width (±15m)
+                    for (pz in listOf(-16.5f, 16.5f, -44f, 44f)) {
+                        addOrientedBox(acc, base + forward * pz - Vec3(0f, pierH * 0.5f, 0f), right, forward, prop.width * 0.72f, pierH, 2.6f, floatArrayOf(0.24f, 0.26f, 0.30f), 0f)
+                    }
+                    // Warm overhead streetlamps lining the top bridge deck
+                    for (lz in listOf(-36f, -12f, 12f, 36f)) {
+                        addOrientedBox(acc, base + forward * lz + Vec3(0f, 4.8f, 0f), right, forward, 0.28f, 6.2f, 0.28f, floatArrayOf(0.26f, 0.28f, 0.34f), 0f)
+                        addOrientedBox(acc, base + forward * lz + Vec3(0f, 7.9f, 0f), right, forward, 2.2f, 0.28f, 0.55f, floatArrayOf(1.0f, 0.88f, 0.58f), 1.0f)
+                    }
+                    // Upper deck traffic light streaks (white headlights + red taillights)
+                    addOrientedBox(acc, base - right * 2.5f + forward * 6f + Vec3(0f, 1.3f, 0f), right, forward, 1.8f, 0.75f, 5.2f, floatArrayOf(0.95f, 0.98f, 1.0f), 0.95f)
+                    addOrientedBox(acc, base + right * 2.5f - forward * 14f + Vec3(0f, 1.3f, 0f), right, forward, 1.8f, 0.75f, 5.2f, floatArrayOf(1.0f, 0.14f, 0.18f), 0.95f)
+                }
+                15 -> {
+                    // Realistic colorful suburban residential HOUSE with lawn, fence, pitched roof & warm lit windows!
+                    val warmWin = floatArrayOf(1.0f, 0.86f, 0.52f)
+                    val lawnCol = floatArrayOf(0.14f, 0.34f, 0.13f)
+                    val fenceCol = floatArrayOf(0.42f, 0.28f, 0.16f)
+                    val doorCol = floatArrayOf(0.24f, 0.16f, 0.12f)
+                    // Green front/side lawn pad & low wooden perimeter fence
+                    addOrientedBox(acc, base + Vec3(0f, 0.10f, 0f), right, forward, prop.width + 4.0f, 0.20f, prop.depth + 4.2f, lawnCol, 0f)
+                    addOrientedBox(acc, base - right * (prop.width * 0.5f + 1.8f) + Vec3(0f, 0.6f, 0f), right, forward, 0.22f, 1.0f, prop.depth + 3.6f, fenceCol, 0f)
+                    // Main painted house body
+                    addOrientedBox(acc, base + Vec3(0f, prop.height * 0.5f, 0f), right, forward, prop.width, prop.height, prop.depth, prop.colorRgb, 0f)
+                    // Warm lit windows on all sides (ground & upper floor)
+                    addOrientedBox(acc, base + Vec3(0f, prop.height * 0.32f, 0f), right, forward, prop.width + 0.18f, 1.25f, prop.depth * 0.58f, warmWin, 0.92f)
+                    addOrientedBox(acc, base + Vec3(0f, prop.height * 0.72f, 0f), right, forward, prop.width + 0.18f, 1.15f, prop.depth * 0.44f, warmWin, 0.85f)
+                    addOrientedBox(acc, base + Vec3(0f, prop.height * 0.36f, 0f), right, forward, prop.width * 0.48f, 1.25f, prop.depth + 0.18f, warmWin, 0.85f)
+                    // Front garage / porch door
+                    addOrientedBox(acc, base - right * (prop.width * 0.5f + 0.08f) + forward * (prop.depth * 0.22f) + Vec3(0f, 1.25f, 0f), right, forward, 0.22f, 2.3f, 2.4f, doorCol, 0f)
+                    // Stepped gabled pitched roof cap + chimney
+                    addOrientedBox(acc, base + Vec3(0f, prop.height + 0.65f, 0f), right, forward, prop.width * 1.12f, 1.15f, prop.depth * 1.12f, prop.accentRgb, 0f)
+                    addOrientedBox(acc, base + Vec3(0f, prop.height + 1.65f, 0f), right, forward, prop.width * 0.76f, 1.0f, prop.depth * 0.92f, prop.accentRgb, 0f)
+                    addOrientedBox(acc, base + Vec3(0f, prop.height + 2.45f, 0f), right, forward, prop.width * 0.38f, 0.75f, prop.depth * 0.78f, prop.accentRgb, 0f)
+                    addOrientedBox(acc, base + forward * (prop.depth * 0.28f) + Vec3(0f, prop.height + 2.5f, 0f), right, forward, 1.1f, 2.2f, 1.1f, floatArrayOf(0.36f, 0.20f, 0.18f), 0f)
+                }
+                16 -> {
+                    // Roadside glowing Gas / Service Station canopy + fuel pump islands + shop building
+                    val concretePad = floatArrayOf(0.28f, 0.29f, 0.32f)
+                    addOrientedBox(acc, base + Vec3(0f, 0.14f, 0f), right, forward, prop.width + 2f, 0.28f, prop.depth + 2f, concretePad, 0f)
+                    // Bright canopy roof + neon brand fascia band
+                    addOrientedBox(acc, base - right * 1.8f + Vec3(0f, 5.4f, 0f), right, forward, prop.width * 0.72f, 0.9f, prop.depth * 0.92f, prop.colorRgb, 0.35f)
+                    addOrientedBox(acc, base - right * 1.8f + Vec3(0f, 5.45f, 0f), right, forward, prop.width * 0.74f, 0.45f, prop.depth * 0.94f, prop.accentRgb, 0.98f)
+                    // 4 canopy steel columns + fuel pump islands
+                    for (cz in listOf(-prop.depth * 0.32f, prop.depth * 0.32f)) {
+                        for (cx in listOf(-prop.width * 0.42f, -prop.width * 0.08f)) {
+                            addOrientedBox(acc, base + right * cx + forward * cz + Vec3(0f, 2.7f, 0f), right, forward, 0.48f, 5.4f, 0.48f, floatArrayOf(0.75f, 0.78f, 0.82f), 0f)
+                        }
+                        addOrientedBox(acc, base - right * 2.2f + forward * cz + Vec3(0f, 0.95f, 0f), right, forward, 1.1f, 1.7f, 2.2f, prop.accentRgb, 0.2f)
+                    }
+                    // Convenience store behind canopy with bright lit glass windows
+                    addOrientedBox(acc, base + right * (prop.width * 0.34f) + Vec3(0f, 2.4f, 0f), right, forward, 4.8f, 4.8f, prop.depth * 0.86f, floatArrayOf(0.32f, 0.34f, 0.38f), 0f)
+                    addOrientedBox(acc, base + right * (prop.width * 0.34f - 2.42f) + Vec3(0f, 1.9f, 0f), right, forward, 0.2f, 2.2f, prop.depth * 0.68f, floatArrayOf(1.0f, 0.92f, 0.68f), 0.95f)
+                }
+                17 -> {
+                    // Unmistakable Glowing Shortcut Entry Arch Portal framing the open side lane!
+                    val half = prop.width * 0.5f
+                    val h = prop.height
+                    addOrientedBox(acc, base - right * half + Vec3(0f, h * 0.5f, 0f), right, forward, 0.85f, h, 0.95f, prop.colorRgb, 0f)
+                    addOrientedBox(acc, base + right * half + Vec3(0f, h * 0.5f, 0f), right, forward, 0.85f, h, 0.95f, prop.colorRgb, 0f)
+                    addOrientedBox(acc, base + Vec3(0f, h, 0f), right, forward, prop.width + 1.2f, 1.15f, prop.depth, prop.colorRgb, 0f)
+                    // Bright glowing cyan/amber entry neon bars on pylons & top gantry
+                    addOrientedBox(acc, base - right * half + Vec3(0f, h * 0.5f, 0f), right, forward, 0.35f, h * 0.85f, 1.1f, prop.accentRgb, 1.0f)
+                    addOrientedBox(acc, base + right * half + Vec3(0f, h * 0.5f, 0f), right, forward, 0.35f, h * 0.85f, 1.1f, prop.accentRgb, 1.0f)
+                    addOrientedBox(acc, base + Vec3(0f, h - 0.12f, 0f), right, forward, prop.width * 0.94f, 0.62f, prop.depth + 0.18f, prop.accentRgb, 1.0f)
                 }
                 else -> {
                     // Docklands container stack + crane strip
@@ -945,7 +1059,8 @@ object MeshBuilder {
                 val p10 = rings[i + 1][j]
                 val p11 = rings[i + 1][jNext]
                 val p01 = rings[i][jNext]
-                val n = (p10 - p00).cross(p11 - p00).normalized()
+                // Outward-facing normal: tangent along ring (p01-p00) crossed with forward (p10-p00)
+                val n = (p01 - p00).cross(p10 - p00).normalized()
                 normals[i][j] = normals[i][j] + n
                 normals[i + 1][j] = normals[i + 1][j] + n
                 normals[i + 1][jNext] = normals[i + 1][jNext] + n

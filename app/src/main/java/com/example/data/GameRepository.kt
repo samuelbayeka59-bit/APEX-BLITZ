@@ -433,7 +433,7 @@ class GameRepository(
                     "nexusId" to nexusId,
                     "gamePlayerId" to gamePlayerId,
                     "displayName" to safeName,
-                    "credits" to 1500L,
+                    "credits" to 250L,
                     "fans" to 0L,
                     "xp" to 0L,
                     "level" to 1L,

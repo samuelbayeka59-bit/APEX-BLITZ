@@ -274,7 +274,7 @@ fun MultiplayerScreen(
                 onGenerateCode = { viewModel.generateMyFriendCode() },
                 onRedeemCode = { code -> viewModel.redeemFriendCode(code) },
                 onRemoveFriend = { uid -> viewModel.removeFriend(uid) },
-                onInviteFriend = { friend -> viewModel.inviteFriendToFriendlyRace(friend, TrackId.NEON_BAY, 2) },
+                onInviteFriend = { friend -> viewModel.inviteFriendToFriendlyRace(friend, TrackId.entries.random(), 2) },
                 onAcceptInvite = { invite -> viewModel.acceptFriendInvite(invite) },
                 onDeclineInvite = { invite -> viewModel.declineFriendInvite(invite) },
                 onNotifyCopied = { viewModel.audioEngine.playUiClick() },

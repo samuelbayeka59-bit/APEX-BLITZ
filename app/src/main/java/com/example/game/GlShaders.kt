@@ -100,62 +100,64 @@ object GlShaders {
                 bool isCarPaint = (vEmissive < -0.55 && !isGlass);
                 bool isWetAsphalt = (!isCarPaint && !isGlass && vEmissive < -0.15);
 
-                float refH = clamp(r.y * 1.35 + 0.14, 0.0, 1.0);
+                float refH = clamp(r.y * 1.25 + 0.15, 0.0, 1.0);
                 vec3 envRefl = mix(
-                    uFogColor * 1.30 + vec3(0.12, 0.14, 0.19),
-                    uAmbientColor * 1.65 + uLightColor * 0.45,
+                    uFogColor * 0.55 + vec3(0.05, 0.06, 0.09),
+                    uAmbientColor * 0.62 + uLightColor * 0.24,
                     refH
                 );
-                // Overhead passing studio/street light highlight streak
-                float streetBand = pow(max(sin(r.z * 3.14 + r.x * 1.8) * 0.5 + 0.5, 0.0), 6.0) * smoothstep(0.0, 0.6, r.y);
-                envRefl += vec3(0.95, 0.96, 1.0) * streetBand * 0.28;
+                // Subtle overhead studio/street light highlight streak
+                float streetBand = pow(max(sin(r.z * 3.14 + r.x * 1.8) * 0.5 + 0.5, 0.0), 8.0) * smoothstep(0.0, 0.6, r.y);
+                envRefl += vec3(0.65, 0.70, 0.78) * streetBand * 0.14;
+                envRefl = clamp(envRefl, 0.0, 0.65);
 
-                vec3 skyTint = uAmbientColor * (0.72 + 0.48 * hemi);
+                vec3 skyTint = uAmbientColor * (0.68 + 0.44 * hemi);
 
                 if (isGlass) {
-                    float spec = pow(max(dot(n, h), 0.0), 210.0);
-                    float fresnel = pow(1.0 - ndotv, 1.7);
-                    lit = base * 0.45 * (skyTint * 0.25 + uLightColor * diff * 0.14)
-                        + envRefl * (0.46 + 0.56 * fresnel)
-                        + uLightColor * spec * 2.1;
+                    float spec = pow(max(dot(n, h), 0.0), 180.0);
+                    float fresnel = pow(1.0 - ndotv, 2.4);
+                    lit = base * (0.38 + 0.35 * hemi + 0.25 * diff)
+                        + envRefl * (0.18 + 0.42 * fresnel)
+                        + uLightColor * spec * 1.05;
                 } else if (isCarPaint) {
-                    float specBroad = pow(max(dot(n, h), 0.0), 22.0);
-                    float specTight = pow(max(dot(n, h), 0.0), 190.0);
-                    float specRim = pow(1.0 - ndotv, 3.2);
-                    float fresnel = pow(1.0 - ndotv, 2.5);
-                    // Stronger lower-body & crevice AO so 3D sculpted curves pop deeply!
-                    float ao = mix(0.36, 1.04, smoothstep(-0.08, 0.88, n.y * 0.5 + 0.5));
-                    float sideContrast = mix(0.78, 1.12, abs(n.x) * 0.35 + max(n.y, 0.0) * 0.65);
+                    float specBroad = pow(max(dot(n, h), 0.0), 26.0);
+                    float specTight = pow(max(dot(n, h), 0.0), 160.0);
+                    float fresnel = pow(1.0 - ndotv, 3.2);
+                    // Preserve true saturated racing paint while keeping sculpted 3D depth!
+                    float ao = mix(0.56, 1.06, smoothstep(-0.25, 0.85, n.y * 0.5 + 0.5));
+                    float sideContrast = mix(0.84, 1.10, abs(n.x) * 0.30 + max(n.y, 0.0) * 0.70);
                     vec3 metallicBase = base * ao * sideContrast;
-                    vec3 deepTint = metallicBase * (skyTint * 0.72 + uLightColor * diff * 1.15 + uLightColor * diffBack * 0.58);
-                    vec3 clearCoat = uLightColor * (specBroad * 0.34 + specTight * 1.85);
-                    vec3 rimGlow = (envRefl * 0.82 + vec3(0.18, 0.24, 0.32) * specRim) * fresnel;
+                    vec3 deepTint = metallicBase * (vec3(0.32) + skyTint * 0.66 + uLightColor * diff * 0.92 + uLightColor * diffBack * 0.42);
+                    vec3 clearCoat = mix(base * 0.45, uLightColor, 0.65) * (specBroad * 0.22 + specTight * 0.88);
+                    vec3 rimGlow = envRefl * (0.28 * fresnel);
                     lit = deepTint + clearCoat + rimGlow;
                 } else if (isWetAsphalt) {
                     // Procedural wet asphalt grain + damp reflection puddles + deeper night contrast!
-                    float grain = hash21(floor(vWorldPos.xz * 2.8)) * 0.09 - 0.045;
+                    float grain = hash21(floor(vWorldPos.xz * 2.8)) * 0.08 - 0.04;
                     float puddle = smoothstep(0.42, 0.80, sin(vWorldPos.x * 0.12) * cos(vWorldPos.z * 0.10) * 0.5 + 0.5);
-                    float gloss = mix(0.22, 0.82, puddle);
+                    float gloss = mix(0.18, 0.72, puddle);
                     float specBroad = pow(max(dot(n, h), 0.0), 22.0);
                     float specTight = pow(max(dot(n, h), 0.0), 82.0);
-                    float fresnel = pow(1.0 - ndotv, 3.0);
-                    // Crisp passing pools of warm streetlight glow along the road
-                    float lampPool = pow(max(cos(vWorldPos.z * 0.11 + vWorldPos.x * 0.06), 0.0), 7.0) * 0.22;
-                    vec3 roadBase = clamp(base * 0.88 + grain, 0.02, 1.0);
-                    lit = roadBase * (skyTint * 0.92 + uLightColor * diff + uLightColor * diffBack * 0.45 + vec3(1.0, 0.85, 0.58) * lampPool)
-                        + uLightColor * (specBroad * 0.16 + specTight * 0.54) * gloss
-                        + envRefl * fresnel * 0.42 * gloss;
+                    float fresnel = pow(1.0 - ndotv, 3.2);
+                    float lampPool = pow(max(cos(vWorldPos.z * 0.11 + vWorldPos.x * 0.06), 0.0), 7.0) * 0.24;
+                    vec3 roadBase = clamp(base * 0.92 + grain, 0.02, 1.0);
+                    lit = roadBase * (skyTint * 0.95 + uLightColor * diff + uLightColor * diffBack * 0.45 + vec3(1.0, 0.85, 0.58) * lampPool)
+                        + uLightColor * (specBroad * 0.14 + specTight * 0.42) * gloss
+                        + envRefl * fresnel * 0.30 * gloss;
                 } else {
                     float specBroad = pow(max(dot(n, h), 0.0), 20.0);
                     float creviceAo = mix(0.68, 1.0, smoothstep(-0.2, 0.8, n.y * 0.5 + 0.5));
                     lit = base * creviceAo * (skyTint + uLightColor * diff + uLightColor * diffBack * 0.52)
-                        + uLightColor * specBroad * 0.22;
+                        + uLightColor * specBroad * 0.18;
                 }
             }
 
+            // Soft highlight compression so saturated colors stay rich instead of clipping white
+            lit = lit / (vec3(1.0) + max(lit - vec3(0.85), vec3(0.0)) * 0.65);
+
             // Distance exponential fog for cinematic horizon depth
             float dist = length(uCamPos - vWorldPos);
-            float fogFactor = clamp(1.0 - exp(-pow(dist * uFogDensity, 1.38)), 0.0, 1.0);
+            float fogFactor = clamp(1.0 - exp(-pow(dist * uFogDensity, 1.42)), 0.0, 1.0);
             vec3 finalRgb = mix(lit, uFogColor, fogFactor);
             gl_FragColor = vec4(finalRgb, vColor.a);
         }
