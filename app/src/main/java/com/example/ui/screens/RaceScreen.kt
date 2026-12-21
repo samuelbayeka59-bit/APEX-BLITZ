@@ -164,16 +164,22 @@ fun RaceScreen(
             return@LaunchedEffect
         }
         if (!isOnline) {
-            engine.isPaused = false
-            engine.isPlayerLockedOffline = true
-            var rem = 60
-            while (rem > 0) {
-                offlineSecondsLeft = rem
-                delay(1000L)
-                rem--
+            delay(800L)
+            if (!viewModel.networkMonitor.checkCurrentlyOnline()) {
+                engine.isPaused = false
+                engine.isPlayerLockedOffline = true
+                var rem = 60
+                while (rem > 0) {
+                    offlineSecondsLeft = rem
+                    delay(1000L)
+                    rem--
+                }
+                offlineSecondsLeft = 0
+                engine.forfeitOffline()
+            } else {
+                engine.isPlayerLockedOffline = false
+                offlineSecondsLeft = 60
             }
-            offlineSecondsLeft = 0
-            engine.forfeitOffline()
         } else {
             engine.isPlayerLockedOffline = false
             offlineSecondsLeft = 60
@@ -259,13 +265,38 @@ fun RaceScreen(
     }
 
     // Optional Gyroscope/Accelerometer steering listener (ONLY manages the sensor, never glViewRef!)
-    DisposableEffect(controlMode) {
+    DisposableEffect(controlMode, engine) {
         val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
         val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val wm = context.getSystemService(Context.WINDOW_SERVICE) as? android.view.WindowManager
+        var smoothedTilt = 0f
         val listener = object : SensorEventListener {
+            @Suppress("DEPRECATION")
             override fun onSensorChanged(event: SensorEvent) {
-                val rawX = -event.values[0] / 4.2f
-                engine.tiltSteerValue = rawX.coerceIn(-1f, 1f)
+                val rotation = try {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                        context.display?.rotation ?: android.view.Surface.ROTATION_90
+                    } else {
+                        wm?.defaultDisplay?.rotation ?: android.view.Surface.ROTATION_90
+                    }
+                } catch (_: Throwable) {
+                    android.view.Surface.ROTATION_90
+                }
+                // In landscape, tilting left/right moves values[1] (device Y axis), NOT values[0]!
+                val rawAxis = when (rotation) {
+                    android.view.Surface.ROTATION_90 -> event.values[1]
+                    android.view.Surface.ROTATION_270 -> -event.values[1]
+                    android.view.Surface.ROTATION_180 -> event.values[0]
+                    else -> -event.values[0]
+                }
+                val normalized = (rawAxis / 4.4f).coerceIn(-1f, 1f)
+                val deadzoned = if (kotlin.math.abs(normalized) < 0.06f) 0f else {
+                    val sign = if (normalized > 0f) 1f else -1f
+                    sign * ((kotlin.math.abs(normalized) - 0.06f) / 0.94f)
+                }
+                smoothedTilt += (deadzoned - smoothedTilt) * 0.28f
+                if (deadzoned == 0f && kotlin.math.abs(smoothedTilt) < 0.02f) smoothedTilt = 0f
+                engine.tiltSteerValue = smoothedTilt.coerceIn(-1f, 1f)
             }
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
         }
@@ -280,18 +311,20 @@ fun RaceScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize().background(ObsidianBg)) {
-        // FULL-BLEED 3D OpenGL ES 2.0 VIEWPORT
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                GLSurfaceView(ctx).apply {
-                    setEGLContextClientVersion(2)
-                    setRenderer(renderer)
-                    renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
-                    glViewRef = this
+        // FULL-BLEED 3D OpenGL ES 2.0 VIEWPORT (key(engine) guarantees GLSurfaceView never binds a stale frozen renderer!)
+        androidx.compose.runtime.key(engine) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    GLSurfaceView(ctx).apply {
+                        setEGLContextClientVersion(2)
+                        setRenderer(renderer)
+                        renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+                        glViewRef = this
+                    }
                 }
-            }
-        )
+            )
+        }
 
         // Speed lines + impact flash overlay Canvas
         Canvas(modifier = Modifier.fillMaxSize()) {

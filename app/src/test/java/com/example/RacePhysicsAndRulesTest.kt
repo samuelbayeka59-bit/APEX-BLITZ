@@ -262,4 +262,131 @@ class RacePhysicsAndRulesTest {
             engine.player.integrity < engine.player.maxIntegrity
         assertTrue("Aggressive rivals must target the player with projectiles, mines, or barge attacks", hostileActivity)
     }
+
+    @Test
+    fun allTracksAreLongWithShortcutsAndRavineTracksHaveDropOffs() {
+        val ravineTracks = setOf(TrackId.CANYON_RUN, TrackId.REDLINE_GORGE, TrackId.STORM_COAST)
+        for (id in TrackId.entries) {
+            val track = TrackGeometry(id)
+            assertTrue(
+                "Track $id must be long enough for 3-5 min laps (was ${track.totalLength} m)",
+                track.totalLength >= 8000f
+            )
+            assertTrue(
+                "Track $id must define shortcut zones",
+                track.shortcutZones.isNotEmpty()
+            )
+            if (id in ravineTracks) {
+                assertTrue(
+                    "Ravine track $id must define cliffside ravine zones",
+                    track.ravineZones.isNotEmpty()
+                )
+            }
+        }
+    }
+
+    @Test
+    fun armorBarIsReinforcedAgainstHits() {
+        val engine = buildEngine(requiresInternet = false)
+        assertTrue("Player maxIntegrity should be reinforced (>= 220f, was ${engine.player.maxIntegrity})", engine.player.maxIntegrity >= 220f)
+        val rival = engine.racers.first { !it.isPlayer }
+        assertTrue("Rival maxIntegrity should be reinforced (>= 200f, was ${rival.maxIntegrity})", rival.maxIntegrity >= 200f)
+    }
+
+    @Test
+    fun aiRivalsAttackClosestOpponentIncludingOtherAi() {
+        val track = TrackGeometry(TrackId.NEON_BAY)
+        val carSpec = GameCatalog.cars.first()
+        val ownedCar = OwnedCar(
+            carModelId = carSpec.id,
+            paintHex = "#14264A",
+            rimHex = "#E2E8F0",
+            underglowHex = "#FFFFFF",
+            liveryIndex = 0
+        )
+        val config = RaceConfig(
+            trackId = TrackId.NEON_BAY,
+            laps = 1,
+            carSpec = carSpec,
+            ownedCar = ownedCar,
+            playerName = "TestDriver",
+            isFriendlyRace = false,
+            totalRacersCount = 3,
+            requiresInternet = false
+        )
+        val engine = RaceEngine(config, track, AudioEngine().apply { isMuted = true }, "player_uid_1")
+        engine.raceStarted = true
+        engine.countdownTimer = 0f
+
+        val aiA = engine.racers.first { !it.isPlayer }
+        val aiB = engine.racers.first { !it.isPlayer && it.id != aiA.id }
+
+        // Move player far away so aiA's closest opponent is unambiguously aiB
+        val farSample = track.sampleAtDistance(track.totalLength * 0.5f)
+        engine.player.worldX = farSample.pos.x
+        engine.player.worldY = farSample.pos.y
+        engine.player.worldZ = farSample.pos.z
+        engine.player.lastTrackS = farSample.s
+        engine.player.totalDistance = farSample.s
+
+        val sA = track.sampleAtDistance(120f)
+        val sB = track.sampleAtDistance(148f)
+        aiA.worldX = sA.pos.x; aiA.worldY = sA.pos.y; aiA.worldZ = sA.pos.z
+        aiA.lastTrackS = sA.s; aiA.totalDistance = sA.s
+        aiA.headingRad = kotlin.math.atan2(sA.forward.x, sA.forward.z)
+        aiA.lateral = 0f
+        aiA.aiAttackCooldown = 0.01f
+        aiB.worldX = sB.pos.x; aiB.worldY = sB.pos.y; aiB.worldZ = sB.pos.z
+        aiB.lastTrackS = sB.s; aiB.totalDistance = sB.s
+        aiB.headingRad = kotlin.math.atan2(sB.forward.x, sB.forward.z)
+        aiB.lateral = 0f
+        aiB.aiAttackCooldown = 10f
+        aiB.integrity = aiB.maxIntegrity
+
+        repeat(5) { engine.step(1f / 30f) }
+
+        val firedByA = engine.projectiles.any { it.ownerId == aiA.id }
+        assertTrue("AI rival should fire at closer AI opponent even when player is far away", firedByA)
+    }
+
+    @Test
+    fun drivingOffRavineEdgeTriggersExplosionWreck() {
+        val track = TrackGeometry(TrackId.CANYON_RUN)
+        val ravineSample = track.samples.first { it.ravineSide != 0 }
+        val carSpec = GameCatalog.cars.first()
+        val ownedCar = OwnedCar(
+            carModelId = carSpec.id,
+            paintHex = "#14264A",
+            rimHex = "#E2E8F0",
+            underglowHex = "#FFFFFF",
+            liveryIndex = 0
+        )
+        val config = RaceConfig(
+            trackId = TrackId.CANYON_RUN,
+            laps = 1,
+            carSpec = carSpec,
+            ownedCar = ownedCar,
+            playerName = "TestDriver",
+            isFriendlyRace = true,
+            totalRacersCount = 2,
+            requiresInternet = false
+        )
+        val engine = RaceEngine(config, track, AudioEngine().apply { isMuted = true }, "player_uid_1")
+        engine.raceStarted = true
+        engine.countdownTimer = 0f
+
+        val beyondEdge = track.roadHalfWidth + 2.2f
+        val flatRight = com.example.game.Vec3(ravineSample.right.x, 0f, ravineSample.right.z).normalized()
+        val offPos = ravineSample.pos + flatRight * (ravineSample.ravineSide * beyondEdge)
+        engine.player.worldX = offPos.x
+        engine.player.worldY = offPos.y
+        engine.player.worldZ = offPos.z
+        engine.player.lastTrackS = ravineSample.s
+        engine.player.speedMs = 20f
+
+        engine.step(1f / 30f)
+
+        assertTrue("Falling off ravine edge must trigger wreck explosion timer", engine.player.wreckTimer > 0f)
+        assertEquals("Falling off ravine edge must zero integrity before respawn", 0f, engine.player.integrity, 0.01f)
+    }
 }

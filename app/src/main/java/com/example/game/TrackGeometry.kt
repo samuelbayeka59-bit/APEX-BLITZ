@@ -33,7 +33,9 @@ data class TrackSample(
     val curvature: Float, // signed turn rate (+ = left turn, - = right turn)
     val bank: Float,      // radians
     val inTunnel: Boolean = false,
-    val onBridge: Boolean = false
+    val onBridge: Boolean = false,
+    val shortcutSide: Int = 0, // -1 left shortcut open, +1 right shortcut open, 0 closed
+    val ravineSide: Int = 0    // -1 left cliff drop-off, +1 right cliff drop-off, 0 safe wall
 )
 
 data class BoostPadDef(
@@ -60,6 +62,12 @@ data class StructureZone(
     val endIdx: Int
 )
 
+data class SideZone(
+    val startIdx: Int,
+    val endIdx: Int,
+    val sideSign: Int // -1 left, +1 right
+)
+
 data class SceneryProp(
     val pos: Vec3,
     val yaw: Float,
@@ -68,11 +76,11 @@ data class SceneryProp(
     val depth: Float,
     val colorRgb: FloatArray,
     val accentRgb: FloatArray,
-    val kind: Int // 0=skyscraper, 1=canyon mesa, 2=gantry arch, 3=dock crane/container, 4=pine tree, 5=solar array, 6=market stall, 7=lit house/shop
+    val kind: Int // 0=skyscraper, 1=canyon mesa, 2=gantry arch, 3=dock crane/container, 4=pine tree, 5=solar array, 6=market stall, 7=lit house/shop, 8=chevron, 9=floodlight, 10=billboard, 11=harbor crane, 12=rural field/farmhouse, 13=lower overpass road crossing
 )
 
 class TrackGeometry(val trackId: TrackId) {
-    val roadHalfWidth: Float = 10.6f
+    val roadHalfWidth: Float = 11.2f
     val samples: List<TrackSample>
     val totalLength: Float
     val boostPads: List<BoostPadDef>
@@ -81,15 +89,27 @@ class TrackGeometry(val trackId: TrackId) {
     val scenery: List<SceneryProp>
     val tunnelZones: List<StructureZone>
     val bridgeZones: List<StructureZone>
+    val shortcutZones: List<SideZone>
+    val ravineZones: List<SideZone>
     val minimapPoints: List<Pair<Float, Float>>
     val waterLevelY: Float
 
     init {
         val rawCtrl = buildControlPoints(trackId)
-        val controlPts = rawCtrl.map { Vec3(it.x * 2.65f, it.y * 1.45f, it.z * 2.65f) }
+        val xzScale = when (trackId) {
+            TrackId.NEON_BAY -> 9.0f
+            TrackId.METRO_TUNNEL -> 9.3f
+            TrackId.CANYON_RUN -> 9.5f
+            TrackId.SOLAR_DESERT -> 9.8f
+            TrackId.MIDNIGHT_DOCKS -> 10.0f
+            TrackId.SKY_BRIDGE -> 10.4f
+            TrackId.STORM_COAST -> 10.8f
+            TrackId.REDLINE_GORGE -> 11.2f
+        }
+        val controlPts = rawCtrl.map { Vec3(it.x * xzScale, it.y * 2.4f, it.z * xzScale) }
         val rawSamples = ArrayList<Vec3>()
         val n = controlPts.size
-        val subDivs = 18
+        val subDivs = 26
         for (i in 0 until n) {
             val p0 = controlPts[(i - 1 + n) % n]
             val p1 = controlPts[i]
@@ -104,11 +124,18 @@ class TrackGeometry(val trackId: TrackId) {
         val count = rawSamples.size
         val tunnels = buildTunnelZones(trackId, count)
         val bridges = buildBridgeZones(trackId, count)
+        val shortcuts = buildShortcutZones(trackId, count)
+        val ravines = buildRavineZones(trackId, count)
         tunnelZones = tunnels
         bridgeZones = bridges
+        shortcutZones = shortcuts
+        ravineZones = ravines
 
         fun idxIn(idx: Int, zones: List<StructureZone>): Boolean =
             zones.any { idx in it.startIdx..it.endIdx }
+
+        fun sideIn(idx: Int, zones: List<SideZone>): Int =
+            zones.firstOrNull { idx in it.startIdx..it.endIdx }?.sideSign ?: 0
 
         val built = ArrayList<TrackSample>(count)
         var accS = 0f
@@ -125,7 +152,7 @@ class TrackGeometry(val trackId: TrackId) {
             while (wrapped > PI) wrapped -= (2 * PI).toFloat()
             while (wrapped < -PI) wrapped += (2 * PI).toFloat()
             val curvature = wrapped * 16f
-            val bank = (curvature * 0.20f).coerceIn(-0.15f, 0.15f)
+            val bank = (curvature * 0.18f).coerceIn(-0.14f, 0.14f)
 
             val worldUp = Vec3(0f, 1f, 0f)
             val baseRight = forward.cross(worldUp).normalized()
@@ -143,7 +170,9 @@ class TrackGeometry(val trackId: TrackId) {
                     curvature = curvature,
                     bank = bank,
                     inTunnel = idxIn(i, tunnels),
-                    onBridge = idxIn(i, bridges)
+                    onBridge = idxIn(i, bridges),
+                    shortcutSide = sideIn(i, shortcuts),
+                    ravineSide = sideIn(i, ravines)
                 )
             )
         }
@@ -174,9 +203,9 @@ class TrackGeometry(val trackId: TrackId) {
         // Ground boost pads intentionally removed per realism redesign
         boostPads = emptyList()
 
-        // Sparse Blur-style pickup zones (only 5 zones per lap so power-ups feel tactical & rare)
+        // Tactical Blur-style pickup zones spread across the long 3-5 min lap (12 zones per lap)
         val spawns = ArrayList<PowerUpSpawn>()
-        val rowCount = 5
+        val rowCount = 12
         val pool = PowerUpType.entries
         var idGen = 1
         for (r in 0 until rowCount) {
@@ -189,11 +218,11 @@ class TrackGeometry(val trackId: TrackId) {
         }
         powerUpSpawns = spawns
 
-        // Destructible roadside barrels & cones for juicy impacts
+        // Destructible roadside barrels & cones along the full extended circuit
         val props = ArrayList<BreakablePropDef>()
         var bId = 1
-        for (i in 0 until 24) {
-            val baseS = ((i + 0.6f) / 24f) * totalLength
+        for (i in 0 until 48) {
+            val baseS = ((i + 0.6f) / 48f) * totalLength
             val side = if (i % 2 == 0) -0.86f else 0.86f
             props.add(BreakablePropDef(bId++, baseS, side, isBarrel = (i % 3 != 0)))
         }
@@ -217,17 +246,79 @@ class TrackGeometry(val trackId: TrackId) {
     }
 
     private fun buildBridgeZones(id: TrackId, count: Int): List<StructureZone> = when (id) {
-        TrackId.NEON_BAY -> listOf(StructureZone((count * 0.14f).toInt(), (count * 0.34f).toInt()))
-        TrackId.CANYON_RUN -> emptyList()
-        TrackId.MIDNIGHT_DOCKS -> listOf(StructureZone((count * 0.22f).toInt(), (count * 0.42f).toInt()))
-        TrackId.REDLINE_GORGE -> listOf(StructureZone((count * 0.58f).toInt(), (count * 0.78f).toInt()))
-        TrackId.METRO_TUNNEL -> emptyList()
+        TrackId.NEON_BAY -> listOf(
+            StructureZone((count * 0.14f).toInt(), (count * 0.30f).toInt()),
+            StructureZone((count * 0.80f).toInt(), (count * 0.90f).toInt())
+        )
+        TrackId.CANYON_RUN -> listOf(StructureZone((count * 0.68f).toInt(), (count * 0.80f).toInt()))
+        TrackId.MIDNIGHT_DOCKS -> listOf(
+            StructureZone((count * 0.22f).toInt(), (count * 0.42f).toInt()),
+            StructureZone((count * 0.72f).toInt(), (count * 0.84f).toInt())
+        )
+        TrackId.REDLINE_GORGE -> listOf(StructureZone((count * 0.58f).toInt(), (count * 0.76f).toInt()))
+        TrackId.METRO_TUNNEL -> listOf(StructureZone((count * 0.46f).toInt(), (count * 0.54f).toInt()))
         TrackId.SKY_BRIDGE -> listOf(
             StructureZone((count * 0.10f).toInt(), (count * 0.48f).toInt()),
             StructureZone((count * 0.58f).toInt(), (count * 0.90f).toInt())
         )
         TrackId.SOLAR_DESERT -> listOf(StructureZone((count * 0.30f).toInt(), (count * 0.48f).toInt()))
         TrackId.STORM_COAST -> listOf(StructureZone((count * 0.12f).toInt(), (count * 0.36f).toInt()))
+    }
+
+    /** Multiple diverging Blur-style shortcut alleys / underground bypasses per track! */
+    private fun buildShortcutZones(id: TrackId, count: Int): List<SideZone> = when (id) {
+        TrackId.NEON_BAY -> listOf(
+            SideZone((count * 0.08f).toInt(), (count * 0.13f).toInt(), 1),
+            SideZone((count * 0.40f).toInt(), (count * 0.46f).toInt(), -1),
+            SideZone((count * 0.54f).toInt(), (count * 0.60f).toInt(), 1)
+        )
+        TrackId.CANYON_RUN -> listOf(
+            SideZone((count * 0.14f).toInt(), (count * 0.20f).toInt(), -1),
+            SideZone((count * 0.54f).toInt(), (count * 0.61f).toInt(), 1)
+        )
+        TrackId.SOLAR_DESERT -> listOf(
+            SideZone((count * 0.12f).toInt(), (count * 0.19f).toInt(), 1),
+            SideZone((count * 0.56f).toInt(), (count * 0.63f).toInt(), -1),
+            SideZone((count * 0.78f).toInt(), (count * 0.85f).toInt(), 1)
+        )
+        TrackId.METRO_TUNNEL -> listOf(
+            SideZone((count * 0.18f).toInt(), (count * 0.25f).toInt(), -1),
+            SideZone((count * 0.64f).toInt(), (count * 0.72f).toInt(), 1)
+        )
+        TrackId.MIDNIGHT_DOCKS -> listOf(
+            SideZone((count * 0.10f).toInt(), (count * 0.16f).toInt(), -1),
+            SideZone((count * 0.48f).toInt(), (count * 0.56f).toInt(), 1),
+            SideZone((count * 0.86f).toInt(), (count * 0.92f).toInt(), -1)
+        )
+        TrackId.REDLINE_GORGE -> listOf(
+            SideZone((count * 0.12f).toInt(), (count * 0.18f).toInt(), 1),
+            SideZone((count * 0.42f).toInt(), (count * 0.49f).toInt(), -1)
+        )
+        TrackId.SKY_BRIDGE -> listOf(
+            SideZone((count * 0.50f).toInt(), (count * 0.56f).toInt(), -1),
+            SideZone((count * 0.91f).toInt(), (count * 0.96f).toInt(), 1)
+        )
+        TrackId.STORM_COAST -> listOf(
+            SideZone((count * 0.39f).toInt(), (count * 0.45f).toInt(), -1),
+            SideZone((count * 0.72f).toInt(), (count * 0.79f).toInt(), 1)
+        )
+    }
+
+    /** Mountain & coastal cliffside ravines where losing control plunges off the road and explodes! */
+    private fun buildRavineZones(id: TrackId, count: Int): List<SideZone> = when (id) {
+        TrackId.CANYON_RUN -> listOf(
+            SideZone((count * 0.22f).toInt(), (count * 0.33f).toInt(), 1),
+            SideZone((count * 0.82f).toInt(), (count * 0.92f).toInt(), -1)
+        )
+        TrackId.REDLINE_GORGE -> listOf(
+            SideZone((count * 0.19f).toInt(), (count * 0.23f).toInt(), 1),
+            SideZone((count * 0.80f).toInt(), (count * 0.92f).toInt(), 1)
+        )
+        TrackId.STORM_COAST -> listOf(
+            SideZone((count * 0.46f).toInt(), (count * 0.51f).toInt(), 1),
+            SideZone((count * 0.81f).toInt(), (count * 0.91f).toInt(), -1)
+        )
+        else -> emptyList()
     }
 
     fun sampleAtDistance(distance: Float): TrackSample {
@@ -252,7 +343,13 @@ class TrackGeometry(val trackId: TrackId) {
         val up = right.cross(forward).normalized()
         val curv = a.curvature * (1f - t) + b.curvature * t
         val bank = a.bank * (1f - t) + b.bank * t
-        return TrackSample(d, pos, forward, right, up, curv, bank, a.inTunnel || b.inTunnel, a.onBridge || b.onBridge)
+        return TrackSample(
+            d, pos, forward, right, up, curv, bank,
+            a.inTunnel || b.inTunnel,
+            a.onBridge || b.onBridge,
+            if (t < 0.5f) a.shortcutSide else b.shortcutSide,
+            if (t < 0.5f) a.ravineSide else b.ravineSide
+        )
     }
 
     fun worldPos(distance: Float, lateralOffset: Float, heightOffset: Float = 0f): Vec3 {
@@ -273,7 +370,7 @@ class TrackGeometry(val trackId: TrackId) {
         var h = hintDist % totalLength
         if (h < 0f) h += totalLength
         val approxIdx = ((h / totalLength) * n).toInt().coerceIn(0, n - 1)
-        val searchHalf = 22
+        val searchHalf = 26
 
         var bestIdx = approxIdx
         var bestDistSq = Float.MAX_VALUE
@@ -289,7 +386,7 @@ class TrackGeometry(val trackId: TrackId) {
             }
         }
         // Fallback full scan only if car jumped very far from hint
-        if (bestDistSq > 1600f) {
+        if (bestDistSq > 6400f) {
             for (i in 0 until n) {
                 val p = samples[i].pos
                 val dx = worldX - p.x
@@ -540,13 +637,49 @@ class TrackGeometry(val trackId: TrackId) {
             )
         }
 
-        // Rich roadside districts: covered street markets, lit houses/shops, skyscrapers, mesas, cranes, trees & solar arrays
+        // Multi-level overpass cross-roads running underneath elevated bridge zones!
+        for (zone in bridgeZones) {
+            val midIdx = ((zone.startIdx + zone.endIdx) / 2).coerceIn(0, pts.lastIndex)
+            val s = pts[midIdx]
+            val lowerPos = Vec3(s.pos.x, (s.pos.y - 12.5f).coerceAtLeast(waterLevelY + 2f), s.pos.z)
+            val crossYaw = atan2(s.right.x, s.right.z)
+            list.add(
+                SceneryProp(
+                    pos = lowerPos,
+                    yaw = crossYaw,
+                    width = 16f,
+                    height = 0.6f,
+                    depth = 140f,
+                    colorRgb = floatArrayOf(0.09f, 0.10f, 0.13f),
+                    accentRgb = floatArrayOf(1.0f, 0.78f, 0.28f),
+                    kind = 13
+                )
+            )
+        }
+
+        // Rich roadside districts: covered street markets, lit houses/shops, rural fields/farms, skyscrapers, mesas, cranes, trees & solar arrays
         for (i in pts.indices step 2) {
             val s = pts[i]
             if (s.inTunnel || s.onBridge) continue
             val yaw = atan2(s.forward.x, s.forward.z)
             for (side in listOf(-1f, 1f)) {
+                // Keep shortcut bypass & ravine cliffside open with clear sightline!
+                if (s.shortcutSide != 0 && s.shortcutSide == side.toInt()) continue
+                if (s.ravineSide != 0 && s.ravineSide == side.toInt()) continue
                 val roll = nextRand()
+                // Rural open fields & wooden farmhouses on countryside/mountain/desert stretches
+                if (roll < 0.20f && (id == TrackId.CANYON_RUN || id == TrackId.SOLAR_DESERT || id == TrackId.STORM_COAST || id == TrackId.REDLINE_GORGE)) {
+                    val fDist = roadHalfWidth + 16.0f + nextRand() * 14f
+                    val fp = s.pos + s.right * (side * fDist)
+                    val fieldCol = if (id == TrackId.SOLAR_DESERT) floatArrayOf(0.56f, 0.44f, 0.22f) else floatArrayOf(0.18f, 0.34f, 0.12f)
+                    list.add(
+                        SceneryProp(
+                            Vec3(fp.x, fp.y - 0.5f, fp.z), yaw, 22f, 4.8f, 26f,
+                            fieldCol, floatArrayOf(0.46f, 0.22f, 0.14f), 12
+                        )
+                    )
+                    continue
+                }
                 // Front-row bustling street market stalls & lit corner shops right beside the apron
                 if (roll < 0.24f && id != TrackId.SOLAR_DESERT && id != TrackId.SKY_BRIDGE) {
                     val mDist = roadHalfWidth + 6.6f + nextRand() * 3.2f
@@ -565,10 +698,10 @@ class TrackGeometry(val trackId: TrackId) {
                     )
                     continue
                 }
-                if (roll < 0.46f && (id == TrackId.NEON_BAY || id == TrackId.MIDNIGHT_DOCKS || id == TrackId.METRO_TUNNEL || id == TrackId.STORM_COAST || id == TrackId.REDLINE_GORGE)) {
+                if (roll < 0.48f && (id == TrackId.NEON_BAY || id == TrackId.MIDNIGHT_DOCKS || id == TrackId.METRO_TUNNEL || id == TrackId.STORM_COAST || id == TrackId.REDLINE_GORGE)) {
                     val hDist = roadHalfWidth + 10.5f + nextRand() * 6f
                     val hp = s.pos + s.right * (side * hDist)
-                    val hHeight = 8.0f + nextRand() * 8.5f
+                    val hHeight = 8.0f + nextRand() * 9.5f
                     val wallTone = 0.14f + nextRand() * 0.14f
                     val shopGlow = if (nextRand() > 0.5f) floatArrayOf(1.0f, 0.74f, 0.34f) else floatArrayOf(0.22f, 0.82f, 1.0f)
                     list.add(

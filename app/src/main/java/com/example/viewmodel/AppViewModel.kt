@@ -175,10 +175,28 @@ class AppViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Success(emptyList()))
 
+    // Live friend online presence map (friendUid -> isOnline)
+    private val _friendPresence = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    val friendPresence: StateFlow<Map<String, Boolean>> = _friendPresence.asStateFlow()
+
     init {
         viewModelScope.launch {
             repository.ensurePlayerInitialized(currentUserId)
                 .onFailure { _statusMessage.value = "Synchronisation profil indisponible." }
+        }
+        // Periodic online presence heartbeat + friend online status refresh
+        viewModelScope.launch {
+            while (true) {
+                if (networkMonitor.checkCurrentlyOnline()) {
+                    repository.updateUserPresence(currentUserId, online = true)
+                    val friendList = (friendsState.value as? UiState.Success)?.data ?: emptyList()
+                    if (friendList.isNotEmpty()) {
+                        val map = repository.fetchFriendsPresence(friendList.map { it.friendUid })
+                        _friendPresence.value = map
+                    }
+                }
+                kotlinx.coroutines.delay(20_000L)
+            }
         }
         audioEngine.startMenuMusic()
     }
@@ -341,6 +359,10 @@ class AppViewModel(
     }
 
     fun launchOnlineRace(room: OnlineRoom, preAssignedRivals: List<MatchmakingSeat> = emptyList()) {
+        // Prevent double-relaunching the exact same active online race (fixes first-launch freeze!)
+        if (_currentScreen.value == AppScreen.RACE && _activeRaceConfig.value?.onlineRoomId == room.id) {
+            return
+        }
         if (!networkMonitor.checkCurrentlyOnline()) {
             _statusMessage.value = "Connexion internet requise pour jouer en ligne."
             return
@@ -834,15 +856,20 @@ class AppViewModel(
                     _statusMessage.value = "Pseudo mis à jour : $clean (synchronisé sur tous vos jeux)"
                 }
                 .onFailure { err ->
-                    val detail = when (err) {
-                        is FirebaseFirestoreException -> when (err.code) {
-                            FirebaseFirestoreException.Code.PERMISSION_DENIED -> "Accès refusé par le serveur."
-                            FirebaseFirestoreException.Code.UNAVAILABLE -> "Serveur temporairement indisponible."
-                            else -> "Erreur serveur (${err.code.name})."
+                    val rawMsg = err.message.orEmpty()
+                    if (rawMsg.contains("déjà pris", ignoreCase = true)) {
+                        _statusMessage.value = rawMsg
+                    } else {
+                        val detail = when (err) {
+                            is FirebaseFirestoreException -> when (err.code) {
+                                FirebaseFirestoreException.Code.PERMISSION_DENIED -> "Accès refusé par le serveur."
+                                FirebaseFirestoreException.Code.UNAVAILABLE -> "Serveur temporairement indisponible."
+                                else -> "Erreur serveur (${err.code.name})."
+                            }
+                            else -> rawMsg.ifBlank { "Vérifiez votre connexion." }
                         }
-                        else -> err.message ?: "Vérifiez votre connexion."
+                        _statusMessage.value = "Impossible de modifier le pseudo : $detail"
                     }
-                    _statusMessage.value = "Impossible de modifier le pseudo : $detail"
                 }
             _isBusy.value = false
         }

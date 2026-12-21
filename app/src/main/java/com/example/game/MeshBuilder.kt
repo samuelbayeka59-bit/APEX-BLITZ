@@ -355,12 +355,62 @@ object MeshBuilder {
             val isCorner = kotlin.math.abs(a.curvature) > 0.22f
             val stripeWhite = (i % 2 == 0)
 
-            // Concrete barriers (left & right)
-            acc.quad(aL, aL + a.up * railH, bL + b.up * railH, bL, concrete[0], concrete[1], concrete[2], 1f, 0f, a.right)
-            acc.quad(aR, bR, bR + b.up * railH, aR + a.up * railH, concrete[0], concrete[1], concrete[2], 1f, 0f, a.right * -1f)
-            // Metallic guardrail top cap
-            acc.quad(aL - a.right * 0.35f + a.up * railH, aL + a.up * railH, bL + b.up * railH, bL - b.right * 0.35f + b.up * railH, steelPost[0], steelPost[1], steelPost[2], 1f, -0.2f, a.up)
-            acc.quad(aR + a.up * railH, aR + a.right * 0.35f + a.up * railH, bR + b.right * 0.35f + b.up * railH, bR + b.up * railH, steelPost[0], steelPost[1], steelPost[2], 1f, -0.2f, a.up)
+            // Concrete barriers (open on shortcut bypass side or dramatic cliffside ravine!)
+            val openLeft = (a.shortcutSide == -1) || (a.ravineSide == -1)
+            val openRight = (a.shortcutSide == 1) || (a.ravineSide == 1)
+            if (!openLeft) {
+                acc.quad(aL, aL + a.up * railH, bL + b.up * railH, bL, concrete[0], concrete[1], concrete[2], 1f, 0f, a.right)
+                acc.quad(aL - a.right * 0.35f + a.up * railH, aL + a.up * railH, bL + b.up * railH, bL - b.right * 0.35f + b.up * railH, steelPost[0], steelPost[1], steelPost[2], 1f, -0.2f, a.up)
+            }
+            if (!openRight) {
+                acc.quad(aR, bR, bR + b.up * railH, aR + a.up * railH, concrete[0], concrete[1], concrete[2], 1f, 0f, a.right * -1f)
+                acc.quad(aR + a.up * railH, aR + a.right * 0.35f + a.up * railH, bR + b.right * 0.35f + b.up * railH, bR + b.up * railH, steelPost[0], steelPost[1], steelPost[2], 1f, -0.2f, a.up)
+            }
+
+            // Diverging glowing shortcut bypass asphalt strip & cyan marker beacon!
+            if (a.shortcutSide != 0) {
+                val sSign = a.shortcutSide.toFloat()
+                val scIn = sSign * hw
+                val scOut = sSign * (hw + 6.8f)
+                val scA0 = a.pos + a.right * scIn - a.up * 0.01f
+                val scA1 = a.pos + a.right * scOut - a.up * 0.01f
+                val scB0 = b.pos + b.right * scIn - b.up * 0.01f
+                val scB1 = b.pos + b.right * scOut - b.up * 0.01f
+                if (sSign > 0f) {
+                    acc.quad(scA0, scA1, scB1, scB0, 0.08f, 0.14f, 0.18f, 1f, emissive = -0.35f, customNormal = a.up)
+                } else {
+                    acc.quad(scA1, scA0, scB0, scB1, 0.08f, 0.14f, 0.18f, 1f, emissive = -0.35f, customNormal = a.up)
+                }
+                // Glowing cyan outer shortcut curb & entry chevrons
+                val glowEdge = sSign * (hw + 6.45f)
+                val glowIn = sSign * (hw + 6.0f)
+                val colGlow = if (i % 2 == 0) floatArrayOf(0.0f, 0.92f, 1.0f) else floatArrayOf(1.0f, 0.65f, 0.05f)
+                acc.quad(
+                    a.pos + a.right * glowIn + a.up * 0.06f,
+                    a.pos + a.right * glowEdge + a.up * 0.06f,
+                    b.pos + b.right * glowEdge + b.up * 0.06f,
+                    b.pos + b.right * glowIn + b.up * 0.06f,
+                    colGlow[0], colGlow[1], colGlow[2], 1f, emissive = 0.95f, customNormal = a.up
+                )
+            }
+
+            // Dramatic cliffside drop-off rock wall on ravine edges!
+            if (a.ravineSide != 0) {
+                val rSign = a.ravineSide.toFloat()
+                val edgeA = a.pos + a.right * (rSign * (hw + 0.9f))
+                val edgeB = b.pos + b.right * (rSign * (hw + 0.9f))
+                val dropY = 38f
+                acc.quad(
+                    edgeA, edgeA - a.up * dropY + a.right * (rSign * 6f),
+                    edgeB - b.up * dropY + b.right * (rSign * 6f), edgeB,
+                    0.26f, 0.16f, 0.12f, 1f, 0f, a.right * rSign
+                )
+                // Warning amber/red hazard edge studs right along cliff lip
+                if (i % 2 == 0) {
+                    val lipPos = a.pos + a.right * (rSign * (hw + 0.25f)) + a.up * 0.22f
+                    addOrientedBox(acc, lipPos, a.right, a.forward, 0.22f, 0.36f, 0.55f, floatArrayOf(1.0f, 0.25f, 0.18f), 0.95f)
+                }
+            }
 
             // Alternating red/white apex rumble curbs in corners, subtle grey curb elsewhere
             val curbColL = if (isCorner && a.curvature > 0f) (if (stripeWhite) curbRed else curbWhite) else floatArrayOf(0.24f, 0.26f, 0.30f)
@@ -579,7 +629,7 @@ object MeshBuilder {
                 TrackId.STORM_COAST -> floatArrayOf(0.04f, 0.11f, 0.20f)
                 else -> floatArrayOf(0.02f, 0.08f, 0.18f)
             }
-            val span = 1800f
+            val span = 6500f
             acc.quad(
                 Vec3(-span, wy, -span), Vec3(span, wy, -span),
                 Vec3(span, wy, span), Vec3(-span, wy, span),
@@ -741,6 +791,22 @@ object MeshBuilder {
                     // Operator cabin + warning beacon light
                     addOrientedBox(acc, base + Vec3(0f, h * 0.76f, 0f), right, forward, 3.2f, 2.4f, 4.2f, steelDark, 0f)
                     addOrientedBox(acc, base + Vec3(0f, h * 1.1f, 0f), right, forward, 1.4f, 1.4f, 1.4f, prop.accentRgb, 1.0f)
+                }
+                12 -> {
+                    // Open rural field patch + wooden fence rail + rustic farmhouse/barn
+                    addOrientedBox(acc, base + Vec3(0f, 0.08f, 0f), right, forward, prop.width, 0.16f, prop.depth, prop.colorRgb, 0f)
+                    addOrientedBox(acc, base - right * (prop.width * 0.48f) + Vec3(0f, 0.65f, 0f), right, forward, 0.25f, 1.1f, prop.depth * 0.92f, floatArrayOf(0.42f, 0.28f, 0.14f), 0f)
+                    addOrientedBox(acc, base + right * 2.5f + Vec3(0f, prop.height * 0.5f, 0f), right, forward, 7.2f, prop.height, 9.5f, prop.accentRgb, 0f)
+                    addOrientedBox(acc, base + right * 2.5f + Vec3(0f, prop.height + 0.8f, 0f), right, forward, 8.0f, 1.6f, 10.2f, floatArrayOf(0.18f, 0.14f, 0.14f), 0f)
+                    // Warm farmhouse window
+                    addOrientedBox(acc, base + right * -1.18f + Vec3(0f, 2.2f, 0f), right, forward, 0.2f, 1.2f, 2.2f, floatArrayOf(1.0f, 0.84f, 0.45f), 0.9f)
+                }
+                13 -> {
+                    // Multi-level overpass lower highway crossing underneath elevated bridges!
+                    addOrientedBox(acc, base, right, forward, prop.width, prop.height, prop.depth, prop.colorRgb, -0.32f)
+                    addOrientedBox(acc, base + Vec3(0f, 0.36f, 0f), right, forward, 0.35f, 0.08f, prop.depth, prop.accentRgb, 0.2f)
+                    addOrientedBox(acc, base - right * (prop.width * 0.5f) + Vec3(0f, 0.6f, 0f), right, forward, 0.6f, 1.1f, prop.depth, floatArrayOf(0.32f, 0.34f, 0.38f), 0f)
+                    addOrientedBox(acc, base + right * (prop.width * 0.5f) + Vec3(0f, 0.6f, 0f), right, forward, 0.6f, 1.1f, prop.depth, floatArrayOf(0.32f, 0.34f, 0.38f), 0f)
                 }
                 else -> {
                     // Docklands container stack + crane strip

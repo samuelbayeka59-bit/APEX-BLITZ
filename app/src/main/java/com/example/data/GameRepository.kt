@@ -146,6 +146,54 @@ class GameRepository(
         }
     }
 
+    // --- REAL-TIME CROSS-GAME PRESENCE ---
+
+    suspend fun updateUserPresence(userId: String, online: Boolean) {
+        val ref = sharedUsersRef(userId) ?: return
+        try {
+            ref.set(
+                mapOf(
+                    "isOnline" to online,
+                    "lastSeenMs" to System.currentTimeMillis(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ),
+                SetOptions.merge()
+            ).await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("Presence", "Mise à jour présence ignorée : ${e.message}")
+        }
+    }
+
+    suspend fun fetchFriendsPresence(friendUids: List<String>): Map<String, Boolean> {
+        val out = HashMap<String, Boolean>(friendUids.size)
+        val now = System.currentTimeMillis()
+        for (fUid in friendUids) {
+            val ref = sharedUsersRef(fUid)
+            if (ref == null) {
+                out[fUid] = false
+                continue
+            }
+            out[fUid] = try {
+                val snap = ref.get().await()
+                if (!snap.exists()) false
+                else {
+                    val flag = snap.getBoolean("isOnline") ?: true
+                    val lastMs = snap.getLong("lastSeenMs")
+                        ?: snap.getTimestamp("updatedAt")?.toDate()?.time
+                        ?: 0L
+                    flag && (now - lastMs) < 90_000L
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+        }
+        return out
+    }
+
     // --- UNIVERSAL NEXUS ACCOUNT REGISTRY ---
 
     suspend fun getNexusAccount(userId: String): Result<NexusAccount?> {
@@ -445,10 +493,44 @@ class GameRepository(
 
     suspend fun updateDisplayName(userId: String, newName: String): Result<Unit> {
         val safeName = sanitizeName(newName)
+        val targetLower = safeName.lowercase(Locale.ROOT)
         val path = "games/$gameSlug/players/$userId"
         return try {
             val uid = requireUserId()
             check(uid == userId)
+
+            // 1. Global uniqueness check across public leaderboard AND shared Nexus users (case-insensitive)
+            val lbAll = try {
+                leaderboardCol().whereEqualTo("visibility", "public").get().await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            val takenInLeaderboard = lbAll?.documents?.any { doc ->
+                doc.id != uid && doc.getString("displayName")?.trim()?.lowercase(Locale.ROOT) == targetLower
+            } == true
+            if (takenInLeaderboard) {
+                return Result.failure(IllegalStateException("Ce pseudo est déjà pris, réessayez."))
+            }
+
+            val sharedTaken = try {
+                val allUsers = nexusDb?.collection("users")?.get()?.await()
+                allUsers?.documents?.any { doc ->
+                    if (doc.id == uid) return@any false
+                    listOf("displayName", "pseudo", "username", "name").any { key ->
+                        doc.getString(key)?.trim()?.lowercase(Locale.ROOT) == targetLower
+                    }
+                } == true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            if (sharedTaken) {
+                return Result.failure(IllegalStateException("Ce pseudo est déjà pris, réessayez."))
+            }
+
             val playerRef = playersCol().document(uid)
             val nexusDocRef = nexusRef(uid)
             val lbRef = leaderboardCol().document(uid)
@@ -478,7 +560,6 @@ class GameRepository(
             if (hasWrites) {
                 batch.commit().await()
             } else {
-                // Fallback if profile doc wasn't initialized yet
                 ensurePlayerInitialized(uid)
                 val retryBatch = db.batch()
                 retryBatch.update(playerRef, updates)
@@ -486,13 +567,34 @@ class GameRepository(
                 retryBatch.commit().await()
             }
 
-            // Cross-game shared Nexus database sync (best-effort; allowed to hold 'pseudo')
+            // Keep own friendCodes ownerName in sync (allowed by firestore.rules)
+            try {
+                val myCodes = friendCodesCol().whereEqualTo("ownerUid", uid).get().await()
+                if (!myCodes.isEmpty) {
+                    val codeBatch = db.batch()
+                    for (doc in myCodes.documents) {
+                        codeBatch.update(
+                            doc.reference,
+                            mapOf("ownerName" to safeName, "updatedAt" to FieldValue.serverTimestamp())
+                        )
+                    }
+                    codeBatch.commit().await()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("NexusSync", "Sync ownerName friendCodes ignorée : ${e.message}")
+            }
+
+            // Cross-game shared Nexus database sync across ALL common field keys so every linked game updates immediately!
             sharedUsersRef(uid)?.let { sharedRef ->
                 try {
                     sharedRef.set(
                         mapOf(
                             "displayName" to safeName,
                             "pseudo" to safeName,
+                            "username" to safeName,
+                            "name" to safeName,
                             "updatedAt" to FieldValue.serverTimestamp()
                         ),
                         SetOptions.merge()

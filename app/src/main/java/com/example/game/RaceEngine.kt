@@ -243,7 +243,7 @@ class RaceEngine(
             maxSpeedMs = 29f + (stats[0] * 0.34f),
             accelRate = 3.9f + (stats[1] * 0.048f),
             gripFactor = 2.40f + (stats[2] * 0.016f),
-            maxIntegrity = 90f + stats[3] * 0.78f,
+            maxIntegrity = 220f + stats[3] * 1.6f,
             nitroBoostBonus = 0.75f + (nitroStat / 100f) * 0.42f
         )
         player.totalDistance = 6f
@@ -285,7 +285,7 @@ class RaceEngine(
                         maxSpeedMs = 29f + (spec.baseSpeed * 0.33f).coerceIn(11f, 34f),
                         accelRate = 3.8f + (spec.baseAccel * 0.046f),
                         gripFactor = 2.80f,
-                        maxIntegrity = 100f
+                        maxIntegrity = 210f
                     )
                     val row = (i + 1) / 2
                     val col = when (i % 3) {
@@ -321,7 +321,7 @@ class RaceEngine(
                         maxSpeedMs = player.maxSpeedMs * (0.88f + i * 0.018f),
                         accelRate = player.accelRate * (0.90f + i * 0.015f),
                         gripFactor = 2.65f,
-                        maxIntegrity = 105f
+                        maxIntegrity = 210f
                     )
                     val row = (i + 1) / 2
                     val col = when (i % 3) {
@@ -646,10 +646,46 @@ class RaceEngine(
             r.worldBankRad = proj.sample.bank
             r.lateral = proj.lateralNorm.coerceIn(-1.2f, 1.2f)
 
-            // Physical concrete barrier collision response!
+            // Shortcut bypass lane & cliffside ravine drop-off handling!
+            val sideInt = if (proj.lateralMeters >= 0f) 1 else -1
+            val inShortcutOpening = proj.sample.shortcutSide != 0 && proj.sample.shortcutSide == sideInt
+            val inRavineOpening = proj.sample.ravineSide != 0 && proj.sample.ravineSide == sideInt
+            val wallLimitMeters = when {
+                inRavineOpening -> Float.MAX_VALUE
+                inShortcutOpening -> track.roadHalfWidth + 5.6f
+                else -> track.roadHalfWidth - 1.15f
+            }
+            if (inShortcutOpening && abs(proj.lateralMeters) > track.roadHalfWidth - 0.5f && r.speedMs > 10f) {
+                // Taking a shortcut rewards bonus speed & extra track progression!
+                r.totalDistance += r.speedMs * dt * 0.32f
+                if (r.isPlayer && r.lastHitCooldown <= 0f) {
+                    addFanBonus("RACCOURCI !", 120)
+                    r.lastHitCooldown = 1.6f
+                }
+            }
+
             var playerScraping = false
-            val wallLimitMeters = track.roadHalfWidth - 1.15f
-            if (abs(proj.lateralMeters) > wallLimitMeters) {
+            if (inRavineOpening && abs(proj.lateralMeters) > track.roadHalfWidth + 1.4f) {
+                // Car plunged off the mountain/coastal ravine cliff -> fiery wreck & respawn!
+                r.worldY = proj.sample.pos.y - 6.0f
+                if (r.wreckTimer <= 0f) {
+                    r.integrity = 0f
+                    r.wreckTimer = 1.8f
+                    val p = Vec3(r.worldX, proj.sample.pos.y, r.worldZ)
+                    spawnBurst(p, floatArrayOf(1f, 0.35f, 0.05f), 30)
+                    shockwavePos = p
+                    shockwaveTimer = 0.6f
+                    shockwaveColor = floatArrayOf(1f, 0.35f, 0.05f)
+                    if (r.isPlayer) {
+                        shakeIntensity = 1.0f
+                        impactFlash = 0.95f
+                        audio.playTakedown()
+                        addFanBonus("CHUTE RAVIN !", 0)
+                    } else {
+                        takedowns++
+                    }
+                }
+            } else if (abs(proj.lateralMeters) > wallLimitMeters) {
                 val sideSign = if (proj.lateralMeters > 0f) 1f else -1f
                 val flatRight = Vec3(proj.sample.right.x, 0f, proj.sample.right.z).normalized()
                 val flatFwd = Vec3(proj.sample.forward.x, 0f, proj.sample.forward.z).normalized()
@@ -658,13 +694,13 @@ class RaceEngine(
                 // Push car cleanly back onto asphalt along barrier normal
                 r.worldX -= flatRight.x * (pen * sideSign)
                 r.worldZ -= flatRight.z * (pen * sideSign)
-                r.lateral = (sideSign * (wallLimitMeters / track.roadHalfWidth)).coerceIn(-0.96f, 0.96f)
+                r.lateral = (sideSign * (wallLimitMeters / track.roadHalfWidth)).coerceIn(-1.4f, 1.4f)
 
                 // Measure velocity into wall for realistic scrape vs head-on stall!
                 val vIntoWall = (r.velX * flatRight.x + r.velZ * flatRight.z) * sideSign
                 if (vIntoWall > 0f) {
                     val impactRatio = (vIntoWall / r.speedMs.coerceAtLeast(1f)).coerceIn(0f, 1f)
-                    val bounce = 0.25f
+                    val bounce = 0.22f
                     r.velX -= flatRight.x * (vIntoWall * (1f + bounce) * sideSign)
                     r.velZ -= flatRight.z * (vIntoWall * (1f + bounce) * sideSign)
 
@@ -673,17 +709,17 @@ class RaceEngine(
                     val angErr = wrapAngle(wallYaw - r.headingRad)
                     r.headingRad = wrapAngle(r.headingRad + angErr * (dt * (5.5f + impactRatio * 7f)).coerceAtMost(0.55f))
 
-                    if (r.lastHitCooldown <= 0f && vIntoWall > 6.0f) {
-                        val hardImpact = impactRatio > 0.60f && vIntoWall > 14.0f
-                        r.speedMs *= if (hardImpact) 0.58f else 0.84f
-                        applyDamage(r, if (hardImpact) 11f else 3.5f, pushLateral = 0f, isWall = true)
-                        r.lastHitCooldown = 0.52f
+                    if (r.lastHitCooldown <= 0f && vIntoWall > 6.5f) {
+                        val hardImpact = impactRatio > 0.62f && vIntoWall > 16.0f
+                        r.speedMs *= if (hardImpact) 0.68f else 0.88f
+                        applyDamage(r, if (hardImpact) 6f else 2.2f, pushLateral = 0f, isWall = true)
+                        r.lastHitCooldown = 0.62f
                         if (r.isPlayer) {
-                            shakeIntensity = maxOf(shakeIntensity, if (hardImpact) 0.48f else 0.18f)
+                            shakeIntensity = maxOf(shakeIntensity, if (hardImpact) 0.42f else 0.16f)
                             audio.playImpact()
                         }
                     } else {
-                        r.speedMs *= (1f - dt * 0.9f).coerceAtLeast(0.92f)
+                        r.speedMs *= (1f - dt * 0.7f).coerceAtLeast(0.94f)
                     }
                     // Emit bright thin sparks at the guardrail scrape point
                     val spX = r.worldX + flatRight.x * sideSign * 1.0f
@@ -1057,36 +1093,43 @@ class RaceEngine(
     }
 
     /**
-     * Aggressive Blur-style rival combat:
-     * Rivals actively hunt and slow the player with homing SHUNT missiles, fast BOLTs,
-     * rear-dropped MINEs, EMP SHOCK traps, and side-by-side BARGE shockwaves.
+     * Authentic Blur-style pack combat:
+     * AI rivals fight EVERY nearby car (other AI rivals AND the player!) — never ganging up solely on the player.
      */
     private fun updateAiCombat(r: RacerEntity, dt: Float) {
-        if (!raceStarted || r.finished || player.finished || isPlayerLockedOffline || r.wreckTimer > 0f) return
-        if (player.wreckTimer > 0f) return
+        if (!raceStarted || r.finished || r.wreckTimer > 0f) return
         r.aiAttackCooldown -= dt
         if (r.aiAttackCooldown > 0f) return
 
-        val gapAhead = r.totalDistance - player.totalDistance // > 0 means rival is ahead of player
-        val latDiff = abs(r.lateral - player.lateral)
-        val alreadyBusy = projectiles.count { it.ownerId != player.id } >= 3
+        // Pick closest living opponent (could be another AI rival OR the player!)
+        val target = racers
+            .filter { it.id != r.id && !it.finished && it.wreckTimer <= 0f && !(it.isPlayer && isPlayerLockedOffline) }
+            .minByOrNull { abs(it.totalDistance - r.totalDistance) }
+            ?: run {
+                r.aiAttackCooldown = 1.5f
+                return
+            }
+
+        val gapAhead = r.totalDistance - target.totalDistance // > 0 means attacker is ahead of target
+        val latDiff = abs(r.lateral - target.lateral)
+        val alreadyBusy = projectiles.count { it.ownerId != player.id } >= 4
 
         when {
-            // Side-by-side: blast a BARGE shockwave to shove & slow the player!
+            // Side-by-side: blast a BARGE shockwave at the nearest neighbor (AI or player!)
             abs(gapAhead) < 15f && latDiff < 0.72f -> {
-                r.aiAttackCooldown = 5.5f + Random.nextFloat() * 4.5f
+                r.aiAttackCooldown = 6.2f + Random.nextFloat() * 4.8f
                 r.bargeFlash = 0.55f
                 val p = Vec3(r.worldX, r.worldY + 0.9f, r.worldZ)
                 shockwavePos = p
                 shockwaveTimer = 0.45f
                 shockwaveColor = floatArrayOf(1f, 0.22f, 0.35f)
-                val pushDir = if (player.lateral >= r.lateral) 0.55f else -0.55f
-                applyDamage(player, 18f, pushLateral = pushDir, isWall = false)
-                addFanBonus("ATTAQUE D'UN RIVAL !", 0)
+                val pushDir = if (target.lateral >= r.lateral) 0.55f else -0.55f
+                applyDamage(target, 10f, pushLateral = pushDir, isWall = false)
+                if (target.isPlayer) addFanBonus("ONDE RIVALE !", 0)
             }
-            // Behind player: fire homing SHUNT missile or fast BOLT straight at the player!
-            gapAhead in -115f..-10f && !alreadyBusy -> {
-                r.aiAttackCooldown = 4.6f + Random.nextFloat() * 4.8f
+            // Behind target: fire homing SHUNT missile or fast BOLT at target (AI or player!)
+            gapAhead in -120f..-10f && !alreadyBusy -> {
+                r.aiAttackCooldown = 5.4f + Random.nextFloat() * 4.8f
                 val useMissile = Random.nextFloat() < 0.62f
                 projectiles.add(
                     ProjectileEntity(
@@ -1097,26 +1140,26 @@ class RaceEngine(
                         dirSign = 1f,
                         speedMs = r.speedMs + if (useMissile) 52f else 82f,
                         life = if (useMissile) 4.8f else 2.8f,
-                        targetId = if (useMissile) player.id else null
+                        targetId = if (useMissile) target.id else null
                     )
                 )
             }
-            // Ahead of player: drop a MINE or EMP SHOCK trap directly in player's lane!
-            gapAhead in 10f..68f && mines.count { it.ownerId != player.id } < 5 -> {
-                r.aiAttackCooldown = 5.2f + Random.nextFloat() * 5.0f
+            // Ahead of target: drop a MINE or EMP SHOCK trap in their lane!
+            gapAhead in 10f..70f && mines.count { it.ownerId != player.id } < 6 -> {
+                r.aiAttackCooldown = 6.0f + Random.nextFloat() * 5.0f
                 val dropType = if (Random.nextFloat() < 0.72f) PowerUpType.MINE else PowerUpType.SHOCK
                 mines.add(
                     MineEntity(
                         ownerId = r.id,
                         type = dropType,
                         totalDist = r.totalDistance - 4.5f,
-                        lateral = (player.lateral + (Random.nextFloat() - 0.5f) * 0.25f).coerceIn(-0.75f, 0.75f),
+                        lateral = (target.lateral + (Random.nextFloat() - 0.5f) * 0.28f).coerceIn(-0.75f, 0.75f),
                         life = 18f
                     )
                 )
             }
             else -> {
-                r.aiAttackCooldown = 1.2f
+                r.aiAttackCooldown = 1.4f
             }
         }
     }
@@ -1201,12 +1244,12 @@ class RaceEngine(
                             b.speedMs = sqrt(b.velX * b.velX + b.velZ * b.velZ)
                         }
 
-                        if (a.lastHitCooldown <= 0f && b.lastHitCooldown <= 0f && -vn > 2.2f) {
-                            val relDmg = 3.5f + (-vn) * 0.35f
+                        if (a.lastHitCooldown <= 0f && b.lastHitCooldown <= 0f && -vn > 2.6f) {
+                            val relDmg = 1.8f + (-vn) * 0.16f
                             applyDamage(a, relDmg * 0.7f, pushLateral = 0f, isWall = true)
                             applyDamage(b, relDmg, pushLateral = 0f, isWall = true)
-                            a.lastHitCooldown = 0.42f
-                            b.lastHitCooldown = 0.42f
+                            a.lastHitCooldown = 0.55f
+                            b.lastHitCooldown = 0.55f
                             spawnSparkBurst(Vec3(contactX, (a.worldY + b.worldY) * 0.5f + 0.65f, contactZ), 8)
                             if (a.isPlayer || b.isPlayer) {
                                 shakeIntensity = maxOf(shakeIntensity, ((-vn) * 0.04f).coerceIn(0.18f, 0.52f))
@@ -1233,7 +1276,7 @@ class RaceEngine(
             for (r in racers) {
                 if (r.id == pr.ownerId || r.wreckTimer > 0f) continue
                 if (abs(r.totalDistance - pr.totalDist) < 6.0f && abs(r.lateral - pr.lateral) < 0.32f) {
-                    val dmg = if (pr.type == PowerUpType.SHUNT) 42f else 22f
+                    val dmg = if (pr.type == PowerUpType.SHUNT) 22f else 12f
                     applyDamage(r, dmg, pushLateral = (Random.nextFloat() - 0.5f) * 0.8f, isWall = false)
                     if (pr.ownerId == player.id) {
                         addFanBonus(if (pr.type == PowerUpType.SHUNT) "IMPACT MISSILE" else "TOUCHE!", 190)
@@ -1256,7 +1299,7 @@ class RaceEngine(
                 if (r.wreckTimer > 0f) continue
                 if (r.id == m.ownerId && m.life > 25f) continue
                 if (abs(r.totalDistance - m.totalDist) < 4.6f && abs(r.lateral - m.lateral) < 0.28f) {
-                    applyDamage(r, if (m.type == PowerUpType.SHOCK) 28f else 44f, pushLateral = 0f, isWall = false)
+                    applyDamage(r, if (m.type == PowerUpType.SHOCK) 15f else 20f, pushLateral = 0f, isWall = false)
                     if (m.ownerId == player.id && !r.isPlayer) {
                         addFanBonus(if (m.type == PowerUpType.SHOCK) "ZAP EMP!" else "MINE!", 230)
                     }

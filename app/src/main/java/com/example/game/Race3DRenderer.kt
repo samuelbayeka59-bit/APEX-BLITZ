@@ -248,7 +248,7 @@ class Race3DRenderer(
         val speedNorm = (p.speedMs / 75f).coerceIn(0f, 1.35f)
         val baseFov = if (aspect < 1f) 60f else 50f
         val fov = baseFov + speedNorm * 8f + (if (p.nitroTimer > 0f) 8f else 0f)
-        Matrix.perspectiveM(projMatrix, 0, fov, aspect, 0.35f, 460f)
+        Matrix.perspectiveM(projMatrix, 0, fov, aspect, 0.35f, 960f)
 
         val camDistBack = (if (pSample.inTunnel) 5.25f else 5.85f) + (if (p.nitroTimer > 0f) 0.75f else 0f)
         val camHeight = (if (pSample.inTunnel) 2.02f else 2.22f) + (if (aspect < 1f) 0.35f else 0f)

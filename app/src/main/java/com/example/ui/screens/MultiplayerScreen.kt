@@ -105,6 +105,7 @@ fun MultiplayerScreen(
     val incomingInvitesState by viewModel.incomingInvitesState.collectAsStateWithLifecycle()
     val matchmakingActive by viewModel.matchmakingActive.collectAsStateWithLifecycle()
     val matchmakingSeats by viewModel.matchmakingSeats.collectAsStateWithLifecycle()
+    val friendPresence by viewModel.friendPresence.collectAsStateWithLifecycle()
 
     val activeRoom = (activeRoomState as? UiState.Success)?.data
     val roomRacers = (roomRacersState as? UiState.Success)?.data ?: emptyList()
@@ -178,36 +179,15 @@ fun MultiplayerScreen(
                 }
             }
 
-            if (activeRoom == null) {
-                if (activeTab == 0) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        NeonActionButton(
-                            text = "Match rapide 10J",
-                            icon = Icons.Filled.Bolt,
-                            accent = NeonEmerald,
-                            secondaryAccent = NeonCyan,
-                            testTag = "quick_matchmaking_button",
-                            onClick = { viewModel.startQuickMatchmaking() }
-                        )
-                        NeonActionButton(
-                            text = "Salon",
-                            icon = Icons.Filled.Add,
-                            accent = PlasmaMagenta,
-                            secondaryAccent = NeonCyan,
-                            testTag = "create_room_button",
-                            onClick = { showCreateDialog = true }
-                        )
-                    }
-                } else {
-                    NeonActionButton(
-                        text = "Course Amicale",
-                        icon = Icons.Filled.SportsEsports,
-                        accent = NitroAmber,
-                        secondaryAccent = PlasmaMagenta,
-                        testTag = "create_friendly_room_button",
-                        onClick = { showFriendlyDialog = true }
-                    )
-                }
+            if (activeRoom == null && activeTab == 0) {
+                NeonActionButton(
+                    text = "Rechercher (10J)",
+                    icon = Icons.Filled.Bolt,
+                    accent = NeonEmerald,
+                    secondaryAccent = NeonCyan,
+                    testTag = "quick_matchmaking_button",
+                    onClick = { viewModel.startQuickMatchmaking() }
+                )
             }
         }
 
@@ -219,6 +199,7 @@ fun MultiplayerScreen(
                 racers = roomRacers,
                 matchmakingSeats = matchmakingSeats,
                 friends = friends,
+                friendPresence = friendPresence,
                 isHost = activeRoom.hostUid == viewModel.currentUserId,
                 matchmakingActive = matchmakingActive,
                 onInviteFriend = { friend ->
@@ -235,57 +216,44 @@ fun MultiplayerScreen(
                 }
             )
         } else if (activeTab == 0) {
-            // WORLD ONLINE: Public rooms (excluding Amical rooms) + Leaderboard
+            // WORLD ONLINE: Clean 1-tap real-player search + Global Leaderboard
             Row(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Column(
-                    modifier = Modifier.weight(1.1f).fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.weight(1.0f).fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Public, contentDescription = null, tint = PlasmaMagenta, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("PARTIES MONDIALES (10 PILOTES)", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
-                    }
-                    when (val state = roomsState) {
-                        is UiState.Loading -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = NeonCyan)
-                        }
-                        is UiState.Error -> GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = PlasmaMagenta) {
-                            Text("Connexion aux salons impossible", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                            Text(state.message, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-                        }
-                        is UiState.Success -> {
-                            val worldRooms = state.data.filterNot { it.roomName.startsWith("Amical •") }
-                            if (worldRooms.isEmpty()) {
-                                GlassCard(modifier = Modifier.fillMaxWidth()) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Filled.Bolt, contentDescription = null, tint = NeonEmerald, modifier = Modifier.size(28.dp))
-                                        Spacer(Modifier.width(10.dp))
-                                        Column {
-                                            Text("Aucune partie en attente", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                                            Text("Appuyez sur Match rapide 10J pour lancer une course mondiale !", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-                                        }
-                                    }
-                                }
-                            } else {
-                                LazyColumn(
-                                    modifier = Modifier.fillMaxWidth().weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    items(worldRooms, key = { it.id }) { room ->
-                                        RoomLobbyCard(room = room, onJoin = { viewModel.joinRoom(room) })
-                                    }
-                                }
+                    GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = NeonEmerald, accentGlow = NeonCyan) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Filled.Public, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(26.dp))
+                            Column {
+                                Text("COURSE EN LIGNE MONDIALE", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                Text("10 pilotes • Recherche réelle automatique", style = MaterialTheme.typography.labelSmall, color = NeonEmerald)
                             }
                         }
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "Appuyez sur le bouton ci-dessous pour chercher de vrais adversaires connectés. Si moins de 10 joueurs sont disponibles après 20 secondes, la grille se complète automatiquement.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        NeonActionButton(
+                            text = "Lancer la recherche",
+                            icon = Icons.Filled.Bolt,
+                            accent = NeonEmerald,
+                            secondaryAccent = NeonCyan,
+                            testTag = "world_start_search_button",
+                            onClick = { viewModel.startQuickMatchmaking() },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
 
                 Column(
-                    modifier = Modifier.weight(0.9f).fillMaxHeight(),
+                    modifier = Modifier.weight(1.0f).fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -297,23 +265,18 @@ fun MultiplayerScreen(
                 }
             }
         } else {
-            // FRIENDS & AMICAL ONLINE TAB (live invites, zero bots)
+            // FRIENDS & INVITE TAB (live En ligne / Hors ligne status + auto-created rooms upon invite accept!)
             FriendsAndFriendlyTab(
                 myCode = myCode,
                 friends = friends,
+                friendPresence = friendPresence,
                 incomingInvites = incomingInvites,
-                friendlyRooms = ((roomsState as? UiState.Success)?.data ?: emptyList())
-                    .filter {
-                        it.roomName.startsWith("Amical •") &&
-                            (it.hostUid == viewModel.currentUserId || friends.any { f -> f.friendUid == it.hostUid })
-                    },
                 onGenerateCode = { viewModel.generateMyFriendCode() },
                 onRedeemCode = { code -> viewModel.redeemFriendCode(code) },
                 onRemoveFriend = { uid -> viewModel.removeFriend(uid) },
                 onInviteFriend = { friend -> viewModel.inviteFriendToFriendlyRace(friend, TrackId.NEON_BAY, 2) },
                 onAcceptInvite = { invite -> viewModel.acceptFriendInvite(invite) },
                 onDeclineInvite = { invite -> viewModel.declineFriendInvite(invite) },
-                onJoinRoom = { room -> viewModel.joinRoom(room) },
                 onNotifyCopied = { viewModel.audioEngine.playUiClick() },
                 modifier = Modifier.weight(1f)
             )
@@ -371,15 +334,14 @@ private fun ModeTabPill(
 private fun FriendsAndFriendlyTab(
     myCode: String?,
     friends: List<FriendEntry>,
+    friendPresence: Map<String, Boolean>,
     incomingInvites: List<FriendInvite>,
-    friendlyRooms: List<OnlineRoom>,
     onGenerateCode: () -> Unit,
     onRedeemCode: (String) -> Unit,
     onRemoveFriend: (String) -> Unit,
     onInviteFriend: (FriendEntry) -> Unit,
     onAcceptInvite: (FriendInvite) -> Unit,
     onDeclineInvite: (FriendInvite) -> Unit,
-    onJoinRoom: (OnlineRoom) -> Unit,
     onNotifyCopied: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -559,20 +521,13 @@ private fun FriendsAndFriendlyTab(
                 }
             }
 
-            if (friendlyRooms.isNotEmpty()) {
-                Text("SALONS AMICAUX OUVERTS", style = MaterialTheme.typography.labelSmall, color = NitroAmber)
-                friendlyRooms.forEach { room ->
-                    RoomLobbyCard(room = room, onJoin = { onJoinRoom(room) })
-                }
-            }
-
             if (friends.isEmpty()) {
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(Icons.Filled.Groups, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(28.dp))
                         Column {
                             Text("Aucun ami ajouté", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                            Text("Générez un code ou recevez celui d'un ami pour jouer en amical.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                            Text("Générez un code ou recevez celui d'un ami pour l'inviter en course.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                         }
                     }
                 }
@@ -582,31 +537,56 @@ private fun FriendsAndFriendlyTab(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(friends, key = { it.friendUid }) { friend ->
+                        val online = friendPresence[friend.friendUid] == true
+                        val badgeColor = if (online) NeonEmerald else TextMuted
                         GlassCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onInviteFriend(friend) }
                                 .testTag("friend_row_${friend.friendUid}"),
-                            borderColor = CarbonBorder
+                            borderColor = if (online) NeonEmerald.copy(alpha = 0.65f) else CarbonBorder
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(friend.friendName, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                                    Text("${friend.friendCarName} • Code ${friend.friendCode}", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                // Live status badge at the TOP of each friend card
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(badgeColor)
+                                    )
+                                    Text(
+                                        text = if (online) "En ligne" else "Hors ligne",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = badgeColor
+                                    )
                                 }
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    TextButton(
-                                        onClick = { onInviteFriend(friend) },
-                                        modifier = Modifier.testTag("invite_friend_${friend.friendUid}")
-                                    ) {
-                                        Text("Inviter", color = NeonEmerald)
+                                Spacer(Modifier.height(4.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(friend.friendName, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                        Text("${friend.friendCarName} • Code ${friend.friendCode}", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
                                     }
-                                    IconButton(onClick = { onRemoveFriend(friend.friendUid) }) {
-                                        Icon(Icons.Filled.DeleteOutline, contentDescription = "Retirer", tint = DangerCrimson)
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        TextButton(
+                                            onClick = { onInviteFriend(friend) },
+                                            modifier = Modifier.testTag("invite_friend_${friend.friendUid}")
+                                        ) {
+                                            Text(
+                                                text = if (online) "Inviter" else "Inviter",
+                                                color = if (online) NeonEmerald else TextSecondary
+                                            )
+                                        }
+                                        IconButton(onClick = { onRemoveFriend(friend.friendUid) }) {
+                                            Icon(Icons.Filled.DeleteOutline, contentDescription = "Retirer", tint = DangerCrimson)
+                                        }
                                     }
                                 }
                             }
@@ -624,6 +604,7 @@ private fun ActiveRoomStagingView(
     racers: List<OnlineRacer>,
     matchmakingSeats: List<MatchmakingSeat>,
     friends: List<FriendEntry>,
+    friendPresence: Map<String, Boolean>,
     isHost: Boolean,
     matchmakingActive: Boolean,
     onInviteFriend: (FriendEntry) -> Unit,
@@ -781,9 +762,9 @@ private fun ActiveRoomStagingView(
                 }
             }
 
-            if (isFriendly && isHost && friends.isNotEmpty()) {
+            if (isFriendly && friends.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                Text("INVITER DES AMIS", style = MaterialTheme.typography.labelSmall, color = NitroAmber)
+                Text("INVITER D'AUTRES AMIS", style = MaterialTheme.typography.labelSmall, color = NitroAmber)
                 Spacer(Modifier.height(4.dp))
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().weight(1f),
@@ -791,6 +772,7 @@ private fun ActiveRoomStagingView(
                 ) {
                     items(friends, key = { it.friendUid }) { f ->
                         val alreadyIn = room.memberUids.contains(f.friendUid)
+                        val online = friendPresence[f.friendUid] == true
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -801,11 +783,27 @@ private fun ActiveRoomStagingView(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(f.friendName, style = MaterialTheme.typography.labelMedium, color = TextPrimary, maxLines = 1)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(if (online) NeonEmerald else TextMuted)
+                                )
+                                Text(f.friendName, style = MaterialTheme.typography.labelMedium, color = TextPrimary, maxLines = 1)
+                            }
                             Text(
-                                text = if (alreadyIn) "Présent" else "Inviter",
+                                text = when {
+                                    alreadyIn -> "Présent"
+                                    online -> "En ligne • Inviter"
+                                    else -> "Hors ligne"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (alreadyIn) NeonEmerald else NitroAmber
+                                color = when {
+                                    alreadyIn -> NeonEmerald
+                                    online -> NitroAmber
+                                    else -> TextMuted
+                                }
                             )
                         }
                     }
