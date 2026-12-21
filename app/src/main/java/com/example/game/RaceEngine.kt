@@ -46,6 +46,9 @@ class RacerEntity(
     var headingRad: Float = 0f
     var steerAngleRad: Float = 0f
     var lastTrackS: Float = 0f
+    var activeBranchId: Int = -1 // -1 = main circuit, >0 = active BranchRoute.id
+    var branchS: Float = 0f
+    var prevMainLatSign: Float = 1f
     var worldY: Float = 0f
     var worldPitchRad: Float = 0f
     var worldBankRad: Float = 0f
@@ -86,6 +89,7 @@ class RacerEntity(
     var aiLaneTimer: Float = 1.5f
     var aiSkill: Float = 1f
     var aiAttackCooldown: Float = 3.0f + Random.nextFloat() * 4.5f
+    var aiWantsBranchId: Int = -1
 }
 
 class ProjectileEntity(
@@ -353,6 +357,9 @@ class RaceEngine(
         r.steerAngleRad = 0f
         r.velX = sin(r.headingRad) * r.speedMs
         r.velZ = cos(r.headingRad) * r.speedMs
+        r.activeBranchId = -1
+        r.branchS = 0f
+        r.prevMainLatSign = if (r.lateral >= 0f) 1f else -1f
         r.lastTrackS = modDist(r.totalDistance)
     }
 
@@ -632,102 +639,201 @@ class RaceEngine(
             r.worldZ += r.velZ * dt
             r.wheelSpinRad += (r.speedMs * dt) / 0.37f
 
-            // Project true world (x, z) back onto track centerline for progress, laps & physical guardrails
-            val proj = track.projectOntoTrack(r.worldX, r.worldZ, r.lastTrackS)
-            var ds = proj.s - r.lastTrackS
-            if (ds < -track.totalLength * 0.5f) ds += track.totalLength
-            if (ds > track.totalLength * 0.5f) ds -= track.totalLength
-            r.totalDistance += ds
-            r.lastTrackS = proj.s
-            val clampedLatM = proj.lateralMeters.coerceIn(-track.roadHalfWidth, track.roadHalfWidth)
-            // Exact elevation INCLUDING lateral banking height (prevents sinking into banked turns & hills!)
-            r.worldY = proj.sample.pos.y + proj.sample.right.y * clampedLatM
-            r.worldPitchRad = kotlin.math.asin(proj.sample.forward.y.coerceIn(-0.62f, 0.62f))
-            r.worldBankRad = proj.sample.bank
-            r.lateral = proj.lateralNorm.coerceIn(-1.2f, 1.2f)
-
-            // Shortcut bypass lane & cliffside ravine drop-off handling!
-            val sideInt = if (proj.lateralMeters >= 0f) 1 else -1
-            val inShortcutOpening = proj.sample.shortcutSide != 0 && proj.sample.shortcutSide == sideInt
-            val inRavineOpening = proj.sample.ravineSide != 0 && proj.sample.ravineSide == sideInt
-            val wallLimitMeters = when {
-                inRavineOpening -> Float.MAX_VALUE
-                inShortcutOpening -> track.roadHalfWidth + 7.4f
-                else -> track.roadHalfWidth - 1.15f
-            }
-            if (inShortcutOpening && abs(proj.lateralMeters) > track.roadHalfWidth - 0.5f && r.speedMs > 10f) {
-                // Taking a shortcut rewards bonus speed & extra track progression!
-                r.totalDistance += r.speedMs * dt * 0.32f
-                if (r.isPlayer && r.lastHitCooldown <= 0f) {
-                    addFanBonus("RACCOURCI !", 120)
-                    r.lastHitCooldown = 1.6f
-                }
-            }
-
             var playerScraping = false
-            if (inRavineOpening && abs(proj.lateralMeters) > track.roadHalfWidth + 1.4f) {
-                // Car plunged off the mountain/coastal ravine cliff -> fiery wreck & respawn!
-                r.worldY = proj.sample.pos.y - 6.0f
-                if (r.wreckTimer <= 0f) {
-                    r.integrity = 0f
-                    r.wreckTimer = 1.8f
-                    val p = Vec3(r.worldX, proj.sample.pos.y, r.worldZ)
-                    spawnBurst(p, floatArrayOf(1f, 0.35f, 0.05f), 30)
-                    shockwavePos = p
-                    shockwaveTimer = 0.6f
-                    shockwaveColor = floatArrayOf(1f, 0.35f, 0.05f)
-                    if (r.isPlayer) {
-                        shakeIntensity = 1.0f
-                        impactFlash = 0.95f
-                        audio.playTakedown()
-                        addFanBonus("CHUTE RAVIN !", 0)
-                    } else {
-                        takedowns++
-                    }
-                }
-            } else if (abs(proj.lateralMeters) > wallLimitMeters) {
-                val sideSign = if (proj.lateralMeters > 0f) 1f else -1f
-                val flatRight = Vec3(proj.sample.right.x, 0f, proj.sample.right.z).normalized()
-                val flatFwd = Vec3(proj.sample.forward.x, 0f, proj.sample.forward.z).normalized()
-                val pen = abs(proj.lateralMeters) - wallLimitMeters
+            val activeBranch = if (r.activeBranchId > 0) track.branches.firstOrNull { it.id == r.activeBranchId } else null
 
-                // Push car cleanly back onto asphalt along barrier normal
-                r.worldX -= flatRight.x * (pen * sideSign)
-                r.worldZ -= flatRight.z * (pen * sideSign)
-                r.lateral = (sideSign * (wallLimitMeters / track.roadHalfWidth)).coerceIn(-1.4f, 1.4f)
+            if (activeBranch != null) {
+                val bp = track.projectOntoBranch(activeBranch, r.worldX, r.worldZ)
+                val dsBr = bp.s - r.branchS
+                r.branchS = bp.s
+                // Progress along main lap scales cleanly with the span this branch bypasses!
+                r.totalDistance += (dsBr / activeBranch.totalLength.coerceAtLeast(1f)) * activeBranch.mainSpanDist
+                r.lastTrackS = modDist(activeBranch.entryS + (bp.s / activeBranch.totalLength.coerceAtLeast(1f)) * activeBranch.mainSpanDist)
+                val clampedLatB = bp.lateralMeters.coerceIn(-activeBranch.roadHalfWidth, activeBranch.roadHalfWidth)
+                r.worldY = bp.sample.pos.y + bp.sample.right.y * clampedLatB
+                r.worldPitchRad = kotlin.math.asin(bp.sample.forward.y.coerceIn(-0.62f, 0.62f))
+                r.worldBankRad = 0f
+                r.lateral = bp.lateralNorm.coerceIn(-1.2f, 1.2f)
 
-                // Measure velocity into wall for realistic scrape vs head-on stall!
-                val vIntoWall = (r.velX * flatRight.x + r.velZ * flatRight.z) * sideSign
-                if (vIntoWall > 0f) {
-                    val impactRatio = (vIntoWall / r.speedMs.coerceAtLeast(1f)).coerceIn(0f, 1f)
-                    val bounce = 0.22f
-                    r.velX -= flatRight.x * (vIntoWall * (1f + bounce) * sideSign)
-                    r.velZ -= flatRight.z * (vIntoWall * (1f + bounce) * sideSign)
-
-                    // Smoothly guide heading along wall tangent when scraping so car doesn't glue & stall
-                    val wallYaw = atan2(flatFwd.x, flatFwd.z)
-                    val angErr = wrapAngle(wallYaw - r.headingRad)
-                    r.headingRad = wrapAngle(r.headingRad + angErr * (dt * (5.5f + impactRatio * 7f)).coerceAtMost(0.55f))
-
-                    if (r.lastHitCooldown <= 0f && vIntoWall > 6.5f) {
-                        val hardImpact = impactRatio > 0.62f && vIntoWall > 16.0f
-                        r.speedMs *= if (hardImpact) 0.68f else 0.88f
-                        applyDamage(r, if (hardImpact) 6f else 2.2f, pushLateral = 0f, isWall = true)
-                        r.lastHitCooldown = 0.62f
-                        if (r.isPlayer) {
-                            shakeIntensity = maxOf(shakeIntensity, if (hardImpact) 0.42f else 0.16f)
-                            audio.playImpact()
+                val wallLimB = activeBranch.roadHalfWidth - 1.10f
+                if (abs(bp.lateralMeters) > wallLimB) {
+                    val bFrac = (bp.s / activeBranch.totalLength.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    val openSide = (bFrac < 0.14f || bFrac > 0.86f) &&
+                        ((bp.lateralMeters > 0f && activeBranch.sideSign < 0) || (bp.lateralMeters < 0f && activeBranch.sideSign > 0))
+                    if (!openSide) {
+                        val sideSign = if (bp.lateralMeters > 0f) 1f else -1f
+                        val flatRight = Vec3(bp.sample.right.x, 0f, bp.sample.right.z).normalized()
+                        val flatFwd = Vec3(bp.sample.forward.x, 0f, bp.sample.forward.z).normalized()
+                        val pen = abs(bp.lateralMeters) - wallLimB
+                        r.worldX -= flatRight.x * (pen * sideSign)
+                        r.worldZ -= flatRight.z * (pen * sideSign)
+                        val vIntoWall = (r.velX * flatRight.x + r.velZ * flatRight.z) * sideSign
+                        if (vIntoWall > 0f) {
+                            r.velX -= flatRight.x * (vIntoWall * 1.22f * sideSign)
+                            r.velZ -= flatRight.z * (vIntoWall * 1.22f * sideSign)
+                            val wallYaw = atan2(flatFwd.x, flatFwd.z)
+                            val angErr = wrapAngle(wallYaw - r.headingRad)
+                            r.headingRad = wrapAngle(r.headingRad + angErr * (dt * 6.5f).coerceAtMost(0.55f))
+                            spawnSparkBurst(Vec3(r.worldX + flatRight.x * sideSign, r.worldY + 0.45f, r.worldZ + flatRight.z * sideSign), 4)
+                            if (r.isPlayer) playerScraping = true
                         }
-                    } else {
-                        r.speedMs *= (1f - dt * 0.7f).coerceAtLeast(0.94f)
                     }
-                    // Emit bright thin sparks at the guardrail scrape point
-                    val spX = r.worldX + flatRight.x * sideSign * 1.0f
-                    val spZ = r.worldZ + flatRight.z * sideSign * 1.0f
-                    spawnSparkBurst(Vec3(spX, r.worldY + 0.45f, spZ), if (vIntoWall > 8f) 6 else 2)
                 }
-                if (r.isPlayer) {
-                    playerScraping = true
+
+                // Exit merge back onto main road!
+                if (bp.s >= activeBranch.totalLength - 18f) {
+                    r.activeBranchId = -1
+                    r.branchS = 0f
+                    r.aiWantsBranchId = -1
+                    r.lastTrackS = activeBranch.exitS
+                    r.prevMainLatSign = activeBranch.sideSign.toFloat()
+                    if (r.isPlayer) addFanBonus("RETOUR ROUTE", 60)
+                }
+            } else {
+                // Project true world (x, z) back onto main track centerline
+                val proj = track.projectOntoTrack(r.worldX, r.worldZ, r.lastTrackS)
+                var ds = proj.s - r.lastTrackS
+                if (ds < -track.totalLength * 0.5f) ds += track.totalLength
+                if (ds > track.totalLength * 0.5f) ds -= track.totalLength
+                r.totalDistance += ds
+                r.lastTrackS = proj.s
+                val clampedLatM = proj.lateralMeters.coerceIn(-track.roadHalfWidth, track.roadHalfWidth)
+                r.worldY = proj.sample.pos.y + proj.sample.right.y * clampedLatM
+                r.worldPitchRad = kotlin.math.asin(proj.sample.forward.y.coerceIn(-0.62f, 0.62f))
+                r.worldBankRad = proj.sample.bank
+                r.lateral = proj.lateralNorm.coerceIn(-1.2f, 1.2f)
+
+                val sideInt = if (proj.lateralMeters >= 0f) 1 else -1
+                val inShortcutOpening = proj.sample.shortcutSide != 0 && proj.sample.shortcutSide == sideInt
+                val inRavineOpening = proj.sample.ravineSide != 0 && proj.sample.ravineSide == sideInt
+
+                // Check entry into ANY physically separate BranchRoute mouth!
+                if (inShortcutOpening && abs(proj.lateralMeters) > track.roadHalfWidth - 1.4f) {
+                    val matchBranch = track.branches.firstOrNull { br ->
+                        br.sideSign == sideInt && abs(proj.s - br.entryS) < 95f
+                    }
+                    if (matchBranch != null) {
+                        val bp = track.projectOntoBranch(matchBranch, r.worldX, r.worldZ)
+                        if (bp.s < matchBranch.totalLength * 0.45f) {
+                            r.activeBranchId = matchBranch.id
+                            r.branchS = bp.s
+                            if (r.isPlayer) {
+                                val label = when (matchBranch.kind) {
+                                    BranchKind.UNDERGROUND_TUNNEL -> "SOUS-SOL !"
+                                    BranchKind.ELEVATED_BYPASS -> "VIADUC !"
+                                    BranchKind.SHORTCUT_CHORD -> "RACCOURCI !"
+                                }
+                                addFanBonus(label, 160)
+                            }
+                        }
+                    }
+                }
+
+                // --- SOLID COLLISION ON DOUBLE-ROAD CENTER CONCRETE MEDIAN ---
+                if (r.activeBranchId < 0 && proj.sample.inDoubleRoad && !proj.sample.onBridge) {
+                    val carHalfW = 1.02f
+                    val medianLimit = TrackGeometry.DOUBLE_ROAD_MEDIAN_HALF_WIDTH + carHalfW
+                    if (abs(proj.lateralMeters) < medianLimit) {
+                        val pushSign = if (abs(proj.lateralMeters) > 0.08f) {
+                            if (proj.lateralMeters >= 0f) 1f else -1f
+                        } else {
+                            r.prevMainLatSign
+                        }
+                        val flatRight = Vec3(proj.sample.right.x, 0f, proj.sample.right.z).normalized()
+                        val flatFwd = Vec3(proj.sample.forward.x, 0f, proj.sample.forward.z).normalized()
+                        val pen = medianLimit - abs(proj.lateralMeters)
+                        r.worldX += flatRight.x * (pen * pushSign)
+                        r.worldZ += flatRight.z * (pen * pushSign)
+                        r.lateral = (pushSign * (medianLimit / track.roadHalfWidth)).coerceIn(-1.2f, 1.2f)
+
+                        val vIntoMed = -(r.velX * flatRight.x + r.velZ * flatRight.z) * pushSign
+                        if (vIntoMed > 0f) {
+                            val bounce = 0.28f
+                            r.velX += flatRight.x * (vIntoMed * (1f + bounce) * pushSign)
+                            r.velZ += flatRight.z * (vIntoMed * (1f + bounce) * pushSign)
+                            val wallYaw = atan2(flatFwd.x, flatFwd.z)
+                            val angErr = wrapAngle(wallYaw - r.headingRad)
+                            r.headingRad = wrapAngle(r.headingRad + angErr * (dt * 7.5f).coerceAtMost(0.55f))
+                            if (r.lastHitCooldown <= 0f && vIntoMed > 5.0f) {
+                                r.speedMs *= 0.84f
+                                applyDamage(r, 3.0f, pushLateral = 0f, isWall = true)
+                                r.lastHitCooldown = 0.55f
+                                if (r.isPlayer) {
+                                    shakeIntensity = maxOf(shakeIntensity, 0.28f)
+                                    audio.playImpact()
+                                }
+                            }
+                            spawnSparkBurst(Vec3(r.worldX - flatRight.x * pushSign * 0.9f, r.worldY + 0.45f, r.worldZ - flatRight.z * pushSign * 0.9f), 5)
+                        }
+                        if (r.isPlayer) playerScraping = true
+                    } else {
+                        r.prevMainLatSign = if (proj.lateralMeters >= 0f) 1f else -1f
+                    }
+                } else if (abs(proj.lateralMeters) > 1.8f) {
+                    r.prevMainLatSign = if (proj.lateralMeters >= 0f) 1f else -1f
+                }
+
+                // Outer wall / cliff ravine checks (only while still on main track!)
+                if (r.activeBranchId < 0) {
+                    val wallLimitMeters = when {
+                        inRavineOpening -> Float.MAX_VALUE
+                        inShortcutOpening -> track.roadHalfWidth + 6.5f
+                        else -> track.roadHalfWidth - 1.15f
+                    }
+                    if (inRavineOpening && abs(proj.lateralMeters) > track.roadHalfWidth + 1.4f) {
+                        r.worldY = proj.sample.pos.y - 6.0f
+                        if (r.wreckTimer <= 0f) {
+                            r.integrity = 0f
+                            r.wreckTimer = 1.8f
+                            val p = Vec3(r.worldX, proj.sample.pos.y, r.worldZ)
+                            spawnBurst(p, floatArrayOf(1f, 0.35f, 0.05f), 30)
+                            shockwavePos = p
+                            shockwaveTimer = 0.6f
+                            shockwaveColor = floatArrayOf(1f, 0.35f, 0.05f)
+                            if (r.isPlayer) {
+                                shakeIntensity = 1.0f
+                                impactFlash = 0.95f
+                                audio.playTakedown()
+                                addFanBonus("CHUTE RAVIN !", 0)
+                            } else {
+                                takedowns++
+                            }
+                        }
+                    } else if (abs(proj.lateralMeters) > wallLimitMeters) {
+                        val sideSign = if (proj.lateralMeters > 0f) 1f else -1f
+                        val flatRight = Vec3(proj.sample.right.x, 0f, proj.sample.right.z).normalized()
+                        val flatFwd = Vec3(proj.sample.forward.x, 0f, proj.sample.forward.z).normalized()
+                        val pen = abs(proj.lateralMeters) - wallLimitMeters
+                        r.worldX -= flatRight.x * (pen * sideSign)
+                        r.worldZ -= flatRight.z * (pen * sideSign)
+                        r.lateral = (sideSign * (wallLimitMeters / track.roadHalfWidth)).coerceIn(-1.4f, 1.4f)
+
+                        val vIntoWall = (r.velX * flatRight.x + r.velZ * flatRight.z) * sideSign
+                        if (vIntoWall > 0f) {
+                            val impactRatio = (vIntoWall / r.speedMs.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                            val bounce = 0.22f
+                            r.velX -= flatRight.x * (vIntoWall * (1f + bounce) * sideSign)
+                            r.velZ -= flatRight.z * (vIntoWall * (1f + bounce) * sideSign)
+                            val wallYaw = atan2(flatFwd.x, flatFwd.z)
+                            val angErr = wrapAngle(wallYaw - r.headingRad)
+                            r.headingRad = wrapAngle(r.headingRad + angErr * (dt * (5.5f + impactRatio * 7f)).coerceAtMost(0.55f))
+
+                            if (r.lastHitCooldown <= 0f && vIntoWall > 6.5f) {
+                                val hardImpact = impactRatio > 0.62f && vIntoWall > 16.0f
+                                r.speedMs *= if (hardImpact) 0.68f else 0.88f
+                                applyDamage(r, if (hardImpact) 6f else 2.2f, pushLateral = 0f, isWall = true)
+                                r.lastHitCooldown = 0.62f
+                                if (r.isPlayer) {
+                                    shakeIntensity = maxOf(shakeIntensity, if (hardImpact) 0.42f else 0.16f)
+                                    audio.playImpact()
+                                }
+                            } else {
+                                r.speedMs *= (1f - dt * 0.7f).coerceAtLeast(0.94f)
+                            }
+                            spawnSparkBurst(Vec3(r.worldX + flatRight.x * sideSign, r.worldY + 0.45f, r.worldZ + flatRight.z * sideSign), if (vIntoWall > 8f) 6 else 2)
+                        }
+                        if (r.isPlayer) playerScraping = true
+                    }
                 }
             }
             if (r.isPlayer) {
@@ -1070,24 +1176,50 @@ class RaceEngine(
     }
 
     private fun updateAiSteering(r: RacerEntity, dt: Float) {
-        r.aiLaneTimer -= dt
-        if (r.aiLaneTimer <= 0f) {
-            r.aiLaneTimer = 1.4f + Random.nextFloat() * 2.0f
-            val distToPlayer = r.totalDistance - player.totalDistance
-            // Aggressive ("méchants"): when close beside or just ahead of player, try to cut across / block / ram!
-            r.aiTargetLane = if (!player.finished && !isPlayerLockedOffline && abs(distToPlayer) < 22f && Random.nextFloat() < 0.58f) {
-                (player.lateral + (Random.nextFloat() - 0.5f) * 0.25f).coerceIn(-0.78f, 0.78f)
-            } else {
-                (Random.nextFloat() - 0.5f) * 1.25f
-            }
+        val activeBranch = if (r.activeBranchId > 0) track.branches.firstOrNull { it.id == r.activeBranchId } else null
+        if (activeBranch != null) {
+            val lookSample = track.sampleBranchAtDistance(activeBranch, (r.branchS + 20f).coerceAtMost(activeBranch.totalLength))
+            val targetPt = lookSample.pos + lookSample.right * (r.aiTargetLane * activeBranch.roadHalfWidth * 0.35f)
+            val desiredYaw = atan2(targetPt.x - r.worldX, targetPt.z - r.worldZ)
+            val angErr = wrapAngle(desiredYaw - r.headingRad)
+            r.steeringInput += ((-angErr * 2.6f).coerceIn(-1f, 1f) - r.steeringInput) * (dt * 9.0f).coerceAtMost(1f)
+            return
         }
-        // Look ahead along the track centerline and steer using the EXACT same manual bicycle physics!
+
+        // Occasionally steer into an approaching real BranchRoute so rivals genuinely split & rejoin!
+        val nearBranch = track.branches.firstOrNull { br ->
+            val delta = br.entryS - r.lastTrackS
+            delta in 2f..55f
+        }
+        if (nearBranch != null && r.aiWantsBranchId < 0 && Random.nextFloat() < 0.015f) {
+            r.aiWantsBranchId = nearBranch.id
+        }
+        val targetPt: Vec3
         val lookDist = (18f + r.speedMs * 0.42f).coerceIn(18f, 36f)
         val lookSample = track.sampleAtDistance(r.lastTrackS + lookDist)
-        val targetPt = lookSample.pos + lookSample.right * (r.aiTargetLane * track.roadHalfWidth)
+        if (nearBranch != null && r.aiWantsBranchId == nearBranch.id) {
+            targetPt = nearBranch.samples[1].pos
+        } else {
+            r.aiLaneTimer -= dt
+            if (r.aiLaneTimer <= 0f) {
+                r.aiLaneTimer = 1.4f + Random.nextFloat() * 2.0f
+                val distToPlayer = r.totalDistance - player.totalDistance
+                r.aiTargetLane = if (!player.finished && !isPlayerLockedOffline && abs(distToPlayer) < 22f && Random.nextFloat() < 0.58f) {
+                    (player.lateral + (Random.nextFloat() - 0.5f) * 0.25f).coerceIn(-0.78f, 0.78f)
+                } else {
+                    (Random.nextFloat() - 0.5f) * 1.25f
+                }
+            }
+            // Keep AI strictly inside left or right carriageway when inside or approaching a double-road median!
+            val laneSafe = if (lookSample.inDoubleRoad && !lookSample.onBridge && abs(r.aiTargetLane) < 0.42f) {
+                if (r.aiTargetLane >= 0f) 0.52f else -0.52f
+            } else {
+                r.aiTargetLane
+            }
+            targetPt = lookSample.pos + lookSample.right * (laneSafe * track.roadHalfWidth)
+        }
         val desiredYaw = atan2(targetPt.x - r.worldX, targetPt.z - r.worldZ)
         val angErr = wrapAngle(desiredYaw - r.headingRad)
-        // Negative because steeringInput > 0 (RIGHT) decreases headingRad in OpenGL coords
         val targetSteer = (-angErr * 2.5f).coerceIn(-1f, 1f)
         r.steeringInput += (targetSteer - r.steeringInput) * (dt * 8.5f).coerceAtMost(1f)
     }

@@ -391,20 +391,134 @@ class RacePhysicsAndRulesTest {
     }
 
     @Test
-    fun allTracksHaveTunnelsDoubleRoadsOverpassesHousesAndEarlyShortcuts() {
+    fun allTracksHaveTunnelsDoubleRoadsRealBranchesAndEarlyForks() {
         for (id in TrackId.entries) {
             val track = TrackGeometry(id)
             assertTrue("Track $id must have underground tunnel zones", track.tunnelZones.isNotEmpty())
             assertTrue("Track $id must have double-road median zones", track.doubleZones.isNotEmpty())
+            assertTrue("Track $id must have at least 3 separate BranchRoutes (was ${track.branches.size})", track.branches.size >= 3)
             assertTrue(
-                "Track $id must expose an early visible shortcut within the first 12% of the lap",
-                track.shortcutZones.any { it.startIdx <= (track.samples.size * 0.12f).toInt() }
+                "Track $id must expose an early visible branch within the first 12% of the lap",
+                track.branches.any { it.entryIdx <= (track.samples.size * 0.12f).toInt() }
             )
-            assertTrue("Track $id must include overhead overpass cross-bridges (kind 14)", track.scenery.any { it.kind == 14 })
-            assertTrue("Track $id must include suburban houses (kind 15)", track.scenery.any { it.kind == 15 })
-            assertTrue("Track $id must include gas/service stations (kind 16)", track.scenery.any { it.kind == 16 })
-            assertTrue("Track $id must include glowing shortcut entry portals (kind 17)", track.scenery.any { it.kind == 17 })
+            assertTrue(
+                "Track $id must include at least one UNDERGROUND_TUNNEL branch",
+                track.branches.any { it.kind == com.example.game.BranchKind.UNDERGROUND_TUNNEL }
+            )
+            assertTrue(
+                "Track $id must include glowing branch fork/merge portal arches (kind 17)",
+                track.scenery.any { it.kind == 17 }
+            )
+            for (br in track.branches) {
+                var maxSep = 0f
+                for (bs in br.samples) {
+                    var bestDistSq = Float.MAX_VALUE
+                    for (ms in track.samples) {
+                        val dx = bs.pos.x - ms.pos.x
+                        val dy = bs.pos.y - ms.pos.y
+                        val dz = bs.pos.z - ms.pos.z
+                        val d2 = dx * dx + dy * dy + dz * dz
+                        if (d2 < bestDistSq) bestDistSq = d2
+                    }
+                    val dist = kotlin.math.sqrt(bestDistSq)
+                    if (dist > maxSep) maxSep = dist
+                }
+                assertTrue(
+                    "Branch ${br.name} on $id must physically diverge >= 10m from main road (maxSep=$maxSep)",
+                    maxSep >= 10f
+                )
+            }
         }
+    }
+
+    @Test
+    fun allTracksHaveDistinctModernSceneryProfiles() {
+        val neon = TrackGeometry(TrackId.NEON_BAY).scenery.map { it.kind }.toSet()
+        val canyon = TrackGeometry(TrackId.CANYON_RUN).scenery.map { it.kind }.toSet()
+        val docks = TrackGeometry(TrackId.MIDNIGHT_DOCKS).scenery.map { it.kind }.toSet()
+        val desert = TrackGeometry(TrackId.SOLAR_DESERT).scenery.map { it.kind }.toSet()
+        val coast = TrackGeometry(TrackId.STORM_COAST).scenery.map { it.kind }.toSet()
+
+        assertTrue("NEON_BAY should feature overhead glass skywalks (kind 21)", 21 in neon)
+        assertTrue("CANYON_RUN should feature hillside glass villas (kind 15) and palms (kind 20)", 15 in canyon && 20 in canyon)
+        assertTrue("MIDNIGHT_DOCKS should feature containers (kind 3) and gantry cranes (kind 11)", 3 in docks && 11 in docks)
+        assertTrue("SOLAR_DESERT should feature solar arrays (kind 5) and wind turbines (kind 18)", 5 in desert && 18 in desert)
+        assertTrue("STORM_COAST should feature a coastal lighthouse (kind 19)", 19 in coast)
+
+        val signatures = TrackId.entries.map { id ->
+            TrackGeometry(id).scenery.map { it.kind }.toSet()
+        }.toSet()
+        assertTrue("Tracks should have distinct scenery kind combinations (unique=${signatures.size})", signatures.size >= 6)
+    }
+
+    @Test
+    fun doubleRoadCenterMedianBlocksCarsSolidly() {
+        val track = TrackGeometry(TrackId.NEON_BAY)
+        val medSample = track.samples.first { it.inDoubleRoad && !it.onBridge }
+        val engine = buildEngine(requiresInternet = false, isFriendlyRace = true)
+        engine.raceStarted = true
+        engine.countdownTimer = 0f
+
+        val flatRight = com.example.game.Vec3(medSample.right.x, 0f, medSample.right.z).normalized()
+        val flatFwd = com.example.game.Vec3(medSample.forward.x, 0f, medSample.forward.z).normalized()
+        val posNearMedian = medSample.pos + flatRight * 0.25f
+        engine.player.worldX = posNearMedian.x
+        engine.player.worldY = posNearMedian.y
+        engine.player.worldZ = posNearMedian.z
+        engine.player.lastTrackS = medSample.s
+        engine.player.prevMainLatSign = 1f
+        engine.player.headingRad = kotlin.math.atan2(flatFwd.x, flatFwd.z)
+        engine.player.velX = flatFwd.x * 16f - flatRight.x * 8f
+        engine.player.velZ = flatFwd.z * 16f - flatRight.z * 8f
+        engine.player.speedMs = 18f
+
+        engine.step(1f / 30f)
+
+        val afterProj = track.projectOntoTrack(engine.player.worldX, engine.player.worldZ, engine.player.lastTrackS)
+        assertTrue(
+            "Double-road concrete median MUST block car from crossing center (lat=${afterProj.lateralMeters})",
+            kotlin.math.abs(afterProj.lateralMeters) >= TrackGeometry.DOUBLE_ROAD_MEDIAN_HALF_WIDTH + 0.95f
+        )
+    }
+
+    @Test
+    fun undergroundBranchSwitchesActiveRouteAndLowersElevation() {
+        val track = TrackGeometry(TrackId.NEON_BAY)
+        val ugBranch = track.branches.first { it.kind == com.example.game.BranchKind.UNDERGROUND_TUNNEL }
+        val entryMain = track.samples[ugBranch.entryIdx + 1]
+        val engine = buildEngine(requiresInternet = false, isFriendlyRace = true)
+        engine.raceStarted = true
+        engine.countdownTimer = 0f
+
+        val flatRight = com.example.game.Vec3(entryMain.right.x, 0f, entryMain.right.z).normalized()
+        val flatFwd = com.example.game.Vec3(entryMain.forward.x, 0f, entryMain.forward.z).normalized()
+        val mouthPos = entryMain.pos + flatRight * (ugBranch.sideSign * (track.roadHalfWidth - 0.6f))
+        engine.player.worldX = mouthPos.x
+        engine.player.worldY = mouthPos.y
+        engine.player.worldZ = mouthPos.z
+        engine.player.lastTrackS = entryMain.s
+        engine.player.headingRad = kotlin.math.atan2(flatFwd.x, flatFwd.z)
+        engine.player.velX = flatFwd.x * 15f
+        engine.player.velZ = flatFwd.z * 15f
+        engine.player.speedMs = 15f
+
+        engine.step(1f / 30f)
+        assertEquals("Player entering underground mouth must switch onto BranchRoute", ugBranch.id, engine.player.activeBranchId)
+
+        // Move midway along the underground branch and confirm worldY tracks below entry elevation
+        val midSample = ugBranch.samples[ugBranch.samples.size / 2]
+        engine.player.worldX = midSample.pos.x
+        engine.player.worldZ = midSample.pos.z
+        engine.player.branchS = midSample.s
+        engine.player.velX = midSample.forward.x * 12f
+        engine.player.velZ = midSample.forward.z * 12f
+        engine.player.speedMs = 12f
+
+        engine.step(1f / 30f)
+        assertTrue(
+            "Underground branch must lower car Y well below main entry elevation (carY=${engine.player.worldY}, entryY=${entryMain.pos.y})",
+            engine.player.worldY < entryMain.pos.y - 4f
+        )
     }
 
     @Test
