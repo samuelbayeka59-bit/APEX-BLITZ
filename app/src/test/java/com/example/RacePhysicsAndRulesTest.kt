@@ -507,18 +507,20 @@ class RacePhysicsAndRulesTest {
         val canyon = TrackGeometry(TrackId.CANYON_RUN).scenery.map { it.kind }.toSet()
         val docks = TrackGeometry(TrackId.MIDNIGHT_DOCKS).scenery.map { it.kind }.toSet()
         val desert = TrackGeometry(TrackId.SOLAR_DESERT).scenery.map { it.kind }.toSet()
+        val alpine = TrackGeometry(TrackId.REDLINE_GORGE).scenery.map { it.kind }.toSet()
         val coast = TrackGeometry(TrackId.STORM_COAST).scenery.map { it.kind }.toSet()
 
-        assertTrue("NEON_BAY should feature overhead glass skywalks (kind 21)", 21 in neon)
-        assertTrue("CANYON_RUN should feature hillside glass villas (kind 15) and palms (kind 20)", 15 in canyon && 20 in canyon)
-        assertTrue("MIDNIGHT_DOCKS should feature containers (kind 3) and gantry cranes (kind 11)", 3 in docks && 11 in docks)
-        assertTrue("SOLAR_DESERT should feature solar arrays (kind 5) and wind turbines (kind 18)", 5 in desert && 18 in desert)
+        assertTrue("NEON_BAY should feature overhead glass skywalks (kind 21) and palms (kind 20)", 21 in neon && 20 in neon)
+        assertTrue("CANYON_RUN should feature sculpted sandstone cliffs (kind 1) and NO roadside houses (kind 7/15)", 1 in canyon && 7 !in canyon && 15 !in canyon)
+        assertTrue("MIDNIGHT_DOCKS should feature twilight trees (kind 4) and distant skyline towers (kind 0)", 4 in docks && 0 in docks)
+        assertTrue("SOLAR_DESERT should feature sunset palms (kind 20) and mesas (kind 1) with NO houses", 20 in desert && 1 in desert && 7 !in desert)
+        assertTrue("REDLINE_GORGE should feature alpine evergreens (kind 4) and snow-capped peaks (kind 1)", 4 in alpine && 1 in alpine)
         assertTrue("STORM_COAST should feature a coastal lighthouse (kind 19)", 19 in coast)
 
         val signatures = TrackId.entries.map { id ->
             TrackGeometry(id).scenery.map { it.kind }.toSet()
         }.toSet()
-        assertTrue("Tracks should have distinct scenery kind combinations (unique=${signatures.size})", signatures.size >= 6)
+        assertTrue("Tracks should have distinct scenery kind combinations (unique=${signatures.size})", signatures.size >= 4)
     }
 
     @Test

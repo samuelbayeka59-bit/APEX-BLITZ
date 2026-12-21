@@ -56,6 +56,8 @@ object GlShaders {
             return fract(p.x * p.y);
         }
 
+        //  -2.90..-2.60   : polished showroom concrete floor (subtle glossy reflections & light pools)
+        //  -2.50..-1.50   : modern architectural glass curtain-wall skyscraper (reflective in day, lit offices at night!)
         void main() {
             vec3 n = normalize(vNormal);
             vec3 v = normalize(uCamPos - vWorldPos);
@@ -65,126 +67,143 @@ object GlShaders {
 
             float diff = max(dot(n, l), 0.0);
             float hemi = 0.5 + 0.5 * n.y;
-            float diffBack = max(dot(n, normalize(vec3(-l.x, 0.44, -l.z))), 0.0) * 0.28;
+            float diffBack = max(dot(n, normalize(vec3(-l.x, 0.48, -l.z))), 0.0) * 0.34;
             float ndotv = max(dot(n, v), 0.0);
             float ambLum = dot(uAmbientColor, vec3(0.299, 0.587, 0.114));
-            float isDay = smoothstep(0.36, 0.56, ambLum);
+            float isDay = smoothstep(0.34, 0.54, ambLum);
 
             vec3 base = vColor.rgb;
             vec3 lit;
 
             if (vEmissive > 0.5) {
                 float pulse = 0.96 + 0.04 * sin(uTime * 4.5);
-                lit = base * (1.28 * pulse);
+                lit = base * (1.32 * pulse);
+            } else if (vEmissive < -2.6) {
+                // Polished industrial showroom concrete floor with subtle panel seams & skylight sheen
+                float grain = (hash21(floor(vWorldPos.xz * 4.2)) - 0.5) * 0.035;
+                float seamX = step(0.986, fract(vWorldPos.x * 0.25));
+                float seamZ = step(0.986, fract(vWorldPos.z * 0.25));
+                float seam = max(seamX, seamZ) * 0.14;
+                float distCenter = length(vWorldPos.xz);
+                float softSpot = exp(-distCenter * distCenter * 0.028) * 0.28;
+                float spec = pow(max(dot(n, h), 0.0), 42.0) * 0.28;
+                float fresnel = pow(1.0 - ndotv, 2.8);
+                vec3 skyRef = mix(uFogColor * 0.85, vec3(0.92, 0.95, 1.0), clamp(r.y + 0.25, 0.0, 1.0));
+                vec3 col = clamp(base + grain - seam, 0.08, 1.0);
+                lit = col * (uAmbientColor * (0.80 + 0.26 * hemi) + uLightColor * (diff * 0.68 + softSpot))
+                    + skyRef * fresnel * 0.22 + uLightColor * spec;
             } else if (vEmissive < -1.5) {
-                // Modern architectural glass curtain-wall skyscraper (reflective sky glass in day, crisp lit offices at night!)
+                // Modern architectural glass curtain-wall skyscraper (sky glass in day, crisp lit offices at dusk/night)
                 float isSide = 1.0 - abs(n.y);
                 float horizCoord = mix(vWorldPos.x, vWorldPos.z, abs(n.x));
-                vec2 cell = vec2(horizCoord * 0.36, vWorldPos.y * 0.32);
+                vec2 cell = vec2(horizCoord * 0.34, vWorldPos.y * 0.30);
                 vec2 id = floor(cell);
                 vec2 gv = fract(cell);
 
-                // Crisp steel mullions + floor spandrel bands
-                float pane = step(0.11, gv.x) * step(gv.x, 0.89) * step(0.22, gv.y) * step(gv.y, 0.88) * isSide;
+                float pane = step(0.10, gv.x) * step(gv.x, 0.90) * step(0.20, gv.y) * step(gv.y, 0.89) * isSide;
                 float rnd = hash21(id);
-                float officeLit = step(0.58, rnd);
-                float warmFlag = step(0.42, hash21(id + 17.3));
-                vec3 officeCol = mix(vec3(0.72, 0.88, 1.0), vec3(1.0, 0.88, 0.68), warmFlag) * (0.55 + 0.45 * hash21(id + 3.1));
+                float officeLit = step(0.56, rnd);
+                float warmFlag = step(0.40, hash21(id + 17.3));
+                vec3 officeCol = mix(vec3(0.75, 0.90, 1.0), vec3(1.0, 0.88, 0.66), warmFlag) * (0.58 + 0.42 * hash21(id + 3.1));
 
-                float refH = clamp(r.y * 1.45 + 0.18, 0.0, 1.0);
-                vec3 skyRefl = mix(uFogColor * 0.95 + vec3(0.06, 0.09, 0.14), uAmbientColor * 1.35 + vec3(0.10, 0.18, 0.30), refH);
+                float refH = clamp(r.y * 1.45 + 0.22, 0.0, 1.0);
+                vec3 skyRefl = mix(uFogColor * 1.0 + vec3(0.08, 0.12, 0.18), uAmbientColor * 1.42 + vec3(0.14, 0.24, 0.38), refH);
                 float spec = pow(max(dot(n, h), 0.0), 96.0);
-                float fresnel = pow(1.0 - ndotv, 2.8);
+                float fresnel = pow(1.0 - ndotv, 2.6);
 
-                vec3 spandrel = base * (uAmbientColor * (0.58 + 0.36 * hemi) + uLightColor * diff * 0.48);
-                vec3 glassCol = mix(base * 0.65, skyRefl, 0.42 + 0.38 * fresnel) + uLightColor * spec * 0.60;
+                vec3 spandrel = base * (uAmbientColor * (0.64 + 0.38 * hemi) + uLightColor * diff * 0.56);
+                vec3 glassCol = mix(base * 0.70, skyRefl, 0.48 + 0.40 * fresnel) + uLightColor * spec * 0.72;
                 vec3 facade = mix(spandrel, glassCol, pane);
-                float hAo = smoothstep(0.0, 10.0, vWorldPos.y);
-                facade *= mix(0.62, 1.0, hAo);
+                float hAo = smoothstep(0.0, 9.0, vWorldPos.y);
+                facade *= mix(0.68, 1.0, hAo);
 
-                // Subtle warm/cool interior lights mostly visible at dusk & night
-                float nightGlowFactor = pane * officeLit * mix(0.95, 0.12, isDay) * (0.38 + 0.62 * hAo);
+                float nightGlowFactor = pane * officeLit * mix(0.92, 0.08, isDay) * (0.38 + 0.62 * hAo);
                 lit = mix(facade, officeCol, nightGlowFactor);
             } else if (vEmissive < -1.11) {
-                // Procedural stratified natural rock / architectural concrete grain (cliffs, canyon walls, tunnel vaults)
+                // Stratified natural canyon sandstone / alpine granite rock with sunlit ridges!
                 float horiz = mix(vWorldPos.x, vWorldPos.z, abs(n.x));
-                float strata = sin(vWorldPos.y * 0.62 + sin(horiz * 0.08) * 1.8) * 0.12;
-                float fine = (hash21(floor(vec2(horiz * 0.9, vWorldPos.y * 1.1))) - 0.5) * 0.12;
-                float bandShade = clamp(1.0 + strata + fine, 0.72, 1.24);
-                float ao = mix(0.62, 1.0, smoothstep(-0.35, 0.85, n.y * 0.5 + 0.5));
-                vec3 skyTint = uAmbientColor * (0.64 + 0.46 * hemi);
-                lit = base * bandShade * ao * (skyTint + uLightColor * diff * 1.05 + uLightColor * diffBack * 0.42);
+                float warp = sin(horiz * 0.07) * 2.2 + cos(vWorldPos.z * 0.05) * 1.4;
+                float strata = sin(vWorldPos.y * 0.55 + warp) * 0.15 + sin(vWorldPos.y * 1.35 + warp * 1.5) * 0.08;
+                float grain = (hash21(floor(vec2(horiz * 0.85, vWorldPos.y * 0.95))) - 0.5) * 0.14;
+                float ridge = pow(max(n.y, 0.0), 2.5) * 0.14;
+                float bandShade = clamp(1.0 + strata + grain + ridge, 0.68, 1.32);
+                float ao = mix(0.66, 1.04, smoothstep(-0.3, 0.85, n.y * 0.5 + 0.5));
+                vec3 skyTint = uAmbientColor * (0.72 + 0.46 * hemi);
+                lit = base * bandShade * ao * (skyTint + uLightColor * diff * 1.12 + uLightColor * diffBack * 0.44);
             } else if (vEmissive < -0.985) {
-                // Procedural corrugated ribbed metal (shipping containers, industrial warehouses, steel decks)
+                // Corrugated steel / architectural metal truss / bridge girder
                 float horiz = mix(vWorldPos.x, vWorldPos.z, abs(n.x));
-                float ribs = 0.88 + 0.14 * sin(horiz * 4.2);
-                float spec = pow(max(dot(n, h), 0.0), 40.0);
-                vec3 skyTint = uAmbientColor * (0.66 + 0.42 * hemi);
-                lit = base * ribs * (skyTint + uLightColor * diff * 0.95 + uLightColor * diffBack * 0.38)
-                    + uLightColor * spec * 0.24;
+                float ribs = 0.90 + 0.12 * sin(horiz * 4.2);
+                float spec = pow(max(dot(n, h), 0.0), 48.0);
+                vec3 skyTint = uAmbientColor * (0.72 + 0.42 * hemi);
+                lit = base * ribs * (skyTint + uLightColor * diff * 0.98 + uLightColor * diffBack * 0.42)
+                    + uLightColor * spec * 0.30;
             } else {
                 bool isGlass = (vEmissive < -0.85);
                 bool isCarPaint = (vEmissive < -0.55 && !isGlass);
                 bool isWetAsphalt = (!isCarPaint && !isGlass && vEmissive < -0.15);
 
-                float refH = clamp(r.y * 1.25 + 0.15, 0.0, 1.0);
+                float refH = clamp(r.y * 1.45 + 0.18, 0.0, 1.0);
                 vec3 envRefl = mix(
-                    uFogColor * 0.52 + vec3(0.05, 0.06, 0.09),
-                    uAmbientColor * 0.62 + uLightColor * 0.24,
+                    uFogColor * 0.62 + vec3(0.08, 0.10, 0.14),
+                    mix(uAmbientColor, vec3(0.95, 0.98, 1.0), 0.45) + uLightColor * 0.32,
                     refH
                 );
-                float streetBand = pow(max(sin(r.z * 3.14 + r.x * 1.8) * 0.5 + 0.5, 0.0), 8.0) * smoothstep(0.0, 0.6, r.y);
-                envRefl += vec3(0.65, 0.72, 0.82) * streetBand * 0.12;
-                envRefl = clamp(envRefl, 0.0, 0.65);
+                // Crisp horizon light ribbon reflecting across curved car fenders & roofs!
+                float horizonBand = exp(-pow((r.y - 0.16) * 4.2, 2.0));
+                float skyStreak = pow(max(sin(r.z * 2.8 + r.x * 2.2) * 0.5 + 0.5, 0.0), 6.0) * smoothstep(0.10, 0.85, r.y);
+                envRefl += uLightColor * (horizonBand * 0.42 + skyStreak * 0.22);
+                envRefl = clamp(envRefl, 0.0, 0.95);
 
-                vec3 skyTint = uAmbientColor * (0.66 + 0.44 * hemi);
+                vec3 skyTint = uAmbientColor * (0.72 + 0.44 * hemi);
 
                 if (isGlass) {
-                    float spec = pow(max(dot(n, h), 0.0), 180.0);
-                    float fresnel = pow(1.0 - ndotv, 2.4);
-                    lit = base * (0.38 + 0.35 * hemi + 0.25 * diff)
-                        + envRefl * (0.18 + 0.42 * fresnel)
-                        + uLightColor * spec * 1.05;
+                    float spec = pow(max(dot(n, h), 0.0), 220.0);
+                    float fresnel = pow(1.0 - ndotv, 2.2);
+                    lit = base * (0.34 + 0.38 * hemi + 0.28 * diff)
+                        + envRefl * (0.30 + 0.55 * fresnel)
+                        + uLightColor * spec * 1.35;
                 } else if (isCarPaint) {
-                    float specBroad = pow(max(dot(n, h), 0.0), 26.0);
-                    float specTight = pow(max(dot(n, h), 0.0), 160.0);
-                    float fresnel = pow(1.0 - ndotv, 3.2);
-                    // Preserve true saturated racing paint while keeping sculpted 3D depth!
-                    float ao = mix(0.56, 1.06, smoothstep(-0.25, 0.85, n.y * 0.5 + 0.5));
-                    float sideContrast = mix(0.84, 1.10, abs(n.x) * 0.30 + max(n.y, 0.0) * 0.70);
+                    // Glossy AAA clearcoat automotive paint (saturated true color + razor-sharp sky & studio reflections!)
+                    float specBroad = pow(max(dot(n, h), 0.0), 24.0);
+                    float specTight = pow(max(dot(n, h), 0.0), 190.0);
+                    float fresnel = pow(1.0 - ndotv, 2.8);
+                    float ao = mix(0.58, 1.08, smoothstep(-0.22, 0.85, n.y * 0.5 + 0.5));
+                    float sideContrast = mix(0.86, 1.12, abs(n.x) * 0.28 + max(n.y, 0.0) * 0.72);
                     vec3 metallicBase = base * ao * sideContrast;
-                    vec3 deepTint = metallicBase * (vec3(0.32) + skyTint * 0.66 + uLightColor * diff * 0.92 + uLightColor * diffBack * 0.42);
-                    vec3 clearCoat = mix(base * 0.45, uLightColor, 0.65) * (specBroad * 0.22 + specTight * 0.88);
-                    vec3 rimGlow = envRefl * (0.28 * fresnel);
+                    vec3 deepTint = metallicBase * (vec3(0.30) + skyTint * 0.68 + uLightColor * diff * 0.95 + uLightColor * diffBack * 0.46);
+                    vec3 clearCoat = mix(base * 0.32, uLightColor, 0.78) * (specBroad * 0.26 + specTight * 1.15);
+                    vec3 rimGlow = envRefl * (0.20 + 0.44 * fresnel);
                     lit = deepTint + clearCoat + rimGlow;
                 } else if (isWetAsphalt) {
-                    // Realistic asphalt micro-grain, subtle aggregate sparkle & clean rain sheen
-                    float grain = hash21(floor(vWorldPos.xz * 3.1)) * 0.085 - 0.042;
-                    float puddle = smoothstep(0.46, 0.84, sin(vWorldPos.x * 0.11) * cos(vWorldPos.z * 0.09) * 0.5 + 0.5);
-                    float wetStrength = clamp((-vEmissive - 0.22) * 3.0, 0.15, 0.85);
-                    float gloss = mix(0.12, 0.65 * wetStrength, puddle);
-                    float specBroad = pow(max(dot(n, h), 0.0), 24.0);
-                    float specTight = pow(max(dot(n, h), 0.0), 88.0);
+                    // Crisp realistic multi-lane highway asphalt with micro-aggregate & soft longitudinal tire tracks
+                    float grain = (hash21(floor(vWorldPos.xz * 2.8)) - 0.5) * 0.075;
+                    float fine = (hash21(floor(vWorldPos.xz * 9.0)) - 0.5) * 0.04;
+                    float sheen = smoothstep(0.42, 0.86, sin(vWorldPos.x * 0.09) * cos(vWorldPos.z * 0.07) * 0.5 + 0.5);
+                    float wetStrength = clamp((-vEmissive - 0.22) * 3.0, 0.16, 0.78);
+                    float gloss = mix(0.14, 0.52 * wetStrength, sheen);
+                    float specBroad = pow(max(dot(n, h), 0.0), 20.0);
+                    float specTight = pow(max(dot(n, h), 0.0), 76.0);
                     float fresnel = pow(1.0 - ndotv, 3.0);
-                    float lampPool = pow(max(cos(vWorldPos.z * 0.10 + vWorldPos.x * 0.05), 0.0), 8.0) * 0.18 * (1.0 - isDay * 0.85);
-                    vec3 roadBase = clamp(base * 0.94 + grain, 0.03, 1.0);
-                    lit = roadBase * (skyTint * 0.95 + uLightColor * diff + uLightColor * diffBack * 0.35 + vec3(0.95, 0.96, 1.0) * lampPool)
-                        + uLightColor * (specBroad * 0.12 + specTight * 0.38) * gloss
-                        + envRefl * fresnel * 0.28 * gloss;
+                    float lampPool = pow(max(cos(vWorldPos.z * 0.09 + vWorldPos.x * 0.05), 0.0), 8.0) * 0.16 * (1.0 - isDay * 0.82);
+                    vec3 roadBase = clamp(base + grain + fine, 0.05, 0.92);
+                    lit = roadBase * (skyTint * 0.96 + uLightColor * diff * 0.98 + uLightColor * diffBack * 0.36 + vec3(0.96, 0.96, 1.0) * lampPool)
+                        + uLightColor * (specBroad * 0.14 + specTight * 0.34) * gloss
+                        + envRefl * fresnel * 0.24 * gloss;
                 } else {
                     float specBroad = pow(max(dot(n, h), 0.0), 22.0);
-                    float creviceAo = mix(0.62, 1.0, smoothstep(-0.25, 0.85, n.y * 0.5 + 0.5));
+                    float creviceAo = mix(0.64, 1.0, smoothstep(-0.25, 0.85, n.y * 0.5 + 0.5));
                     lit = base * creviceAo * (skyTint + uLightColor * diff + uLightColor * diffBack * 0.42)
-                        + uLightColor * specBroad * 0.16;
+                        + uLightColor * specBroad * 0.18;
                 }
             }
 
-            // Soft highlight compression so saturated colors stay rich instead of clipping white
-            lit = lit / (vec3(1.0) + max(lit - vec3(0.85), vec3(0.0)) * 0.65);
+            // Gentle filmic highlight rolloff keeps car paint vivid and skies bright without blowing out
+            lit = lit / (vec3(1.0) + max(lit - vec3(0.92), vec3(0.0)) * 0.58);
 
-            // Crisp modern atmospheric distance haze (preserves distant 3D skyline clarity!)
+            // Crisp atmospheric depth haze preserving far mountain & city silhouettes
             float dist = length(uCamPos - vWorldPos);
-            float fogFactor = clamp(1.0 - exp(-pow(dist * uFogDensity, 1.55)), 0.0, 0.92);
+            float fogFactor = clamp(1.0 - exp(-pow(dist * uFogDensity, 1.55)), 0.0, 0.90);
             vec3 finalRgb = mix(lit, uFogColor, fogFactor);
             gl_FragColor = vec4(finalRgb, vColor.a);
         }
@@ -219,11 +238,11 @@ object GlShaders {
                 alpha = core * uColor.a;
                 rgb = mix(uColor.rgb, vec3(1.0, 0.98, 0.85), core * 0.65);
             } else if (uKind > 0.5) {
-                float core = exp(-r2 * 4.5);
+                float core = exp(-r2 * 4.2);
                 alpha = core * uColor.a;
-                rgb = mix(uColor.rgb, vec3(1.0, 0.95, 0.72), core * 0.72);
+                rgb = mix(uColor.rgb, vec3(1.0, 0.96, 0.80), core * 0.72);
             } else {
-                float soft = pow(clamp(1.0 - r2, 0.0, 1.0), 2.1);
+                float soft = pow(clamp(1.0 - r2, 0.0, 1.0), 2.0);
                 float wisp = 0.82 + 0.18 * sin(p.x * 4.5 + p.y * 3.8);
                 alpha = soft * wisp * uColor.a;
             }
@@ -247,15 +266,50 @@ object GlShaders {
         uniform vec3 uHorizonColor;
         uniform vec3 uGlowColor;
         varying vec3 vDir;
+
+        float cloudHash(vec2 p) {
+            p = fract(p * vec2(127.1, 311.7));
+            p += dot(p, p + 34.5);
+            return fract(p.x * p.y);
+        }
+        float cloudNoise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            float a = cloudHash(i);
+            float b = cloudHash(i + vec2(1.0, 0.0));
+            float c = cloudHash(i + vec2(0.0, 1.0));
+            float d = cloudHash(i + vec2(1.0, 1.0));
+            return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+
         void main() {
             float h = clamp(vDir.y * 1.45, 0.0, 1.0);
-            vec3 col = mix(uHorizonColor, uZenithColor, pow(h, 0.58));
-            float sunBand = pow(max(1.0 - abs(vDir.y - 0.06) * 4.6, 0.0), 3.0);
-            float dirGlow = pow(max(dot(normalize(vec3(vDir.x, 0.0, vDir.z)), normalize(vec3(0.42, 0.0, 0.90))), 0.0), 7.0);
-            col += uGlowColor * sunBand * (0.14 + 0.48 * dirGlow);
-            // Crisp sun disc highlight above horizon
-            float sunDisc = pow(max(dot(vDir, normalize(vec3(0.42, 0.24, 0.88))), 0.0), 180.0);
-            col += uGlowColor * sunDisc * 0.72;
+            vec3 col = mix(uHorizonColor, uZenithColor, pow(h, 0.56));
+            float sunBand = pow(max(1.0 - abs(vDir.y - 0.05) * 4.4, 0.0), 3.0);
+            float dirGlow = pow(max(dot(normalize(vec3(vDir.x, 0.0, vDir.z)), normalize(vec3(0.42, 0.0, 0.90))), 0.0), 6.0);
+            col += uGlowColor * sunBand * (0.16 + 0.52 * dirGlow);
+
+            // Soft layered sunlit clouds across the upper sky dome (crisp AAA racing look!)
+            float skyLum = dot(uZenithColor, vec3(0.299, 0.587, 0.114));
+            if (vDir.y > 0.04) {
+                vec2 uv = vDir.xz / (vDir.y + 0.22);
+                float n = cloudNoise(uv * 1.55) * 0.55 + cloudNoise(uv * 3.4 + vec2(4.2, 1.7)) * 0.30 + cloudNoise(uv * 6.8) * 0.15;
+                float cloudMask = smoothstep(0.50, 0.78, n) * smoothstep(0.04, 0.24, vDir.y) * smoothstep(0.95, 0.55, vDir.y);
+                vec3 cloudCol = mix(uHorizonColor * 1.08 + uGlowColor * 0.18, vec3(1.0, 0.99, 0.98), smoothstep(0.18, 0.55, skyLum));
+                col = mix(col, cloudCol, cloudMask * mix(0.24, 0.62, smoothstep(0.12, 0.45, skyLum)));
+            }
+
+            // Crisp stars when zenith is dusk/night twilight!
+            if (skyLum < 0.20 && vDir.y > 0.10) {
+                vec2 sUv = floor(vDir.xz / (vDir.y + 0.15) * 42.0);
+                float star = smoothstep(0.985, 1.0, cloudHash(sUv)) * smoothstep(0.10, 0.45, vDir.y);
+                col += vec3(0.88, 0.92, 1.0) * star * (1.0 - skyLum * 4.5);
+            }
+
+            // Bright crisp sun disc & halo above horizon
+            float sunDot = max(dot(vDir, normalize(vec3(0.42, 0.22, 0.88))), 0.0);
+            col += uGlowColor * (pow(sunDot, 220.0) * 0.85 + pow(sunDot, 16.0) * 0.18);
             gl_FragColor = vec4(col, 1.0);
         }
     """

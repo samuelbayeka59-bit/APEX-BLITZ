@@ -3,6 +3,11 @@ package com.example.ui.screens
 import android.opengl.GLSurfaceView
 import android.view.MotionEvent
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,26 +16,33 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -48,7 +60,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.GameCatalog
@@ -57,7 +72,6 @@ import com.example.data.PlayerProfile
 import com.example.data.UiState
 import com.example.game.Race3DRenderer
 import com.example.ui.theme.CarbonBorder
-import com.example.ui.theme.CarbonElevated
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NeonEmerald
 import com.example.ui.theme.NitroAmber
@@ -66,13 +80,20 @@ import com.example.ui.theme.PlasmaMagenta
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.viewmodel.AppViewModel
+import kotlin.math.roundToInt
+
+private enum class GaragePanel { NONE, CARS, PAINT }
 
 @Composable
 fun GarageScreen(
     viewModel: AppViewModel,
     modifier: Modifier = Modifier
 ) {
-    BackHandler { viewModel.navigateBack() }
+    var openPanel by remember { mutableStateOf(GaragePanel.NONE) }
+    BackHandler {
+        if (openPanel != GaragePanel.NONE) openPanel = GaragePanel.NONE
+        else viewModel.navigateBack()
+    }
 
     val profileState by viewModel.profileState.collectAsStateWithLifecycle()
     val ownedCarsState by viewModel.ownedCarsState.collectAsStateWithLifecycle()
@@ -115,272 +136,457 @@ fun GarageScreen(
     }
 
     val stats = GameCatalog.effectiveStats(spec, previewCar)
+    val perfRating = (stats.average() * 880.0).roundToInt().coerceIn(220, 999)
     var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
 
     DisposableEffect(Unit) {
         onDispose { glViewRef?.onPause() }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("GARAGE 3D • ${ownedCars.size}/${GameCatalog.cars.size}", style = MaterialTheme.typography.headlineMedium, color = NeonCyan)
-                Text("Glissez pour tourner • Performances d'origine", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-            }
-            HeaderStatPill("Crédits", "${profile.credits} CR", NitroAmber)
-        }
+    fun stepCar(delta: Int) {
+        val next = (selectedCarIdx + delta + GameCatalog.cars.size) % GameCatalog.cars.size
+        selectedCarIdx = next
+        viewModel.audioEngine.playCarRev(GameCatalog.cars[next].bodyStyle)
+    }
 
-        Spacer(Modifier.height(8.dp))
-
-        // 2-COLUMN LANDSCAPE SHOWROOM
-        Row(
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // LEFT COLUMN: 3D Turntable + Car Carousel
-            Column(
-                modifier = Modifier.weight(1.05f).fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .clip(RoundedCornerShape(18.dp))
-                        .border(1.dp, parseHexColor(draftGlow, NeonCyan).copy(alpha = 0.65f), RoundedCornerShape(18.dp))
-                        .background(ObsidianBg)
-                ) {
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { ctx ->
-                            var lastX = 0f
-                            GLSurfaceView(ctx).apply {
-                                setEGLContextClientVersion(2)
-                                setRenderer(renderer)
-                                renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
-                                setOnTouchListener { _, event ->
-                                    when (event.action) {
-                                        MotionEvent.ACTION_DOWN -> {
-                                            lastX = event.x
-                                            renderer.autoSpin = false
-                                            true
-                                        }
-                                        MotionEvent.ACTION_MOVE -> {
-                                            val dx = event.x - lastX
-                                            lastX = event.x
-                                            renderer.turntableYawDeg = (renderer.turntableYawDeg + dx * 0.6f) % 360f
-                                            true
-                                        }
-                                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                                            renderer.autoSpin = true
-                                            true
-                                        }
-                                        else -> false
-                                    }
-                                }
-                                glViewRef = this
+    Box(modifier = modifier.fillMaxSize().background(Color(0xFFD5DCE3))) {
+        // FULL-BLEED BRIGHT 3D INDUSTRIAL SHOWROOM HANGAR
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                var lastX = 0f
+                GLSurfaceView(ctx).apply {
+                    setEGLContextClientVersion(2)
+                    setRenderer(renderer)
+                    renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+                    setOnTouchListener { _, event ->
+                        when (event.action) {
+                            MotionEvent.ACTION_DOWN -> {
+                                lastX = event.x
+                                renderer.autoSpin = false
+                                true
                             }
+                            MotionEvent.ACTION_MOVE -> {
+                                val dx = event.x - lastX
+                                lastX = event.x
+                                renderer.turntableYawDeg = (renderer.turntableYawDeg + dx * 0.6f) % 360f
+                                true
+                            }
+                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                renderer.autoSpin = true
+                                true
+                            }
+                            else -> false
                         }
-                    )
+                    }
+                    glViewRef = this
+                }
+            }
+        )
+
+        // Subtle dark metallic edge shading so crisp white HUD text pops cleanly over bright hangar daylight
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp)
+                .background(Brush.verticalGradient(listOf(Color(0xB80E1E2E), Color.Transparent)))
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            // TOP SLEEK SHOWROOM BAR (matching Screenshot 7!)
+            Row(
+                modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    IconButton(
+                        onClick = { viewModel.navigateBack() },
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xCC0E2236))
+                            .border(1.dp, NitroAmber.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+                            .testTag("garage_back_button")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", tint = NitroAmber)
+                    }
+                    Column(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xCC0E2236))
+                            .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Text("SHOWROOM 3D", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                        Text("${ownedCars.size}/${GameCatalog.cars.size} VÉHICULES", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                    }
+                }
+
+                // Credits & Status Pill
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Box(
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(54.dp)
-                            .background(Brush.verticalGradient(listOf(Color.Transparent, ObsidianBg.copy(alpha = 0.90f))))
-                    )
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isEquipped) NeonEmerald.copy(alpha = 0.85f) else Color(0xCC0E2236))
+                            .border(1.dp, if (isEquipped) Color.White else NitroAmber.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
                     ) {
-                        Column {
-                            Text(spec.name, style = MaterialTheme.typography.titleLarge, color = TextPrimary)
-                            Text("Catégorie ${spec.category}", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isEquipped) NeonEmerald.copy(alpha = 0.22f) else CarbonElevated.copy(alpha = 0.85f))
-                                .border(1.dp, if (isEquipped) NeonEmerald else CarbonBorder, RoundedCornerShape(8.dp))
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = when {
-                                    isEquipped -> "ÉQUIPÉE"
-                                    isOwned -> "POSSÉDÉE"
-                                    else -> "${spec.unlockCost} CR"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isEquipped) NeonEmerald else if (isOwned) TextPrimary else NitroAmber
-                            )
-                        }
+                        Text(
+                            text = when {
+                                isEquipped -> "ÉQUIPÉE"
+                                isOwned -> "POSSÉDÉE"
+                                else -> "VERROUILLÉE"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (isEquipped) ObsidianBg else NitroAmber
+                        )
+                    }
+                    HeaderStatPill("CRÉDITS", "${profile.credits} CR", NitroAmber)
+                }
+            }
+
+            // LEFT FLOATING TRANSLUCENT GLASS STAT PANEL (Screenshot 7!)
+            Column(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(top = 8.dp, bottom = 14.dp)
+                    .width(216.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xC2132536))
+                    .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(10.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = spec.name.uppercase(),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = spec.category,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = NeonCyan
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFF0A1622))
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("NOTE", style = MaterialTheme.typography.labelSmall, color = NitroAmber)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Icon(Icons.Filled.Star, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(14.dp))
+                        Text("$perfRating", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = Color.White)
                     }
                 }
+                ShowroomStatBar("Vitesse max", "${GameCatalog.topSpeedKmh(stats)} km/h", stats[0], Color(0xFF14B8F0))
+                ShowroomStatBar("Accélération", GameCatalog.zeroToHundredSec(stats), stats[1], Color(0xFF14B8F0))
+                ShowroomStatBar("Maniabilité", "${(stats[2] * 100).roundToInt()}%", stats[2], Color(0xFF14B8F0))
+                ShowroomStatBar("Blindage", "${(stats[3] * 100).roundToInt()}%", stats[3], Color(0xFF14B8F0))
+                ShowroomStatBar("Nitro", "${(stats[4] * 100).roundToInt()}%", stats[4], Color(0xFF14B8F0))
+            }
 
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(GameCatalog.cars.indices.toList()) { idx ->
-                        val item = GameCatalog.cars[idx]
-                        val itemOwned = ownedCars.any { it.carModelId == item.id }
-                        val selected = idx == selectedCarIdx
-                        Box(
-                            modifier = Modifier
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (selected) NeonCyan.copy(alpha = 0.2f) else CarbonElevated)
-                                .border(1.dp, if (selected) NeonCyan else CarbonBorder, RoundedCornerShape(10.dp))
-                                .clickable {
-                                    selectedCarIdx = idx
-                                    viewModel.audioEngine.playCarRev(item.bodyStyle)
-                                }
-                                .padding(horizontal = 12.dp)
-                                .testTag("garage_car_${item.id}"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                if (!itemOwned) {
-                                    Icon(Icons.Filled.Lock, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(13.dp))
-                                }
-                                Column {
-                                    Text(item.name, style = MaterialTheme.typography.labelMedium, color = if (selected) NeonCyan else TextPrimary, maxLines = 1)
-                                    Text(
-                                        text = if (itemOwned) item.category else "${item.unlockCost} CR",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (itemOwned) NeonEmerald else NitroAmber,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
+            // LEFT / RIGHT CAR SWITCHER ARROWS flanking the turntable car (Screenshot 7!)
+            IconButton(
+                onClick = { stepCar(-1) },
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 224.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xB80E2236))
+                    .border(1.dp, NitroAmber.copy(alpha = 0.8f), RoundedCornerShape(8.dp))
+                    .testTag("garage_prev_car")
+            ) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Précédent", tint = NitroAmber, modifier = Modifier.size(28.dp))
+            }
+            IconButton(
+                onClick = { stepCar(1) },
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xB80E2236))
+                    .border(1.dp, NitroAmber.copy(alpha = 0.8f), RoundedCornerShape(8.dp))
+                    .testTag("garage_next_car")
+            ) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Suivant", tint = NitroAmber, modifier = Modifier.size(28.dp))
+            }
+
+            // BOTTOM COMPACT ACTION BAR (matching Screenshot 7: Choix / Action / Peinture!)
+            if (openPanel == GaragePanel.NONE) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ShowroomBottomButton(
+                        label = "CHOIX VOITURE",
+                        icon = Icons.Filled.DirectionsCar,
+                        accent = Color(0xFF14B8F0),
+                        testTag = "garage_open_cars",
+                        onClick = { openPanel = GaragePanel.CARS }
+                    )
+                    if (!isOwned) {
+                        ShowroomBottomButton(
+                            label = "ACHETER • ${spec.unlockCost} CR",
+                            icon = Icons.Filled.ShoppingCart,
+                            accent = NitroAmber,
+                            enabled = profile.credits >= spec.unlockCost,
+                            testTag = "garage_buy_button",
+                            onClick = { viewModel.buyCar(spec) }
+                        )
+                    } else if (!isEquipped) {
+                        ShowroomBottomButton(
+                            label = "ÉQUIPER",
+                            icon = Icons.Filled.Check,
+                            accent = NeonEmerald,
+                            testTag = "garage_equip_button",
+                            onClick = { viewModel.selectCar(spec) }
+                        )
+                    }
+                    if (isOwned && owned != null) {
+                        ShowroomBottomButton(
+                            label = "PEINTURE & STYLE",
+                            icon = Icons.Filled.Palette,
+                            accent = Color(0xFF14B8F0),
+                            testTag = "garage_open_paint",
+                            onClick = { openPanel = GaragePanel.PAINT }
+                        )
                     }
                 }
             }
 
-            // RIGHT COLUMN: Actions + Stats + Customization
-            Column(
-                modifier = Modifier
-                    .weight(0.95f)
-                    .fillMaxHeight()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            // SLIM BOTTOM DRAWER: CAR CATALOG
+            AnimatedVisibility(
+                visible = openPanel == GaragePanel.CARS,
+                enter = fadeIn() + slideInVertically { it / 2 },
+                exit = fadeOut() + slideOutVertically { it / 2 },
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
             ) {
-                if (!isOwned) {
-                    NeonActionButton(
-                        text = "Acheter • ${spec.unlockCost} CR",
-                        icon = Icons.Filled.ShoppingCart,
-                        accent = NitroAmber,
-                        secondaryAccent = PlasmaMagenta,
-                        enabled = profile.credits >= spec.unlockCost,
-                        testTag = "garage_buy_button",
-                        onClick = { viewModel.buyCar(spec) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                } else if (!isEquipped) {
-                    NeonActionButton(
-                        text = "Équiper ce véhicule",
-                        icon = Icons.Filled.Check,
-                        accent = NeonEmerald,
-                        secondaryAccent = NeonCyan,
-                        testTag = "garage_equip_button",
-                        onClick = { viewModel.selectCar(spec) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xE00E1F2E))
+                        .border(1.dp, NeonCyan.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            "PERFORMANCES",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary
-                        )
-                        Text(
-                            "${GameCatalog.topSpeedKmh(stats)} km/h • 0-100 : ${GameCatalog.zeroToHundredSec(stats)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = NitroAmber
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        StatMeterRow("Vitesse", stats[0], NeonCyan, Modifier.weight(1f))
-                        StatMeterRow("Accél.", stats[1], PlasmaMagenta, Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        StatMeterRow("Tenue", stats[2], NitroAmber, Modifier.weight(1f))
-                        StatMeterRow("Blindage", stats[3], NeonEmerald, Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    StatMeterRow("Nitro", stats[4], PlasmaMagenta, Modifier.fillMaxWidth())
-                }
-
-                if (isOwned && owned != null) {
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Filled.Palette, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(18.dp))
-                            Text("STYLE & NÉON", style = MaterialTheme.typography.labelLarge, color = NeonCyan)
+                        Text("CHOIX DE LA VOITURE", style = MaterialTheme.typography.labelLarge, color = NeonCyan)
+                        IconButton(onClick = { openPanel = GaragePanel.NONE }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Fermer", tint = Color.White)
                         }
-                        Spacer(Modifier.height(8.dp))
-                        Text("PEINTURE", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                        Spacer(Modifier.height(4.dp))
-                        ColorSwatchRow(GameCatalog.paintPalette, draftPaint) { draftPaint = it }
-                        Spacer(Modifier.height(8.dp))
-                        Text("JANTES", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                        Spacer(Modifier.height(4.dp))
-                        ColorSwatchRow(GameCatalog.rimPalette, draftRim) { draftRim = it }
-                        Spacer(Modifier.height(8.dp))
-                        Text("NÉON SOUS CHÂSSIS", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                        Spacer(Modifier.height(4.dp))
-                        ColorSwatchRow(GameCatalog.underglowPalette, draftGlow) { draftGlow = it }
-                        Spacer(Modifier.height(8.dp))
-                        Text("LIVRÉE RACING", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                        Spacer(Modifier.height(4.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            GameCatalog.liveryNames.forEachIndexed { idx, name ->
-                                val selected = draftLivery == idx
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (selected) PlasmaMagenta.copy(alpha = 0.25f) else ObsidianBg)
-                                        .border(1.dp, if (selected) PlasmaMagenta else CarbonBorder, RoundedCornerShape(8.dp))
-                                        .clickable { draftLivery = idx }
-                                        .testTag("livery_$idx"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(name, style = MaterialTheme.typography.labelSmall, color = if (selected) TextPrimary else TextSecondary)
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(GameCatalog.cars.indices.toList()) { idx ->
+                            val item = GameCatalog.cars[idx]
+                            val itemOwned = ownedCars.any { it.carModelId == item.id }
+                            val selected = idx == selectedCarIdx
+                            Box(
+                                modifier = Modifier
+                                    .height(50.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (selected) NeonCyan.copy(alpha = 0.28f) else Color(0xFF172D40))
+                                    .border(1.5.dp, if (selected) NeonCyan else CarbonBorder, RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        selectedCarIdx = idx
+                                        viewModel.audioEngine.playCarRev(item.bodyStyle)
+                                    }
+                                    .padding(horizontal = 12.dp)
+                                    .testTag("garage_car_${item.id}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    if (!itemOwned) {
+                                        Icon(Icons.Filled.Lock, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(13.dp))
+                                    }
+                                    Column {
+                                        Text(item.name, style = MaterialTheme.typography.labelMedium, color = if (selected) NeonCyan else Color.White, maxLines = 1)
+                                        Text(
+                                            text = if (itemOwned) item.category else "${item.unlockCost} CR",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (itemOwned) NeonEmerald else NitroAmber,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
-                        Spacer(Modifier.height(10.dp))
-                        NeonActionButton(
-                            text = "Enregistrer le style",
-                            icon = Icons.Filled.Save,
-                            accent = NeonCyan,
-                            secondaryAccent = PlasmaMagenta,
-                            testTag = "save_style_button",
-                            onClick = { viewModel.saveCarCustomization(spec.id, draftPaint, draftRim, draftGlow, draftLivery) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
                 }
             }
+
+            // SLIM BOTTOM DRAWER: PAINT & LIVERY
+            AnimatedVisibility(
+                visible = openPanel == GaragePanel.PAINT && isOwned && owned != null,
+                enter = fadeIn() + slideInVertically { it / 2 },
+                exit = fadeOut() + slideOutVertically { it / 2 },
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xE00E1F2E))
+                        .border(1.dp, NeonCyan.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("PEINTURE, JANTES & LIVRÉE", style = MaterialTheme.typography.labelLarge, color = NeonCyan)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(NeonCyan.copy(alpha = 0.25f))
+                                    .border(1.5.dp, NeonCyan, RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        viewModel.saveCarCustomization(spec.id, draftPaint, draftRim, draftGlow, draftLivery)
+                                        openPanel = GaragePanel.NONE
+                                    }
+                                    .padding(horizontal = 14.dp)
+                                    .testTag("save_style_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Icon(Icons.Filled.Save, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                    Text("ENREGISTRER", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                                }
+                            }
+                            IconButton(onClick = { openPanel = GaragePanel.NONE }) {
+                                Icon(Icons.Filled.Close, contentDescription = "Fermer", tint = Color.White)
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("CARROSSERIE", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            ColorSwatchRow(GameCatalog.paintPalette, draftPaint) { draftPaint = it }
+                        }
+                        Column(modifier = Modifier.weight(0.75f)) {
+                            Text("JANTES", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            ColorSwatchRow(GameCatalog.rimPalette, draftRim) { draftRim = it }
+                        }
+                        Column(modifier = Modifier.weight(0.85f)) {
+                            Text("LIVRÉE", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                GameCatalog.liveryNames.forEachIndexed { idx, name ->
+                                    val selected = draftLivery == idx
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (selected) PlasmaMagenta.copy(alpha = 0.30f) else Color(0xFF172D40))
+                                            .border(1.dp, if (selected) PlasmaMagenta else CarbonBorder, RoundedCornerShape(8.dp))
+                                            .clickable { draftLivery = idx }
+                                            .testTag("livery_$idx"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(name, style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShowroomStatBar(label: String, valueText: String, progress: Float, barColor: Color) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = Color.White.copy(alpha = 0.88f))
+            Text(valueText, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold), color = Color.White)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(Color.White.copy(alpha = 0.18f))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(progress.coerceIn(0.05f, 1f))
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(barColor)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShowroomBottomButton(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accent: Color,
+    enabled: Boolean = true,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .height(50.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (enabled) Color(0xD8145072) else Color(0x99252C36))
+            .border(1.5.dp, if (enabled) accent else CarbonBorder, RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icon, contentDescription = null, tint = if (enabled) accent else TextSecondary, modifier = Modifier.size(20.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp),
+                color = if (enabled) Color.White else TextSecondary,
+                maxLines = 1
+            )
         }
     }
 }
@@ -398,7 +604,7 @@ private fun ColorSwatchRow(
             Box(
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
-                    .size(34.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
                     .background(col)
                     .border(if (selected) 3.dp else 1.dp, if (selected) Color.White else CarbonBorder, CircleShape)

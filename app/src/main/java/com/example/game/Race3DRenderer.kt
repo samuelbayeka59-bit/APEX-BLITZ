@@ -65,6 +65,7 @@ class Race3DRenderer(
     private var cubeMesh: GlMesh? = null
     private var shieldMesh: GlMesh? = null
     private var ringMesh: GlMesh? = null
+    private var garageMesh: GlMesh? = null
     private var skyBuf: FloatBuffer? = null
     private var skyVertCount = 0
 
@@ -153,6 +154,8 @@ class Race3DRenderer(
             trackMesh = MeshBuilder.buildTrackMesh(track)
             structuresMesh = MeshBuilder.buildStructuresMesh(track)
             sceneryMesh = MeshBuilder.buildSceneryMesh(track)
+        } else {
+            garageMesh = MeshBuilder.buildGarageShowroomMesh()
         }
         lastFrameNs = System.nanoTime()
     }
@@ -180,25 +183,29 @@ class Race3DRenderer(
     }
 
     private fun renderGarageTurntable(owned: OwnedCar, dt: Float) {
-        if (autoSpin) turntableYawDeg = (turntableYawDeg + dt * 22f) % 360f
+        if (autoSpin) turntableYawDeg = (turntableYawDeg + dt * 14f) % 360f
         val aspect = viewportW.toFloat() / viewportH.toFloat()
-        Matrix.perspectiveM(projMatrix, 0, 42f, aspect, 0.2f, 120f)
-        val camPos = Vec3(0f, 2.25f, 6.4f)
-        Matrix.setLookAtM(viewMatrix, 0, camPos.x, camPos.y, camPos.z, 0f, 0.65f, 0f, 0f, 1f, 0f)
+        Matrix.perspectiveM(projMatrix, 0, 38f, aspect, 0.2f, 120f)
+        // Bright showroom framing: slightly offset right so floating left glass stats card never covers the car!
+        val camPos = Vec3(-1.35f, 1.72f, 6.25f)
+        Matrix.setLookAtM(viewMatrix, 0, camPos.x, camPos.y, camPos.z, -0.45f, 0.72f, 0f, 0f, 1f, 0f)
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
-        drawSky(TrackId.NEON_BAY, camPos)
-
+        GLES20.glClearColor(0.84f, 0.87f, 0.90f, 1f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glUseProgram(litProgram)
-        setLighting(TrackId.NEON_BAY, camPos)
+        // Crisp bright industrial daylight showroom lighting matching Screenshot 7!
+        GLES20.glUniform3f(uCamPos, camPos.x, camPos.y, camPos.z)
+        GLES20.glUniform3fv(uLightDir, 1, floatArrayOf(0.28f, 0.88f, 0.36f), 0)
+        GLES20.glUniform3fv(uLightColor, 1, floatArrayOf(1.0f, 0.99f, 0.97f), 0)
+        GLES20.glUniform3fv(uAmbient, 1, floatArrayOf(0.68f, 0.71f, 0.76f), 0)
+        GLES20.glUniform3fv(uFogColor, 1, floatArrayOf(0.82f, 0.85f, 0.90f), 0)
+        GLES20.glUniform1f(uFogDensity, 0.008f)
+        GLES20.glUniform1f(uTime, timeSec)
 
-        ringMesh?.let { ring ->
-            val glow = MeshBuilder.hexToRgb(owned.underglowHex, floatArrayOf(0f, 0.9f, 1f))
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, 0f, 0.02f, 0f)
-            Matrix.scaleM(modelMatrix, 0, 3.35f, 1f, 3.35f)
-            drawMeshTinted(ring, modelMatrix, glow[0], glow[1], glow[2], 0.88f)
-        }
+        // Draw bright industrial hangar showroom
+        Matrix.setIdentityM(modelMatrix, 0)
+        garageMesh?.let { drawMesh(it, modelMatrix) }
 
         val spec = GameCatalog.carById(owned.carModelId)
         val key = "${spec.id}|${owned.paintHex}|${owned.rimHex}|${owned.underglowHex}|${owned.liveryIndex}"
@@ -206,9 +213,10 @@ class Race3DRenderer(
             MeshBuilder.buildCarMesh(spec.bodyStyle, owned.paintHex, owned.rimHex, owned.underglowHex, owned.liveryIndex.toInt(), includeWheels = false)
         }
         Matrix.setIdentityM(modelMatrix, 0)
+        Matrix.translateM(modelMatrix, 0, 0f, 0.02f, 0f)
         Matrix.rotateM(modelMatrix, 0, turntableYawDeg, 0f, 1f, 0f)
         drawMesh(mesh, modelMatrix)
-        drawCarWheels(spec.bodyStyle, owned.rimHex, modelMatrix, spinRad = 0f, steerDeg = 0f)
+        drawCarWheels(spec.bodyStyle, owned.rimHex, modelMatrix, spinRad = 0f, steerDeg = -10f)
     }
 
     private fun drawCarWheels(
@@ -545,10 +553,23 @@ class Race3DRenderer(
             engine.latestNameTags = nameTags ?: emptyList()
         }
 
-        // 3D Rain streaks (main pass only)
-        if (showRainDrops) {
+        // 3D Rain streaks & alpine falling snowflakes (Screenshot 5!)
+        if (showRainDrops && !pSample.inTunnel && cube != null) {
             val showRain = if (weather == TimeOfDayWeather.AUTO) track.trackId.hasRain else weather.isRain
-            if (showRain && !pSample.inTunnel && cube != null) {
+            val showSnow = (track.trackId == TrackId.REDLINE_GORGE && !weather.isRain)
+            if (showSnow) {
+                for (i in 0 until 72) {
+                    val seed = i * 19.7f
+                    val fall = ((timeSec * 4.5f + seed) % 14f)
+                    val lat = ((sin(seed * 1.7f + timeSec * 0.4f)) * 16f)
+                    val ahead = 4f + ((i * 7.3f) % 28f)
+                    val rp = camPos + pFwd * ahead + pRight * lat + Vec3(0f, 10f - fall, 0f)
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, rp.x, rp.y, rp.z)
+                    Matrix.scaleM(modelMatrix, 0, 0.14f, 0.14f, 0.14f)
+                    drawMeshTinted(cube, modelMatrix, 0.96f, 0.98f, 1.0f, 0.85f)
+                }
+            } else if (showRain) {
                 val drops = if (weather == TimeOfDayWeather.STORM) 64 else 40
                 for (i in 0 until drops) {
                     val lat = (Random.nextFloat() - 0.5f) * 28f
@@ -652,16 +673,25 @@ class Race3DRenderer(
 
         // Pass 2: Additive glow for embers, nitro plumes & thin bright metal spark streaks
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
+        // Blazing dual electric-blue & amber exhaust nitro jet flames (Screenshots 1, 2, 3, 4, 5!)
         for (r in engine.racers) {
-            if (r.nitroTimer <= 0f) continue
+            if (r.nitroTimer <= 0f && r.speedMs < 24f) continue
+            val isNitro = r.nitroTimer > 0f
+            if (!isNitro && !r.isPlayer && r.speedMs < 36f) continue
             val fx = sin(r.headingRad); val fz = cos(r.headingRad)
             val rx = -cos(r.headingRad); val rz = sin(r.headingRad)
-            for (ex in listOf(-0.42f, 0.42f)) {
-                val px = r.worldX - fx * 2.48f + rx * ex
-                val py = r.worldY + 0.42f
-                val pz = r.worldZ - fz * 2.48f + rz * ex
-                val sz = 0.58f + Random.nextFloat() * 0.34f
-                renderOne(px, py, pz, sz, sz * 0.72f, 1.0f, 0.76f, 0.14f, 0.85f, 1f)
+            val scale = if (isNitro) 1.0f else 0.45f
+            for (ex in listOf(-0.46f, 0.46f)) {
+                val base = Vec3(r.worldX - fx * 2.48f + rx * ex, r.worldY + 0.40f, r.worldZ - fz * 2.48f + rz * ex)
+                val sz = (0.58f + Random.nextFloat() * 0.30f) * scale
+                if (isNitro) {
+                    // Electric cyan-blue core + vivid outer orange/violet jet tail
+                    renderOne(base.x, base.y, base.z, sz * 1.15f, sz * 0.82f, 0.14f, 0.72f, 1.0f, 0.95f, 1f)
+                    renderOne(base.x - fx * 0.48f, base.y, base.z - fz * 0.48f, sz * 1.38f, sz * 0.92f, 0.52f, 0.28f, 1.0f, 0.72f, 1f)
+                    renderOne(base.x - fx * 0.86f, base.y, base.z - fz * 0.86f, sz * 0.92f, sz * 0.65f, 1.0f, 0.54f, 0.12f, 0.68f, 1f)
+                } else if (Random.nextFloat() < 0.22f) {
+                    renderOne(base.x, base.y, base.z, sz * 0.85f, sz * 0.65f, 1.0f, 0.58f, 0.14f, 0.75f, 1f)
+                }
             }
         }
         for (pt in engine.particles) {
@@ -693,14 +723,14 @@ class Race3DRenderer(
             TimeOfDayWeather.RAIN -> Triple(floatArrayOf(0.14f, 0.20f, 0.28f), floatArrayOf(0.34f, 0.42f, 0.52f), floatArrayOf(0.72f, 0.84f, 0.96f))
             TimeOfDayWeather.STORM -> Triple(floatArrayOf(0.04f, 0.07f, 0.14f), floatArrayOf(0.14f, 0.20f, 0.30f), floatArrayOf(0.45f, 0.72f, 1.0f))
             TimeOfDayWeather.AUTO -> when (trackId) {
-                TrackId.NEON_BAY -> Triple(floatArrayOf(0.02f, 0.05f, 0.16f), floatArrayOf(0.09f, 0.16f, 0.34f), floatArrayOf(0.0f, 0.84f, 1.0f))
-                TrackId.CANYON_RUN -> Triple(floatArrayOf(0.14f, 0.36f, 0.76f), floatArrayOf(0.68f, 0.74f, 0.88f), floatArrayOf(1.0f, 0.76f, 0.46f))
-                TrackId.MIDNIGHT_DOCKS -> Triple(floatArrayOf(0.02f, 0.06f, 0.13f), floatArrayOf(0.09f, 0.17f, 0.26f), floatArrayOf(0.95f, 0.62f, 0.28f))
-                TrackId.REDLINE_GORGE -> Triple(floatArrayOf(0.10f, 0.26f, 0.58f), floatArrayOf(0.48f, 0.62f, 0.82f), floatArrayOf(0.98f, 0.74f, 0.58f))
-                TrackId.METRO_TUNNEL -> Triple(floatArrayOf(0.02f, 0.04f, 0.11f), floatArrayOf(0.07f, 0.12f, 0.24f), floatArrayOf(0.0f, 0.90f, 1.0f))
-                TrackId.SKY_BRIDGE -> Triple(floatArrayOf(0.12f, 0.42f, 0.84f), floatArrayOf(0.64f, 0.80f, 0.96f), floatArrayOf(1.0f, 0.88f, 0.68f))
-                TrackId.SOLAR_DESERT -> Triple(floatArrayOf(0.08f, 0.42f, 0.92f), floatArrayOf(0.62f, 0.82f, 0.98f), floatArrayOf(1.0f, 0.95f, 0.82f))
-                TrackId.STORM_COAST -> Triple(floatArrayOf(0.08f, 0.13f, 0.22f), floatArrayOf(0.24f, 0.32f, 0.44f), floatArrayOf(0.62f, 0.80f, 0.98f))
+                TrackId.NEON_BAY -> Triple(floatArrayOf(0.06f, 0.42f, 0.94f), floatArrayOf(0.66f, 0.88f, 1.0f), floatArrayOf(1.0f, 0.96f, 0.86f))       // Crisp sunny coastal blue (Screenshot 1!)
+                TrackId.CANYON_RUN -> Triple(floatArrayOf(0.18f, 0.48f, 0.88f), floatArrayOf(0.84f, 0.74f, 0.66f), floatArrayOf(1.0f, 0.82f, 0.56f))     // Sunlit red-rock canyon (Screenshots 3 & 4!)
+                TrackId.MIDNIGHT_DOCKS -> Triple(floatArrayOf(0.18f, 0.16f, 0.36f), floatArrayOf(0.76f, 0.56f, 0.64f), floatArrayOf(1.0f, 0.74f, 0.52f)) // Lavender-peach twilight (Screenshot 6!)
+                TrackId.REDLINE_GORGE -> Triple(floatArrayOf(0.14f, 0.46f, 0.88f), floatArrayOf(0.82f, 0.92f, 1.0f), floatArrayOf(1.0f, 0.98f, 0.94f))   // Crisp alpine winter sky (Screenshot 5!)
+                TrackId.METRO_TUNNEL -> Triple(floatArrayOf(0.04f, 0.08f, 0.22f), floatArrayOf(0.14f, 0.24f, 0.42f), floatArrayOf(0.0f, 0.90f, 1.0f))
+                TrackId.SKY_BRIDGE -> Triple(floatArrayOf(0.08f, 0.46f, 0.92f), floatArrayOf(0.68f, 0.86f, 1.0f), floatArrayOf(1.0f, 0.92f, 0.76f))
+                TrackId.SOLAR_DESERT -> Triple(floatArrayOf(0.42f, 0.36f, 0.66f), floatArrayOf(0.96f, 0.68f, 0.58f), floatArrayOf(1.0f, 0.80f, 0.52f))   // Golden-pink sunset highway (Screenshot 2!)
+                TrackId.STORM_COAST -> Triple(floatArrayOf(0.14f, 0.20f, 0.32f), floatArrayOf(0.36f, 0.44f, 0.56f), floatArrayOf(0.72f, 0.86f, 1.0f))
             }
         }
         GLES20.glUniform3fv(sZenith, 1, zenith, 0)
@@ -729,14 +759,14 @@ class Race3DRenderer(
             TimeOfDayWeather.RAIN -> floatArrayOf(0.28f, 0.36f, 0.46f)
             TimeOfDayWeather.STORM -> floatArrayOf(0.11f, 0.16f, 0.26f)
             TimeOfDayWeather.AUTO -> when (trackId) {
-                TrackId.NEON_BAY -> floatArrayOf(0.06f, 0.12f, 0.26f)
-                TrackId.CANYON_RUN -> floatArrayOf(0.56f, 0.66f, 0.82f)
-                TrackId.MIDNIGHT_DOCKS -> floatArrayOf(0.06f, 0.13f, 0.22f)
-                TrackId.REDLINE_GORGE -> floatArrayOf(0.42f, 0.56f, 0.76f)
-                TrackId.METRO_TUNNEL -> floatArrayOf(0.04f, 0.09f, 0.18f)
-                TrackId.SKY_BRIDGE -> floatArrayOf(0.58f, 0.76f, 0.92f)
-                TrackId.SOLAR_DESERT -> floatArrayOf(0.60f, 0.80f, 0.96f)
-                TrackId.STORM_COAST -> floatArrayOf(0.20f, 0.28f, 0.38f)
+                TrackId.NEON_BAY -> floatArrayOf(0.66f, 0.86f, 0.98f)
+                TrackId.CANYON_RUN -> floatArrayOf(0.80f, 0.72f, 0.66f)
+                TrackId.MIDNIGHT_DOCKS -> floatArrayOf(0.52f, 0.44f, 0.56f)
+                TrackId.REDLINE_GORGE -> floatArrayOf(0.78f, 0.88f, 0.98f)
+                TrackId.METRO_TUNNEL -> floatArrayOf(0.10f, 0.18f, 0.30f)
+                TrackId.SKY_BRIDGE -> floatArrayOf(0.66f, 0.84f, 0.98f)
+                TrackId.SOLAR_DESERT -> floatArrayOf(0.88f, 0.66f, 0.58f)
+                TrackId.STORM_COAST -> floatArrayOf(0.32f, 0.40f, 0.52f)
             }
         }
         val lightCol = when (weather) {
@@ -746,12 +776,14 @@ class Race3DRenderer(
             TimeOfDayWeather.RAIN, TimeOfDayWeather.STORM -> floatArrayOf(0.80f, 0.88f, 0.98f)
             TimeOfDayWeather.NIGHT -> floatArrayOf(0.82f, 0.92f, 1.0f)
             TimeOfDayWeather.AUTO -> when (trackId) {
-                TrackId.CANYON_RUN -> floatArrayOf(1.0f, 0.92f, 0.80f)
-                TrackId.REDLINE_GORGE -> floatArrayOf(0.96f, 0.96f, 1.0f)
-                TrackId.SKY_BRIDGE -> floatArrayOf(1.0f, 0.96f, 0.88f)
-                TrackId.SOLAR_DESERT -> floatArrayOf(1.0f, 0.98f, 0.92f)
-                TrackId.STORM_COAST -> floatArrayOf(0.82f, 0.90f, 1.0f)
-                else -> floatArrayOf(0.82f, 0.92f, 1.0f)
+                TrackId.NEON_BAY -> floatArrayOf(1.0f, 0.99f, 0.96f)
+                TrackId.CANYON_RUN -> floatArrayOf(1.0f, 0.94f, 0.84f)
+                TrackId.REDLINE_GORGE -> floatArrayOf(0.98f, 0.99f, 1.0f)
+                TrackId.SKY_BRIDGE -> floatArrayOf(1.0f, 0.97f, 0.90f)
+                TrackId.SOLAR_DESERT -> floatArrayOf(1.0f, 0.86f, 0.70f)
+                TrackId.MIDNIGHT_DOCKS -> floatArrayOf(1.0f, 0.80f, 0.76f)
+                TrackId.STORM_COAST -> floatArrayOf(0.86f, 0.92f, 1.0f)
+                else -> floatArrayOf(0.84f, 0.92f, 1.0f)
             }
         }
         val ambient = when (weather) {
@@ -761,23 +793,25 @@ class Race3DRenderer(
             TimeOfDayWeather.NIGHT, TimeOfDayWeather.STORM -> floatArrayOf(0.30f, 0.36f, 0.48f)
             TimeOfDayWeather.DUSK -> floatArrayOf(0.36f, 0.38f, 0.48f)
             TimeOfDayWeather.AUTO -> when (trackId) {
-                TrackId.SOLAR_DESERT -> floatArrayOf(0.58f, 0.62f, 0.68f)
-                TrackId.SKY_BRIDGE -> floatArrayOf(0.54f, 0.58f, 0.66f)
-                TrackId.CANYON_RUN -> floatArrayOf(0.50f, 0.52f, 0.58f)
-                TrackId.REDLINE_GORGE -> floatArrayOf(0.46f, 0.52f, 0.60f)
-                TrackId.STORM_COAST -> floatArrayOf(0.38f, 0.44f, 0.52f)
-                else -> floatArrayOf(0.30f, 0.36f, 0.48f)
+                TrackId.NEON_BAY -> floatArrayOf(0.62f, 0.68f, 0.76f)
+                TrackId.SOLAR_DESERT -> floatArrayOf(0.62f, 0.52f, 0.54f)
+                TrackId.SKY_BRIDGE -> floatArrayOf(0.58f, 0.64f, 0.72f)
+                TrackId.CANYON_RUN -> floatArrayOf(0.60f, 0.56f, 0.54f)
+                TrackId.REDLINE_GORGE -> floatArrayOf(0.64f, 0.70f, 0.78f)
+                TrackId.MIDNIGHT_DOCKS -> floatArrayOf(0.44f, 0.40f, 0.50f)
+                TrackId.STORM_COAST -> floatArrayOf(0.44f, 0.50f, 0.58f)
+                else -> floatArrayOf(0.36f, 0.42f, 0.52f)
             }
         }
         val fogDensity = when (weather) {
-            TimeOfDayWeather.STORM -> 0.0036f
-            TimeOfDayWeather.RAIN -> 0.0028f
-            TimeOfDayWeather.DAY -> 0.0017f
+            TimeOfDayWeather.STORM -> 0.0032f
+            TimeOfDayWeather.RAIN -> 0.0026f
+            TimeOfDayWeather.DAY -> 0.0014f
             else -> when (trackId) {
-                TrackId.STORM_COAST -> 0.0032f
-                TrackId.SOLAR_DESERT, TrackId.SKY_BRIDGE -> 0.0018f
-                TrackId.CANYON_RUN, TrackId.REDLINE_GORGE -> 0.0021f
-                else -> 0.0026f
+                TrackId.STORM_COAST -> 0.0026f
+                TrackId.NEON_BAY, TrackId.SOLAR_DESERT, TrackId.SKY_BRIDGE, TrackId.REDLINE_GORGE -> 0.0014f
+                TrackId.CANYON_RUN -> 0.0016f
+                else -> 0.0022f
             }
         }
         val lightDir = floatArrayOf(0.45f, 0.82f, 0.38f)

@@ -123,6 +123,7 @@ class TrackGeometry(val trackId: TrackId) {
     val doubleZones: List<StructureZone>
     val branches: List<BranchRoute>
     val minimapPoints: List<Pair<Float, Float>>
+    val minimapBranches: List<List<Pair<Float, Float>>>
     val waterLevelY: Float
 
     companion object {
@@ -283,6 +284,11 @@ class TrackGeometry(val trackId: TrackId) {
         val offZ = (span - (maxZ - minZ)) * 0.5f
         minimapPoints = samples.filterIndexed { idx, _ -> idx % 3 == 0 }.map {
             Pair((it.pos.x - minX + offX) / span, (it.pos.z - minZ + offZ) / span)
+        }
+        minimapBranches = branches.map { br ->
+            br.samples.filterIndexed { idx, _ -> idx % 2 == 0 || idx == br.samples.lastIndex }.map {
+                Pair((it.pos.x - minX + offX) / span, (it.pos.z - minZ + offZ) / span)
+            }
         }
 
         boostPads = emptyList()
@@ -1048,127 +1054,117 @@ class TrackGeometry(val trackId: TrackId) {
                 when (id) {
                     TrackId.NEON_BAY -> {
                         if (s.onBridge) {
-                            // Distant dramatic skyline across the bay
                             if (i % 3 == 0) {
-                                val dp = s.pos + s.right * (side * (56f + nextRand() * 34f))
-                                list.add(SceneryProp(Vec3(dp.x, waterLevelY, dp.z), yaw, 16f + nextRand() * 12f, 52f + nextRand() * 68f, 16f + nextRand() * 12f, floatArrayOf(0.14f, 0.20f, 0.30f), floatArrayOf(0f, 0.88f, 1f), 0))
+                                val dp = s.pos + s.right * (side * (58f + nextRand() * 34f))
+                                list.add(SceneryProp(Vec3(dp.x, waterLevelY, dp.z), yaw, 16f + nextRand() * 12f, 52f + nextRand() * 68f, 16f + nextRand() * 12f, floatArrayOf(0.28f, 0.38f, 0.52f), floatArrayOf(0f, 0.88f, 1f), 0))
                             }
                             continue
                         }
-                        if (!sideOpen && i % 8 != 3) { // deliberate cross-street gaps!
-                            val fDist = roadHalfWidth + 13.5f + nextRand() * 6f
-                            val fp = s.pos + s.right * (side * fDist)
-                            if (clearOfBranches(fp, 15f)) {
-                                if (nextRand() < 0.68f) {
-                                    val tone = 0.16f + nextRand() * 0.12f
-                                    val glow = if (side < 0f) floatArrayOf(0f, 0.90f, 1f) else floatArrayOf(1f, 0.24f, 0.58f)
-                                    list.add(SceneryProp(Vec3(fp.x, fp.y - 1f, fp.z), yaw, 11f + nextRand() * 6f, 22f + nextRand() * 36f, 12f + nextRand() * 6f, floatArrayOf(tone, tone * 1.16f, tone * 1.38f), glow, 0))
-                                } else {
-                                    list.add(SceneryProp(Vec3(fp.x, fp.y - 0.5f, fp.z), yaw, 10.5f + nextRand() * 4f, 14f + nextRand() * 12f, 11f + nextRand() * 4f, floatArrayOf(0.24f, 0.27f, 0.34f), floatArrayOf(0.95f, 0.86f, 0.58f), 7))
+                        if (!sideOpen) {
+                            // Lush green palms lining the sunny coastal boulevard (Screenshot 1!)
+                            if (i % 2 == 0) {
+                                val pp = s.pos + s.right * (side * (roadHalfWidth + 6.5f + nextRand() * 3.5f))
+                                if (clearOfBranches(pp, 12f)) {
+                                    list.add(SceneryProp(Vec3(pp.x, pp.y - 0.3f, pp.z), yaw, 4.4f, 11.5f + nextRand() * 5.5f, 4.4f, floatArrayOf(0.14f, 0.44f, 0.16f), floatArrayOf(0.42f, 0.30f, 0.20f), 20))
+                                }
+                            }
+                            // Set-back modern reflective glass plaza towers (NO cramped village boxes!)
+                            if (i % 5 == 0) {
+                                val fp = s.pos + s.right * (side * (roadHalfWidth + 24f + nextRand() * 10f))
+                                if (clearOfBranches(fp, 18f)) {
+                                    val tone = 0.24f + nextRand() * 0.14f
+                                    val glow = if (side < 0f) floatArrayOf(0f, 0.90f, 1f) else floatArrayOf(1f, 0.32f, 0.54f)
+                                    list.add(SceneryProp(Vec3(fp.x, fp.y - 1f, fp.z), yaw, 14f + nextRand() * 8f, 28f + nextRand() * 44f, 14f + nextRand() * 8f, floatArrayOf(tone, tone * 1.18f, tone * 1.42f), glow, 0))
                                 }
                             }
                         }
-                        // Back-row supertall Tokyo/LA skyscrapers for huge 3D depth!
-                        if (i % 2 == 0) {
-                            val bp = s.pos + s.right * (side * (roadHalfWidth + 36f + nextRand() * 24f))
-                            if (clearOfBranches(bp, 18f)) {
-                                val t = 0.12f + nextRand() * 0.10f
-                                list.add(SceneryProp(Vec3(bp.x, bp.y - 2f, bp.z), yaw, 15f + nextRand() * 11f, 48f + nextRand() * 62f, 15f + nextRand() * 11f, floatArrayOf(t, t * 1.15f, t * 1.45f), floatArrayOf(0f, 0.92f, 1f), 0))
+                        // Distant hazy coastal skyline + mountains for dramatic sunlit depth
+                        if (i % 3 == 0) {
+                            val bp = s.pos + s.right * (side * (roadHalfWidth + 56f + nextRand() * 28f))
+                            if (clearOfBranches(bp, 20f)) {
+                                list.add(SceneryProp(Vec3(bp.x, bp.y - 2f, bp.z), yaw, 22f + nextRand() * 14f, 52f + nextRand() * 68f, 20f + nextRand() * 12f, floatArrayOf(0.32f, 0.44f, 0.62f), floatArrayOf(0.68f, 0.80f, 0.96f), if (i % 6 == 0) 1 else 0))
                             }
                         }
-                        // Overhead pedestrian glass skywalks spanning between skyscrapers!
                         if (side > 0f && !sideOpen && i % 19 == 5) {
-                            list.add(SceneryProp(Vec3(s.pos.x, s.pos.y + 13.5f, s.pos.z), yaw, roadHalfWidth * 2f + 28f, 3.6f, 5.2f, floatArrayOf(0.24f, 0.34f, 0.44f), floatArrayOf(0f, 0.92f, 1f), 21))
+                            list.add(SceneryProp(Vec3(s.pos.x, s.pos.y + 13.5f, s.pos.z), yaw, roadHalfWidth * 2f + 28f, 3.6f, 5.2f, floatArrayOf(0.28f, 0.40f, 0.54f), floatArrayOf(0f, 0.92f, 1f), 21))
                         }
                     }
 
                     TrackId.CANYON_RUN -> {
-                        // Hollywood Hills / LA River: stratified red-ochre canyon cliffs, palm/cypress trees & modern hillside villas set far back!
+                        // Dramatic sunlit red-rock desert canyon highway (Screenshots 3 & 4 — ZERO roadside houses!)
                         if (!sideOpen) {
                             val roll = nextRand()
-                            val fp = s.pos + s.right * (side * (roadHalfWidth + 10.5f + nextRand() * 8f))
+                            val fp = s.pos + s.right * (side * (roadHalfWidth + 11f + nextRand() * 9f))
                             if (clearOfBranches(fp, 14f)) {
-                                if (roll < 0.48f) {
-                                    // Tall layered sandstone rock wall
-                                    val rw = 0.42f + nextRand() * 0.16f
-                                    list.add(SceneryProp(Vec3(fp.x, fp.y - 2f, fp.z), yaw + nextRand() * 0.35f, 14f + nextRand() * 12f, 18f + nextRand() * 28f, 14f + nextRand() * 12f, floatArrayOf(rw * 1.15f, rw * 0.72f, rw * 0.50f), floatArrayOf(0.68f, 0.44f, 0.28f), 1))
-                                } else if (roll < 0.80f) {
-                                    // Palm / tall Mediterranean cypress tree
-                                    list.add(SceneryProp(Vec3(fp.x, fp.y - 0.5f, fp.z), yaw, 4.2f, 12f + nextRand() * 7f, 4.2f, floatArrayOf(0.16f, 0.38f, 0.18f), floatArrayOf(0.36f, 0.26f, 0.18f), 20))
+                                if (roll < 0.78f) {
+                                    val rw = 0.54f + nextRand() * 0.16f
+                                    list.add(SceneryProp(Vec3(fp.x, fp.y - 2f, fp.z), yaw + nextRand() * 0.5f, 18f + nextRand() * 14f, 24f + nextRand() * 34f, 18f + nextRand() * 12f, floatArrayOf(rw * 1.15f, rw * 0.72f, rw * 0.46f), floatArrayOf(0.76f, 0.48f, 0.28f), 1))
                                 } else {
-                                    // Modern sleek hillside glass villa set back on terrace
-                                    val vp = s.pos + s.right * (side * (roadHalfWidth + 18f + nextRand() * 10f))
-                                    list.add(SceneryProp(Vec3(vp.x, vp.y + 1.5f, vp.z), yaw, 13f, 8.5f, 10f, floatArrayOf(0.84f, 0.83f, 0.80f), floatArrayOf(0.95f, 0.82f, 0.52f), 15))
+                                    list.add(SceneryProp(Vec3(fp.x, fp.y - 0.5f, fp.z), yaw, 4.0f, 8.5f + nextRand() * 4.5f, 4.0f, floatArrayOf(0.24f, 0.40f, 0.18f), floatArrayOf(0.42f, 0.30f, 0.20f), 20))
                                 }
                             }
                         }
                         if (i % 2 == 0) {
-                            val bp = s.pos + s.right * (side * (roadHalfWidth + 36f + nextRand() * 22f))
+                            val bp = s.pos + s.right * (side * (roadHalfWidth + 36f + nextRand() * 24f))
                             if (clearOfBranches(bp, 18f)) {
-                                val rw = 0.38f + nextRand() * 0.16f
-                                list.add(SceneryProp(Vec3(bp.x, bp.y - 2f, bp.z), yaw + nextRand() * 0.4f, 22f + nextRand() * 16f, 34f + nextRand() * 44f, 20f + nextRand() * 14f, floatArrayOf(rw * 1.12f, rw * 0.68f, rw * 0.48f), floatArrayOf(0.58f, 0.36f, 0.22f), 1))
+                                val rw = 0.50f + nextRand() * 0.16f
+                                list.add(SceneryProp(Vec3(bp.x, bp.y - 3f, bp.z), yaw + nextRand() * 0.5f, 30f + nextRand() * 18f, 42f + nextRand() * 52f, 26f + nextRand() * 16f, floatArrayOf(rw * 1.12f, rw * 0.68f, rw * 0.44f), floatArrayOf(0.72f, 0.44f, 0.24f), 1))
                             }
                         }
                     }
 
                     TrackId.MIDNIGHT_DOCKS -> {
+                        // Dusk tied-arch city highway (Screenshot 6: distant skyline silhouette & trees, NO village clutter!)
                         if (!sideOpen) {
-                            val fp = s.pos + s.right * (side * (roadHalfWidth + 11.5f + nextRand() * 6f))
-                            if (clearOfBranches(fp, 14f)) {
-                                if (nextRand() < 0.62f) {
-                                    val cCol = when ((i + (if (side > 0f) 1 else 0)) % 4) {
-                                        0 -> floatArrayOf(0.66f, 0.18f, 0.16f)
-                                        1 -> floatArrayOf(0.14f, 0.34f, 0.58f)
-                                        2 -> floatArrayOf(0.76f, 0.50f, 0.12f)
-                                        else -> floatArrayOf(0.24f, 0.32f, 0.36f)
-                                    }
-                                    list.add(SceneryProp(Vec3(fp.x, fp.y - 0.5f, fp.z), yaw, 7.2f, 8.5f + nextRand() * 14f, 13.5f, cCol, floatArrayOf(1f, 0.78f, 0.25f), 3))
-                                } else {
-                                    list.add(SceneryProp(Vec3(fp.x, fp.y - 0.5f, fp.z), yaw, 16f, 11f + nextRand() * 6f, 22f, floatArrayOf(0.28f, 0.31f, 0.36f), floatArrayOf(0.95f, 0.62f, 0.18f), 12))
+                            if (i % 2 == 0) {
+                                val pp = s.pos + s.right * (side * (roadHalfWidth + 9.5f + nextRand() * 5f))
+                                if (clearOfBranches(pp, 14f)) {
+                                    list.add(SceneryProp(Vec3(pp.x, pp.y - 0.5f, pp.z), yaw, 4.4f, 10f + nextRand() * 6f, 4.4f, floatArrayOf(0.14f, 0.24f, 0.16f), floatArrayOf(0.28f, 0.20f, 0.14f), 4))
                                 }
                             }
                         }
                         if (i % 3 == 0) {
-                            val bp = s.pos + s.right * (side * (roadHalfWidth + 34f + nextRand() * 20f))
+                            val bp = s.pos + s.right * (side * (roadHalfWidth + 44f + nextRand() * 28f))
                             if (clearOfBranches(bp, 18f)) {
-                                list.add(SceneryProp(Vec3(bp.x, bp.y - 1f, bp.z), yaw, 18f, 16f + nextRand() * 22f, 26f, floatArrayOf(0.22f, 0.26f, 0.32f), floatArrayOf(0.18f, 0.85f, 1f), 0))
+                                list.add(SceneryProp(Vec3(bp.x, bp.y - 2f, bp.z), yaw, 18f + nextRand() * 10f, 32f + nextRand() * 54f, 18f + nextRand() * 10f, floatArrayOf(0.18f, 0.20f, 0.28f), floatArrayOf(0.95f, 0.68f, 0.42f), 0))
                             }
                         }
                     }
 
                     TrackId.REDLINE_GORGE -> {
+                        // Crisp Alpine Snow Pass (Screenshot 5: snow-dusted evergreens + jagged white-capped mountains!)
                         if (!sideOpen) {
-                            val fp = s.pos + s.right * (side * (roadHalfWidth + 10.5f + nextRand() * 8f))
-                            if (clearOfBranches(fp, 14f)) {
-                                if (nextRand() < 0.58f) {
-                                    list.add(SceneryProp(Vec3(fp.x, fp.y - 0.6f, fp.z), yaw, 5.0f, 12f + nextRand() * 10f, 5.0f, floatArrayOf(0.09f, 0.30f, 0.16f), floatArrayOf(0.28f, 0.19f, 0.12f), 4))
+                            val fp = s.pos + s.right * (side * (roadHalfWidth + 8.5f + nextRand() * 7.5f))
+                            if (clearOfBranches(fp, 13f)) {
+                                if (nextRand() < 0.72f) {
+                                    list.add(SceneryProp(Vec3(fp.x, fp.y - 0.5f, fp.z), yaw, 5.2f, 11f + nextRand() * 10f, 5.2f, floatArrayOf(0.12f, 0.34f, 0.20f), floatArrayOf(0.30f, 0.22f, 0.15f), 4))
                                 } else {
-                                    val rock = 0.24f + nextRand() * 0.14f
-                                    list.add(SceneryProp(Vec3(fp.x, fp.y - 2f, fp.z), yaw + nextRand() * 0.5f, 15f + nextRand() * 10f, 22f + nextRand() * 32f, 15f + nextRand() * 10f, floatArrayOf(rock * 0.96f, rock, rock * 1.12f), floatArrayOf(0.45f, 0.48f, 0.54f), 1))
+                                    val rock = 0.36f + nextRand() * 0.14f
+                                    list.add(SceneryProp(Vec3(fp.x, fp.y - 2f, fp.z), yaw + nextRand() * 0.5f, 18f + nextRand() * 12f, 26f + nextRand() * 34f, 18f + nextRand() * 10f, floatArrayOf(rock * 0.94f, rock, rock * 1.12f), floatArrayOf(0.56f, 0.64f, 0.74f), 1))
                                 }
                             }
                         }
                         if (i % 2 == 0) {
-                            val bp = s.pos + s.right * (side * (roadHalfWidth + 34f + nextRand() * 24f))
+                            val bp = s.pos + s.right * (side * (roadHalfWidth + 36f + nextRand() * 26f))
                             if (clearOfBranches(bp, 18f)) {
-                                val rock = 0.22f + nextRand() * 0.14f
-                                list.add(SceneryProp(Vec3(bp.x, bp.y - 3f, bp.z), yaw + nextRand() * 0.4f, 26f + nextRand() * 18f, 44f + nextRand() * 58f, 24f + nextRand() * 14f, floatArrayOf(rock * 0.92f, rock * 0.98f, rock * 1.15f), floatArrayOf(0.55f, 0.60f, 0.68f), 1))
+                                val rock = 0.34f + nextRand() * 0.14f
+                                list.add(SceneryProp(Vec3(bp.x, bp.y - 4f, bp.z), yaw + nextRand() * 0.4f, 34f + nextRand() * 22f, 56f + nextRand() * 68f, 30f + nextRand() * 18f, floatArrayOf(rock * 0.92f, rock * 0.98f, rock * 1.14f), floatArrayOf(0.68f, 0.74f, 0.84f), 1))
                             }
                         }
                     }
 
                     TrackId.METRO_TUNNEL -> {
-                        if (!sideOpen) {
-                            val fp = s.pos + s.right * (side * (roadHalfWidth + 13f + nextRand() * 6f))
-                            if (clearOfBranches(fp, 15f)) {
-                                val tone = 0.20f + nextRand() * 0.12f
-                                list.add(SceneryProp(Vec3(fp.x, fp.y - 1f, fp.z), yaw, 13f + nextRand() * 6f, 24f + nextRand() * 32f, 13f + nextRand() * 6f, floatArrayOf(tone, tone * 1.12f, tone * 1.28f), floatArrayOf(0f, 0.92f, 1f), 0))
+                        if (!sideOpen && i % 3 == 0) {
+                            val fp = s.pos + s.right * (side * (roadHalfWidth + 18f + nextRand() * 8f))
+                            if (clearOfBranches(fp, 16f)) {
+                                val tone = 0.22f + nextRand() * 0.12f
+                                list.add(SceneryProp(Vec3(fp.x, fp.y - 1f, fp.z), yaw, 14f + nextRand() * 6f, 28f + nextRand() * 38f, 14f + nextRand() * 6f, floatArrayOf(tone, tone * 1.14f, tone * 1.32f), floatArrayOf(0f, 0.92f, 1f), 0))
                             }
                         }
-                        if (i % 2 == 0) {
-                            val bp = s.pos + s.right * (side * (roadHalfWidth + 35f + nextRand() * 18f))
+                        if (i % 3 == 0) {
+                            val bp = s.pos + s.right * (side * (roadHalfWidth + 42f + nextRand() * 18f))
                             if (clearOfBranches(bp, 18f)) {
-                                list.add(SceneryProp(Vec3(bp.x, bp.y - 2f, bp.z), yaw, 16f, 44f + nextRand() * 48f, 16f, floatArrayOf(0.16f, 0.20f, 0.28f), floatArrayOf(0f, 0.88f, 1f), 0))
+                                list.add(SceneryProp(Vec3(bp.x, bp.y - 2f, bp.z), yaw, 16f, 48f + nextRand() * 48f, 16f, floatArrayOf(0.18f, 0.24f, 0.34f), floatArrayOf(0f, 0.88f, 1f), 0))
                             }
                         }
                     }
@@ -1176,62 +1172,61 @@ class TrackGeometry(val trackId: TrackId) {
                     TrackId.SKY_BRIDGE -> {
                         if (s.onBridge) {
                             if (i % 4 == 0) {
-                                // Distant modern coastal skyline across the bay
-                                val bp = s.pos + s.right * (side * (78f + nextRand() * 52f))
-                                list.add(SceneryProp(Vec3(bp.x, waterLevelY, bp.z), yaw, 18f + nextRand() * 14f, 46f + nextRand() * 72f, 18f + nextRand() * 14f, floatArrayOf(0.28f, 0.36f, 0.48f), floatArrayOf(0.95f, 0.88f, 0.68f), 0))
+                                val bp = s.pos + s.right * (side * (82f + nextRand() * 52f))
+                                list.add(SceneryProp(Vec3(bp.x, waterLevelY, bp.z), yaw, 18f + nextRand() * 14f, 48f + nextRand() * 72f, 18f + nextRand() * 14f, floatArrayOf(0.32f, 0.42f, 0.56f), floatArrayOf(0.98f, 0.92f, 0.72f), 0))
                             }
                         } else if (!sideOpen) {
-                            val fp = s.pos + s.right * (side * (roadHalfWidth + 14.5f + nextRand() * 8f))
-                            if (clearOfBranches(fp, 15f)) {
-                                if (nextRand() < 0.72f) {
-                                    list.add(SceneryProp(Vec3(fp.x, fp.y - 1f, fp.z), yaw, 13f + nextRand() * 6f, 24f + nextRand() * 44f, 13f + nextRand() * 6f, floatArrayOf(0.24f, 0.32f, 0.44f), floatArrayOf(0.98f, 0.90f, 0.68f), 0))
-                                } else {
-                                    list.add(SceneryProp(Vec3(fp.x, fp.y - 0.5f, fp.z), yaw, 4.4f, 12f + nextRand() * 6f, 4.4f, floatArrayOf(0.16f, 0.40f, 0.22f), floatArrayOf(0.36f, 0.26f, 0.18f), 20))
+                            if (i % 2 == 0) {
+                                val pp = s.pos + s.right * (side * (roadHalfWidth + 7.5f + nextRand() * 4f))
+                                if (clearOfBranches(pp, 13f)) {
+                                    list.add(SceneryProp(Vec3(pp.x, pp.y - 0.5f, pp.z), yaw, 4.4f, 13f + nextRand() * 6f, 4.4f, floatArrayOf(0.16f, 0.42f, 0.20f), floatArrayOf(0.42f, 0.30f, 0.20f), 20))
+                                }
+                            }
+                            if (i % 5 == 0) {
+                                val fp = s.pos + s.right * (side * (roadHalfWidth + 28f + nextRand() * 12f))
+                                if (clearOfBranches(fp, 18f)) {
+                                    list.add(SceneryProp(Vec3(fp.x, fp.y - 1f, fp.z), yaw, 14f + nextRand() * 6f, 28f + nextRand() * 46f, 14f + nextRand() * 6f, floatArrayOf(0.28f, 0.36f, 0.48f), floatArrayOf(0.98f, 0.90f, 0.68f), 0))
                                 }
                             }
                         }
                     }
 
                     TrackId.SOLAR_DESERT -> {
+                        // Golden-pink sunset highway with tall slender palm trees & warm desert mesas (Screenshot 2!)
                         if (!sideOpen) {
-                            val roll = nextRand()
-                            val fp = s.pos + s.right * (side * (roadHalfWidth + 13f + nextRand() * 12f))
-                            if (clearOfBranches(fp, 14f)) {
-                                when {
-                                    roll < 0.48f -> list.add(SceneryProp(Vec3(fp.x, fp.y - 0.4f, fp.z), yaw, 10.5f, 5.5f, 8.2f, floatArrayOf(0.10f, 0.28f, 0.58f), floatArrayOf(0.84f, 0.90f, 0.98f), 5))
-                                    roll < 0.74f -> list.add(SceneryProp(Vec3(fp.x, fp.y - 0.4f, fp.z), yaw, 6.0f, 36f + nextRand() * 16f, 6.0f, floatArrayOf(0.90f, 0.92f, 0.95f), floatArrayOf(0.22f, 0.58f, 0.95f), 18))
-                                    else -> {
-                                        val w = 0.58f + nextRand() * 0.14f
-                                        list.add(SceneryProp(Vec3(fp.x, fp.y - 1.5f, fp.z), yaw + nextRand() * 0.4f, 16f + nextRand() * 14f, 18f + nextRand() * 28f, 16f + nextRand() * 12f, floatArrayOf(w * 1.12f, w * 0.80f, w * 0.56f), floatArrayOf(0.76f, 0.54f, 0.34f), 1))
-                                    }
+                            if (i % 2 == 0) {
+                                val pp = s.pos + s.right * (side * (roadHalfWidth + 6.5f + nextRand() * 4f))
+                                if (clearOfBranches(pp, 12f)) {
+                                    list.add(SceneryProp(Vec3(pp.x, pp.y - 0.4f, pp.z), yaw, 4.2f, 14f + nextRand() * 7f, 4.2f, floatArrayOf(0.22f, 0.40f, 0.16f), floatArrayOf(0.42f, 0.28f, 0.18f), 20))
                                 }
+                            }
+                            val fp = s.pos + s.right * (side * (roadHalfWidth + 24f + nextRand() * 16f))
+                            if (i % 3 == 0 && clearOfBranches(fp, 16f)) {
+                                val w = 0.62f + nextRand() * 0.14f
+                                list.add(SceneryProp(Vec3(fp.x, fp.y - 1.5f, fp.z), yaw + nextRand() * 0.4f, 24f + nextRand() * 16f, 22f + nextRand() * 32f, 22f + nextRand() * 14f, floatArrayOf(w * 1.12f, w * 0.78f, w * 0.54f), floatArrayOf(0.80f, 0.54f, 0.36f), 1))
                             }
                         }
                         if (i % 3 == 0) {
-                            val bp = s.pos + s.right * (side * (roadHalfWidth + 46f + nextRand() * 28f))
+                            val bp = s.pos + s.right * (side * (roadHalfWidth + 52f + nextRand() * 28f))
                             if (clearOfBranches(bp, 18f)) {
-                                val w = 0.54f + nextRand() * 0.14f
-                                list.add(SceneryProp(Vec3(bp.x, bp.y - 2f, bp.z), yaw + nextRand() * 0.3f, 30f + nextRand() * 20f, 28f + nextRand() * 38f, 26f + nextRand() * 18f, floatArrayOf(w * 1.10f, w * 0.78f, w * 0.56f), floatArrayOf(0.72f, 0.50f, 0.32f), 1))
+                                val w = 0.58f + nextRand() * 0.14f
+                                list.add(SceneryProp(Vec3(bp.x, bp.y - 2f, bp.z), yaw + nextRand() * 0.3f, 36f + nextRand() * 24f, 34f + nextRand() * 44f, 30f + nextRand() * 18f, floatArrayOf(w * 1.10f, w * 0.74f, w * 0.52f), floatArrayOf(0.76f, 0.50f, 0.34f), 1))
                             }
                         }
                     }
 
                     TrackId.STORM_COAST -> {
                         if (i == 18 && side > 0f) {
-                            // Iconic coastal lighthouse!
                             val lp = s.pos + s.right * (roadHalfWidth + 24f)
                             list.add(SceneryProp(Vec3(lp.x, lp.y - 1f, lp.z), yaw, 7.5f, 34f, 7.5f, floatArrayOf(0.88f, 0.89f, 0.92f), floatArrayOf(0.82f, 0.18f, 0.18f), 19))
                         } else if (!sideOpen) {
                             val fp = s.pos + s.right * (side * (roadHalfWidth + 12f + nextRand() * 9f))
                             if (clearOfBranches(fp, 14f)) {
-                                val roll = nextRand()
-                                when {
-                                    roll < 0.42f -> list.add(SceneryProp(Vec3(fp.x, fp.y - 0.6f, fp.z), yaw, 4.8f, 11f + nextRand() * 8f, 4.8f, floatArrayOf(0.08f, 0.24f, 0.16f), floatArrayOf(0.24f, 0.18f, 0.14f), 4))
-                                    roll < 0.76f -> {
-                                        val rock = 0.22f + nextRand() * 0.12f
-                                        list.add(SceneryProp(Vec3(fp.x, fp.y - 2f, fp.z), yaw + nextRand() * 0.3f, 16f + nextRand() * 10f, 16f + nextRand() * 26f, 14f + nextRand() * 10f, floatArrayOf(rock * 0.92f, rock, rock * 1.18f), floatArrayOf(0.36f, 0.42f, 0.48f), 1))
-                                    }
-                                    else -> list.add(SceneryProp(Vec3(fp.x, fp.y - 0.5f, fp.z), yaw, 11f, 14f + nextRand() * 10f, 12f, floatArrayOf(0.28f, 0.31f, 0.36f), floatArrayOf(0.85f, 0.80f, 0.62f), 7))
+                                if (nextRand() < 0.55f) {
+                                    list.add(SceneryProp(Vec3(fp.x, fp.y - 0.6f, fp.z), yaw, 4.8f, 11f + nextRand() * 8f, 4.8f, floatArrayOf(0.10f, 0.28f, 0.18f), floatArrayOf(0.28f, 0.20f, 0.14f), 4))
+                                } else {
+                                    val rock = 0.26f + nextRand() * 0.14f
+                                    list.add(SceneryProp(Vec3(fp.x, fp.y - 2f, fp.z), yaw + nextRand() * 0.3f, 18f + nextRand() * 12f, 20f + nextRand() * 32f, 16f + nextRand() * 12f, floatArrayOf(rock * 0.92f, rock, rock * 1.18f), floatArrayOf(0.40f, 0.46f, 0.54f), 1))
                                 }
                             }
                         }

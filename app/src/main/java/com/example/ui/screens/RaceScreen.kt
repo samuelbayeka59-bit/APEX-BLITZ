@@ -487,93 +487,128 @@ fun RaceScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                // Position + Lap + Integrity
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(ObsidianBg.copy(alpha = 0.72f))
-                            .border(1.dp, NeonCyan.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.Bottom
-                    ) {
-                        Text("${hud.position}", style = MaterialTheme.typography.displayMedium, color = NeonCyan)
-                        Text("/${hud.totalRacers}", style = MaterialTheme.typography.titleMedium, color = TextSecondary, modifier = Modifier.padding(bottom = 3.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text("TOUR ${hud.lap}/${hud.totalLaps}", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
-                            Text(formatRaceTime(hud.elapsedMs), style = MaterialTheme.typography.labelSmall, color = NitroAmber)
-                        }
-                    }
-                    // Armor / Integrity bar
-                    Box(
-                        modifier = Modifier
-                            .width(156.dp)
-                            .height(9.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(ObsidianBg.copy(alpha = 0.8f))
-                            .border(1.dp, CarbonBorder, RoundedCornerShape(4.dp))
-                    ) {
-                        val barColor = when {
-                            hud.integrityRatio > 0.55f -> NeonEmerald
-                            hud.integrityRatio > 0.28f -> NitroAmber
-                            else -> DangerCrimson
-                        }
-                        Box(
+                // Left HUD: Sleek progress %, position/lap, armor bar & circular fork-aware minimap
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CircularForkMinimap(
+                        track = track,
+                        racers = hud.racersMinimap,
+                        modifier = Modifier.size(74.dp)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        // Sleek Progress % & Position badge
+                        Row(
                             modifier = Modifier
-                                .fillMaxWidth(hud.integrityRatio)
-                                .height(9.dp)
-                                .background(barColor)
-                        )
-                    }
-                    // Context badges: tunnel/bridge, online pack size
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        if (config.onlineRoomId != null) {
-                            MiniBadge(
-                                if (config.isFriendlyRace) "AMICAL • ${hud.totalRacers} PILOTES"
-                                else "EN LIGNE • ${hud.totalRacers} PILOTES",
-                                NeonCyan
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(ObsidianBg.copy(alpha = 0.66f))
+                                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(NitroAmber)
+                                )
+                                Text(
+                                    text = "${hud.progressPct} %",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(18.dp)
+                                    .background(Color.White.copy(alpha = 0.22f))
                             )
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text(
+                                    text = "${hud.position}",
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = NeonCyan
+                                )
+                                Text(
+                                    text = "/${hud.totalRacers}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TextSecondary,
+                                    modifier = Modifier.padding(bottom = 2.dp)
+                                )
+                            }
                         }
-                        if (hud.inTunnel) MiniBadge("TUNNEL", NitroAmber)
-                        if (hud.onBridge) MiniBadge("PONT", PlasmaMagenta)
-                        if (hud.slipstreamActive) MiniBadge("ASPIRATION !", NeonEmerald)
+                        // Lap + time + compact armor bar
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "T${hud.lap}/${hud.totalLaps} • ${formatRaceTime(hud.elapsedMs)}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color.White.copy(alpha = 0.92f),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(ObsidianBg.copy(alpha = 0.62f))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(72.dp)
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(ObsidianBg.copy(alpha = 0.78f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(4.dp))
+                            ) {
+                                val barColor = when {
+                                    hud.integrityRatio > 0.55f -> NeonEmerald
+                                    hud.integrityRatio > 0.28f -> NitroAmber
+                                    else -> DangerCrimson
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(hud.integrityRatio)
+                                        .height(7.dp)
+                                        .background(barColor)
+                                )
+                            }
+                        }
+                        // Context badges: tunnel/bridge, online pack size
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (config.onlineRoomId != null) {
+                                MiniBadge(
+                                    if (config.isFriendlyRace) "AMICAL • ${hud.totalRacers}"
+                                    else "EN LIGNE • ${hud.totalRacers}",
+                                    NeonCyan
+                                )
+                            }
+                            if (hud.inTunnel) MiniBadge("TUNNEL", NitroAmber)
+                            if (hud.onBridge) MiniBadge("PONT", PlasmaMagenta)
+                            if (hud.slipstreamActive) MiniBadge("ASPIRATION", NeonEmerald)
+                        }
                     }
                 }
 
-                // Minimap + Quick Utility Icons
+                // Right HUD: Sleek Arc Tachometer + Utility Icons
                 Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    // Compact live minimap
-                    Canvas(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(ObsidianBg.copy(alpha = 0.7f))
-                            .border(1.dp, CarbonBorder, RoundedCornerShape(12.dp))
-                            .padding(8.dp)
-                    ) {
-                        val path = Path()
-                        track.minimapPoints.forEachIndexed { i, (px, pz) ->
-                            val x = px * size.width
-                            val y = pz * size.height
-                            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                        }
-                        path.close()
-                        drawPath(path, color = NeonCyan.copy(alpha = 0.55f), style = Stroke(width = 3f))
-                        hud.racersMinimap.forEach { (px, pz, isPlayer) ->
-                            drawCircle(
-                                color = if (isPlayer) Color.White else PlasmaMagenta,
-                                radius = if (isPlayer) 5f else 3.5f,
-                                center = Offset(px * size.width, pz * size.height)
-                            )
-                        }
-                    }
-                    Column {
+                    ArcTachometer(
+                        speedKmh = hud.speedKmh,
+                        nitroActive = hud.nitroActive,
+                        modifier = Modifier.size(102.dp)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         IconButton(
                             onClick = { viewModel.toggleControlMode() },
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(ObsidianBg.copy(alpha = 0.72f))
+                                .background(ObsidianBg.copy(alpha = 0.70f))
+                                .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
                                 .testTag("race_tilt_toggle")
                         ) {
                             Icon(
@@ -590,7 +625,8 @@ fun RaceScreen(
                             onClick = { engine.isPaused = !engine.isPaused },
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(ObsidianBg.copy(alpha = 0.72f))
+                                .background(ObsidianBg.copy(alpha = 0.70f))
+                                .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
                                 .testTag("race_pause_button")
                         ) {
                             Icon(Icons.Filled.Pause, contentDescription = stringResource(R.string.pause), tint = TextPrimary)
@@ -651,28 +687,12 @@ fun RaceScreen(
                     modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Right-aligned Speedometer + Blur 3-Slot Power-Up Deck
+                    // Right-aligned 3-Slot Power-Up Deck (speedometer moved cleanly to top-right arc tachometer)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.Bottom
                     ) {
-                        // Digital Speedometer
-                        Column(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(ObsidianBg.copy(alpha = 0.72f))
-                                .border(1.dp, if (hud.nitroActive) NeonCyan else CarbonBorder, RoundedCornerShape(14.dp))
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
-                        ) {
-                            Text(
-                                text = "${hud.speedKmh}",
-                                style = MaterialTheme.typography.displayMedium,
-                                color = if (hud.nitroActive) NeonCyan else TextPrimary
-                            )
-                            Text("KM/H", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                        }
-
                         // Blur 3-Slot Power-Up Deck
                         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1449,5 +1469,225 @@ private fun MiniBadge(text: String, accent: Color) {
             .padding(horizontal = 6.dp, vertical = 2.dp)
     ) {
         Text(text, style = MaterialTheme.typography.labelSmall, color = accent, maxLines = 1)
+    }
+}
+
+@Composable
+private fun CircularForkMinimap(
+    track: TrackGeometry,
+    racers: List<Triple<Float, Float, Boolean>>,
+    modifier: Modifier = Modifier
+) {
+    Canvas(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(ObsidianBg.copy(alpha = 0.56f))
+            .border(1.5.dp, Color.White.copy(alpha = 0.55f), CircleShape)
+            .padding(8.dp)
+    ) {
+        // Draw diverging shortcut / underground / elevated branch forks
+        track.minimapBranches.forEach { pts ->
+            if (pts.size >= 2) {
+                val bPath = Path()
+                pts.forEachIndexed { i, (px, pz) ->
+                    val x = px * size.width
+                    val y = pz * size.height
+                    if (i == 0) bPath.moveTo(x, y) else bPath.lineTo(x, y)
+                }
+                drawPath(bPath, color = Color.Black.copy(alpha = 0.55f), style = Stroke(width = 5.5f, cap = StrokeCap.Round))
+                drawPath(bPath, color = NitroAmber.copy(alpha = 0.90f), style = Stroke(width = 2.6f, cap = StrokeCap.Round))
+            }
+        }
+        // Main closed circuit loop
+        if (track.minimapPoints.size >= 2) {
+            val path = Path()
+            track.minimapPoints.forEachIndexed { i, (px, pz) ->
+                val x = px * size.width
+                val y = pz * size.height
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+            drawPath(path, color = Color.Black.copy(alpha = 0.6f), style = Stroke(width = 6.5f))
+            drawPath(path, color = Color.White.copy(alpha = 0.88f), style = Stroke(width = 3.2f))
+        }
+        // Rivals then player on top
+        racers.forEach { (px, pz, isPlayer) ->
+            if (!isPlayer) {
+                drawCircle(
+                    color = PlasmaMagenta,
+                    radius = 3.8f,
+                    center = Offset(px * size.width, pz * size.height)
+                )
+            }
+        }
+        racers.firstOrNull { it.third }?.let { (px, pz, _) ->
+            val center = Offset(px * size.width, pz * size.height)
+            drawCircle(color = Color.White, radius = 6.8f, center = center)
+            drawCircle(color = DangerCrimson, radius = 4.6f, center = center)
+        }
+    }
+}
+
+@Composable
+private fun ArcTachometer(
+    speedKmh: Int,
+    nitroActive: Boolean,
+    modifier: Modifier = Modifier
+) {
+    // Realistic 7-speed gear & RPM curve driven directly by live vehicle speed
+    val clampedSpeed = speedKmh.coerceAtLeast(0)
+    val gear = when {
+        clampedSpeed < 45 -> 1
+        clampedSpeed < 85 -> 2
+        clampedSpeed < 130 -> 3
+        clampedSpeed < 175 -> 4
+        clampedSpeed < 220 -> 5
+        clampedSpeed < 270 -> 6
+        else -> 7
+    }
+    val gearStart = when (gear) {
+        1 -> 0f; 2 -> 42f; 3 -> 82f; 4 -> 125f; 5 -> 170f; 6 -> 215f; else -> 265f
+    }
+    val gearEnd = when (gear) {
+        1 -> 50f; 2 -> 92f; 3 -> 136f; 4 -> 182f; 5 -> 228f; 6 -> 278f; else -> 360f
+    }
+    val rpmNorm = if (clampedSpeed == 0) 0.08f else {
+        (0.28f + ((clampedSpeed - gearStart) / (gearEnd - gearStart)).coerceIn(0f, 1f) * 0.70f).coerceIn(0.08f, 0.99f)
+    }
+    val smoothRpm by animateFloatAsState(
+        targetValue = rpmNorm,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
+        label = "rpm_needle"
+    )
+    val nitroArc = (clampedSpeed / 310f).coerceIn(0.12f, 1f)
+
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(ObsidianBg.copy(alpha = 0.56f))
+            .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
+            val startDeg = 135f
+            val sweepTotal = 270f
+            val outerStroke = 5.5f
+            val outerPad = 3f
+            val arcSize = androidx.compose.ui.geometry.Size(size.width - outerPad * 2f, size.height - outerPad * 2f)
+            val topLeft = Offset(outerPad, outerPad)
+
+            // Outer cyan speed / nitro arc
+            drawArc(
+                color = Color.White.copy(alpha = 0.16f),
+                startAngle = startDeg,
+                sweepAngle = sweepTotal,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = outerStroke, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = if (nitroActive) NeonCyan else Color(0xFF4ADFFF).copy(alpha = 0.88f),
+                startAngle = startDeg,
+                sweepAngle = sweepTotal * nitroArc,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = outerStroke, cap = StrokeCap.Round)
+            )
+
+            // Inner RPM scale track with redline sector
+            val innerPad = 14f
+            val innerSize = androidx.compose.ui.geometry.Size(size.width - innerPad * 2f, size.height - innerPad * 2f)
+            val innerTL = Offset(innerPad, innerPad)
+            drawArc(
+                color = Color.White.copy(alpha = 0.35f),
+                startAngle = startDeg,
+                sweepAngle = sweepTotal * 0.78f,
+                useCenter = false,
+                topLeft = innerTL,
+                size = innerSize,
+                style = Stroke(width = 2.6f)
+            )
+            drawArc(
+                color = DangerCrimson,
+                startAngle = startDeg + sweepTotal * 0.78f,
+                sweepAngle = sweepTotal * 0.22f,
+                useCenter = false,
+                topLeft = innerTL,
+                size = innerSize,
+                style = Stroke(width = 4.2f)
+            )
+
+            // Radial tick marks 0..10
+            val cx = size.width * 0.5f
+            val cy = size.height * 0.5f
+            val outerR = size.minDimension * 0.5f - innerPad
+            for (t in 0..10) {
+                val frac = t / 10f
+                val deg = startDeg + frac * sweepTotal
+                val rad = deg * (PI.toFloat() / 180f)
+                val len = if (t % 2 == 0) 9f else 5.5f
+                drawLine(
+                    color = if (t >= 8) DangerCrimson else Color.White.copy(alpha = 0.82f),
+                    start = Offset(cx + cos(rad) * (outerR - len), cy + sin(rad) * (outerR - len)),
+                    end = Offset(cx + cos(rad) * outerR, cy + sin(rad) * outerR),
+                    strokeWidth = if (t % 2 == 0) 2.2f else 1.3f,
+                    cap = StrokeCap.Round
+                )
+            }
+
+            // Sweeping glowing orange-red needle
+            val needleDeg = startDeg + smoothRpm * sweepTotal
+            val nRad = needleDeg * (PI.toFloat() / 180f)
+            val needleEnd = Offset(cx + cos(nRad) * (outerR - 2f), cy + sin(nRad) * (outerR - 2f))
+            val needleStart = Offset(cx + cos(nRad) * (outerR * 0.42f), cy + sin(nRad) * (outerR * 0.42f))
+            drawLine(
+                color = if (smoothRpm > 0.78f) DangerCrimson else Color(0xFFFF9636),
+                start = needleStart,
+                end = needleEnd,
+                strokeWidth = 3.8f,
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = Color.White,
+                start = needleStart,
+                end = needleEnd,
+                strokeWidth = 1.4f,
+                cap = StrokeCap.Round
+            )
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = "$clampedSpeed",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.ExtraBold
+                ),
+                color = if (nitroActive) NeonCyan else Color.White
+            )
+            Text(
+                text = "KM/H",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 1.sp),
+                color = Color.White.copy(alpha = 0.72f)
+            )
+        }
+        // Bottom-right gear badge inside tachometer
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 14.dp, bottom = 14.dp)
+                .size(20.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(NitroAmber.copy(alpha = 0.24f))
+                .border(1.dp, NitroAmber.copy(alpha = 0.85f), RoundedCornerShape(5.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "$gear",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                color = NitroAmber
+            )
+        }
     }
 }
