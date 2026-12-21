@@ -74,22 +74,25 @@ class RacerEntity(
     var shieldTimer: Float = 0f
     var stunTimer: Float = 0f
     var slowTimer: Float = 0f
+    var burnTimer: Float = 0f
     var bargeFlash: Float = 0f
     var slipstreamActive: Boolean = false
     var brakingNow: Boolean = false
     var wheelSpinRad: Float = 0f
+    var wreckSpinSeed: Float = 1f
 
     // Remote interpolation targets
     var remoteTargetDist: Float = 0f
     var remoteTargetLateral: Float = 0f
     var remoteTargetSpeed: Float = 0f
 
-    // AI parameters
+    // AI parameters (ZERO cheating: AI starts with empty slots and must pick up pods on track!)
     var aiTargetLane: Float = 0f
     var aiLaneTimer: Float = 1.5f
     var aiSkill: Float = 1f
-    var aiAttackCooldown: Float = 3.0f + Random.nextFloat() * 4.5f
+    var aiAttackCooldown: Float = 1.8f + Random.nextFloat() * 2.5f
     var aiWantsBranchId: Int = -1
+    val aiSlots = ArrayList<PowerUpSlot>()
 }
 
 class ProjectileEntity(
@@ -111,6 +114,14 @@ class MineEntity(
     var life: Float
 )
 
+class ArcBeamEntity(
+    val x1: Float, val y1: Float, val z1: Float,
+    val x2: Float, val y2: Float, val z2: Float,
+    val r: Float, val g: Float, val b: Float,
+    var life: Float,
+    val maxLife: Float
+)
+
 class ParticleEntity(
     var x: Float, var y: Float, var z: Float,
     var vx: Float, var vy: Float, var vz: Float,
@@ -119,7 +130,7 @@ class ParticleEntity(
     var life: Float,
     var maxLife: Float,
     var gravity: Float = 14f,
-    var kind: Int = 0, // 0 = soft wispy smoke, 1 = fiery ember/glow, 2 = bright spark streak
+    var kind: Int = 0, // 0 = thick billowing smoke, 1 = fiery flame/glow, 2 = bright spark streak
     var alpha: Float = 0.35f,
     var growRate: Float = 0f
 )
@@ -181,6 +192,7 @@ class RaceEngine(
     val racers = ArrayList<RacerEntity>()
     val projectiles = ArrayList<ProjectileEntity>()
     val mines = ArrayList<MineEntity>()
+    val arcBeams = ArrayList<ArcBeamEntity>()
     val particles = ArrayList<ParticleEntity>()
     val spawnCooldowns = HashMap<Int, Float>()
     val destroyedProps = HashSet<Int>()
@@ -346,12 +358,13 @@ class RaceEngine(
 
     private fun placeOnTrackWorld(r: RacerEntity) {
         val s = track.sampleAtDistance(r.totalDistance)
-        val latMeters = (r.lateral * track.roadHalfWidth).coerceIn(-track.roadHalfWidth, track.roadHalfWidth)
+        val effHalfW = track.roadHalfWidth * cos(s.bank).coerceAtLeast(0.75f)
+        val latMeters = (r.lateral * effHalfW).coerceIn(-(effHalfW - 1.45f), effHalfW - 1.45f)
         val p = s.pos + s.right * latMeters
         r.worldX = p.x
         r.worldZ = p.z
-        r.worldY = p.y
-        r.worldPitchRad = kotlin.math.asin(s.forward.y.coerceIn(-0.62f, 0.62f))
+        r.worldY = computeRoadSurfaceY(s.s, latMeters)
+        r.worldPitchRad = computeRoadPitch(s.s, latMeters)
         r.worldBankRad = s.bank
         r.headingRad = atan2(s.forward.x, s.forward.z)
         r.steerAngleRad = 0f
@@ -361,6 +374,43 @@ class RaceEngine(
         r.branchS = 0f
         r.prevMainLatSign = if (r.lateral >= 0f) 1f else -1f
         r.lastTrackS = modDist(r.totalDistance)
+    }
+
+    /** 3-point suspension height so bumpers/chassis never dip below sloped road crests or dips! */
+    private fun computeRoadSurfaceY(sDist: Float, latMeters: Float): Float {
+        val sc = track.sampleAtDistance(sDist)
+        val sf = track.sampleAtDistance(sDist + 1.8f)
+        val sb = track.sampleAtDistance(sDist - 1.8f)
+        val yc = sc.pos.y + sc.right.y * latMeters
+        val yf = sf.pos.y + sf.right.y * latMeters
+        val yb = sb.pos.y + sb.right.y * latMeters
+        return maxOf(yc, (yf + yb) * 0.5f)
+    }
+
+    private fun computeRoadPitch(sDist: Float, latMeters: Float): Float {
+        val sf = track.sampleAtDistance(sDist + 1.8f)
+        val sb = track.sampleAtDistance(sDist - 1.8f)
+        val yf = sf.pos.y + sf.right.y * latMeters
+        val yb = sb.pos.y + sb.right.y * latMeters
+        return kotlin.math.asin(((yf - yb) / 3.6f).coerceIn(-0.62f, 0.62f))
+    }
+
+    private fun computeBranchSurfaceY(branch: BranchRoute, sDist: Float, latMeters: Float): Float {
+        val sc = track.sampleBranchAtDistance(branch, sDist)
+        val sf = track.sampleBranchAtDistance(branch, (sDist + 1.8f).coerceAtMost(branch.totalLength))
+        val sb = track.sampleBranchAtDistance(branch, (sDist - 1.8f).coerceAtLeast(0f))
+        val yc = sc.pos.y + sc.right.y * latMeters
+        val yf = sf.pos.y + sf.right.y * latMeters
+        val yb = sb.pos.y + sb.right.y * latMeters
+        return maxOf(yc, (yf + yb) * 0.5f)
+    }
+
+    private fun computeBranchPitch(branch: BranchRoute, sDist: Float, latMeters: Float): Float {
+        val sf = track.sampleBranchAtDistance(branch, (sDist + 1.8f).coerceAtMost(branch.totalLength))
+        val sb = track.sampleBranchAtDistance(branch, (sDist - 1.8f).coerceAtLeast(0f))
+        val yf = sf.pos.y + sf.right.y * latMeters
+        val yb = sb.pos.y + sb.right.y * latMeters
+        return kotlin.math.asin(((yf - yb) / 3.6f).coerceIn(-0.62f, 0.62f))
     }
 
     private fun wrapAngle(a: Float): Float {
@@ -484,16 +534,35 @@ class RaceEngine(
                 continue
             }
 
-            // Wrecked respawn cooldown!
+            // Wrecked fiery tumble & skid cooldown (NO frozen black block!)
             if (r.wreckTimer > 0f) {
                 r.wreckTimer -= dt
-                r.speedMs *= (1f - dt * 5f).coerceAtLeast(0f)
+                r.speedMs *= (1f - dt * 1.9f).coerceAtLeast(0f)
+                r.velX *= (1f - dt * 1.9f).coerceAtLeast(0f)
+                r.velZ *= (1f - dt * 1.9f).coerceAtLeast(0f)
+                r.worldX += r.velX * dt
+                r.worldZ += r.velZ * dt
                 r.wheelSpinRad += (r.speedMs * dt) / 0.37f
+                // Keep tumbling wreck on top of the road surface (never sinking below ground!)
+                val activeBr = if (r.activeBranchId > 0) track.branches.firstOrNull { it.id == r.activeBranchId } else null
+                if (activeBr != null) {
+                    val bp = track.projectOntoBranch(activeBr, r.worldX, r.worldZ)
+                    val clampedB = bp.lateralMeters.coerceIn(-activeBr.roadHalfWidth + 1.3f, activeBr.roadHalfWidth - 1.3f)
+                    r.worldY = computeBranchSurfaceY(activeBr, bp.s, clampedB)
+                } else {
+                    val wp = track.projectOntoTrack(r.worldX, r.worldZ, r.lastTrackS)
+                    val inRav = wp.sample.ravineSide != 0 && abs(wp.lateralMeters) > track.roadHalfWidth + 1.4f
+                    if (!inRav) {
+                        val clampedM = wp.lateralMeters.coerceIn(-track.roadHalfWidth + 1.3f, track.roadHalfWidth - 1.3f)
+                        r.worldY = computeRoadSurfaceY(wp.s, clampedM)
+                    }
+                }
                 if (r.wreckTimer <= 0f) {
-                    r.integrity = r.maxIntegrity * 0.65f
-                    r.shieldTimer = 2.2f
-                    r.speedMs = 14f
-                    r.lateral = 0f
+                    r.integrity = r.maxIntegrity * 0.72f
+                    r.burnTimer = 0f
+                    r.shieldTimer = 2.4f
+                    r.speedMs = 15f
+                    r.lateral = if (r.activeBranchId < 0 && track.sampleAtDistance(r.lastTrackS).inDoubleRoad) 0.50f else 0f
                     placeOnTrackWorld(r)
                     if (r.isPlayer) addFanBonus("RELANCE", 0)
                 }
@@ -505,6 +574,7 @@ class RaceEngine(
             if (r.shieldTimer > 0f) r.shieldTimer = (r.shieldTimer - dt).coerceAtLeast(0f)
             if (r.stunTimer > 0f) r.stunTimer = (r.stunTimer - dt).coerceAtLeast(0f)
             if (r.slowTimer > 0f) r.slowTimer = (r.slowTimer - dt).coerceAtLeast(0f)
+            if (r.burnTimer > 0f) r.burnTimer = (r.burnTimer - dt).coerceAtLeast(0f)
             if (r.bargeFlash > 0f) r.bargeFlash = (r.bargeFlash - dt).coerceAtLeast(0f)
             r.brakingNow = false
 
@@ -649,13 +719,13 @@ class RaceEngine(
                 // Progress along main lap scales cleanly with the span this branch bypasses!
                 r.totalDistance += (dsBr / activeBranch.totalLength.coerceAtLeast(1f)) * activeBranch.mainSpanDist
                 r.lastTrackS = modDist(activeBranch.entryS + (bp.s / activeBranch.totalLength.coerceAtLeast(1f)) * activeBranch.mainSpanDist)
-                val clampedLatB = bp.lateralMeters.coerceIn(-activeBranch.roadHalfWidth, activeBranch.roadHalfWidth)
-                r.worldY = bp.sample.pos.y + bp.sample.right.y * clampedLatB
-                r.worldPitchRad = kotlin.math.asin(bp.sample.forward.y.coerceIn(-0.62f, 0.62f))
+                val clampedLatB = bp.lateralMeters.coerceIn(-activeBranch.roadHalfWidth + 1.15f, activeBranch.roadHalfWidth - 1.15f)
+                r.worldY = computeBranchSurfaceY(activeBranch, bp.s, clampedLatB)
+                r.worldPitchRad = computeBranchPitch(activeBranch, bp.s, clampedLatB)
                 r.worldBankRad = 0f
                 r.lateral = bp.lateralNorm.coerceIn(-1.2f, 1.2f)
 
-                val wallLimB = activeBranch.roadHalfWidth - 1.10f
+                val wallLimB = activeBranch.roadHalfWidth - 1.38f
                 if (abs(bp.lateralMeters) > wallLimB) {
                     val bFrac = (bp.s / activeBranch.totalLength.coerceAtLeast(1f)).coerceIn(0f, 1f)
                     val openSide = (bFrac < 0.14f || bFrac > 0.86f) &&
@@ -697,26 +767,28 @@ class RaceEngine(
                 if (ds > track.totalLength * 0.5f) ds -= track.totalLength
                 r.totalDistance += ds
                 r.lastTrackS = proj.s
-                val clampedLatM = proj.lateralMeters.coerceIn(-track.roadHalfWidth, track.roadHalfWidth)
-                r.worldY = proj.sample.pos.y + proj.sample.right.y * clampedLatM
-                r.worldPitchRad = kotlin.math.asin(proj.sample.forward.y.coerceIn(-0.62f, 0.62f))
+                val effHalfW = track.roadHalfWidth * cos(proj.sample.bank).coerceAtLeast(0.75f)
+                val clampedLatM = proj.lateralMeters.coerceIn(-effHalfW, effHalfW)
+                r.worldY = computeRoadSurfaceY(proj.s, clampedLatM)
+                r.worldPitchRad = computeRoadPitch(proj.s, clampedLatM)
                 r.worldBankRad = proj.sample.bank
-                r.lateral = proj.lateralNorm.coerceIn(-1.2f, 1.2f)
+                r.lateral = (proj.lateralMeters / effHalfW).coerceIn(-1.2f, 1.2f)
 
                 val sideInt = if (proj.lateralMeters >= 0f) 1 else -1
                 val inShortcutOpening = proj.sample.shortcutSide != 0 && proj.sample.shortcutSide == sideInt
                 val inRavineOpening = proj.sample.ravineSide != 0 && proj.sample.ravineSide == sideInt
 
                 // Check entry into ANY physically separate BranchRoute mouth!
-                if (inShortcutOpening && abs(proj.lateralMeters) > track.roadHalfWidth - 1.4f) {
+                if (inShortcutOpening && abs(proj.lateralMeters) > effHalfW - 1.55f) {
                     val matchBranch = track.branches.firstOrNull { br ->
-                        br.sideSign == sideInt && abs(proj.s - br.entryS) < 95f
+                        br.sideSign == sideInt && abs(proj.s - br.entryS) < 110f
                     }
                     if (matchBranch != null) {
                         val bp = track.projectOntoBranch(matchBranch, r.worldX, r.worldZ)
                         if (bp.s < matchBranch.totalLength * 0.45f) {
                             r.activeBranchId = matchBranch.id
                             r.branchS = bp.s
+                            r.worldY = computeBranchSurfaceY(matchBranch, bp.s, bp.lateralMeters.coerceIn(-matchBranch.roadHalfWidth + 1.15f, matchBranch.roadHalfWidth - 1.15f))
                             if (r.isPlayer) {
                                 val label = when (matchBranch.kind) {
                                     BranchKind.UNDERGROUND_TUNNEL -> "SOUS-SOL !"
@@ -731,7 +803,7 @@ class RaceEngine(
 
                 // --- SOLID COLLISION ON DOUBLE-ROAD CENTER CONCRETE MEDIAN ---
                 if (r.activeBranchId < 0 && proj.sample.inDoubleRoad && !proj.sample.onBridge) {
-                    val carHalfW = 1.02f
+                    val carHalfW = 1.25f
                     val medianLimit = TrackGeometry.DOUBLE_ROAD_MEDIAN_HALF_WIDTH + carHalfW
                     if (abs(proj.lateralMeters) < medianLimit) {
                         val pushSign = if (abs(proj.lateralMeters) > 0.08f) {
@@ -744,7 +816,7 @@ class RaceEngine(
                         val pen = medianLimit - abs(proj.lateralMeters)
                         r.worldX += flatRight.x * (pen * pushSign)
                         r.worldZ += flatRight.z * (pen * pushSign)
-                        r.lateral = (pushSign * (medianLimit / track.roadHalfWidth)).coerceIn(-1.2f, 1.2f)
+                        r.lateral = (pushSign * (medianLimit / effHalfW)).coerceIn(-1.2f, 1.2f)
 
                         val vIntoMed = -(r.velX * flatRight.x + r.velZ * flatRight.z) * pushSign
                         if (vIntoMed > 0f) {
@@ -775,21 +847,23 @@ class RaceEngine(
 
                 // Outer wall / cliff ravine checks (only while still on main track!)
                 if (r.activeBranchId < 0) {
+                    val hasEntryHere = inShortcutOpening && track.branches.any { it.sideSign == sideInt && abs(proj.s - it.entryS) < 110f }
                     val wallLimitMeters = when {
                         inRavineOpening -> Float.MAX_VALUE
-                        inShortcutOpening -> track.roadHalfWidth + 6.5f
-                        else -> track.roadHalfWidth - 1.15f
+                        hasEntryHere -> effHalfW + 5.2f
+                        else -> effHalfW - 1.45f
                     }
-                    if (inRavineOpening && abs(proj.lateralMeters) > track.roadHalfWidth + 1.4f) {
+                    if (inRavineOpening && abs(proj.lateralMeters) > effHalfW + 1.4f) {
                         r.worldY = proj.sample.pos.y - 6.0f
                         if (r.wreckTimer <= 0f) {
                             r.integrity = 0f
-                            r.wreckTimer = 1.8f
+                            r.wreckTimer = 1.95f
+                            r.wreckSpinSeed = if (Random.nextBoolean()) 1f else -1f
                             val p = Vec3(r.worldX, proj.sample.pos.y, r.worldZ)
-                            spawnBurst(p, floatArrayOf(1f, 0.35f, 0.05f), 30)
+                            spawnFireExplosion(p, scale = 1.35f)
                             shockwavePos = p
-                            shockwaveTimer = 0.6f
-                            shockwaveColor = floatArrayOf(1f, 0.35f, 0.05f)
+                            shockwaveTimer = 0.65f
+                            shockwaveColor = floatArrayOf(1f, 0.42f, 0.05f)
                             if (r.isPlayer) {
                                 shakeIntensity = 1.0f
                                 impactFlash = 0.95f
@@ -806,12 +880,12 @@ class RaceEngine(
                         val pen = abs(proj.lateralMeters) - wallLimitMeters
                         r.worldX -= flatRight.x * (pen * sideSign)
                         r.worldZ -= flatRight.z * (pen * sideSign)
-                        r.lateral = (sideSign * (wallLimitMeters / track.roadHalfWidth)).coerceIn(-1.4f, 1.4f)
+                        r.lateral = (sideSign * (wallLimitMeters / effHalfW)).coerceIn(-1.4f, 1.4f)
 
                         val vIntoWall = (r.velX * flatRight.x + r.velZ * flatRight.z) * sideSign
                         if (vIntoWall > 0f) {
                             val impactRatio = (vIntoWall / r.speedMs.coerceAtLeast(1f)).coerceIn(0f, 1f)
-                            val bounce = 0.22f
+                            val bounce = 0.24f
                             r.velX -= flatRight.x * (vIntoWall * (1f + bounce) * sideSign)
                             r.velZ -= flatRight.z * (vIntoWall * (1f + bounce) * sideSign)
                             val wallYaw = atan2(flatFwd.x, flatFwd.z)
@@ -864,47 +938,50 @@ class RaceEngine(
                 }
             }
 
-            // Power-up pickups (ground boost pads removed per realism update)
-            if (r.isPlayer && slots.size < 3 && !r.finished) {
+            // FAIR weapon pickups: BOTH player AND AI rivals must drive through glowing pods!
+            val targetBag = if (r.isPlayer) slots else r.aiSlots
+            if (targetBag.size < 3 && !r.finished && !r.isRemoteOnline && r.activeBranchId < 0) {
                 for (sp in track.powerUpSpawns) {
                     if (spawnCooldowns.containsKey(sp.id)) continue
-                    if (abs(dMod - sp.s) < 5.5f && abs(r.lateral - sp.lane) < 0.25f) {
-                        slots.add(PowerUpSlot(sp.type, sp.type.maxCharges))
-                        spawnCooldowns[sp.id] = 6.0f
-                        audio.playPickup()
-                        addFanBonus(sp.type.label.uppercase(), 75)
-                        val p = track.worldPos(r.totalDistance, r.lateral, 1.3f)
-                        spawnBurst(p, sp.type.hexColor.toRgb(), 12)
+                    if (abs(dMod - sp.s) < 5.8f && abs(r.lateral - sp.lane) < 0.28f) {
+                        targetBag.add(PowerUpSlot(sp.type, sp.type.maxCharges))
+                        spawnCooldowns[sp.id] = 5.5f
+                        val p = track.worldPos(sp.s, sp.lane, 1.3f)
+                        spawnBurst(p, sp.type.hexColor.toRgb(), 10)
+                        if (r.isPlayer) {
+                            audio.playPickup()
+                            addFanBonus(sp.type.label.uppercase(), 75)
+                        }
                         break
                     }
                 }
             }
 
-            // Nitro exhaust plasma ember particles (soft glowing embers, zero blocky cubes!)
-            if (r.nitroTimer > 0f && Random.nextFloat() < 0.75f && particles.size < 160) {
+            // Blazing Hyper Surge exhaust / golden ram aura particles
+            if (r.nitroTimer > 0f && Random.nextFloat() < 0.85f && particles.size < 300) {
                 val fx = sin(r.headingRad)
                 val fz = cos(r.headingRad)
                 particles.add(
                     ParticleEntity(
-                        x = r.worldX - fx * 2.45f + (Random.nextFloat() - 0.5f) * 0.45f,
-                        y = r.worldY + 0.42f,
-                        z = r.worldZ - fz * 2.45f + (Random.nextFloat() - 0.5f) * 0.45f,
-                        vx = -fx * 4f + (Random.nextFloat() - 0.5f) * 1.4f,
-                        vy = 0.5f + Random.nextFloat() * 0.7f,
-                        vz = -fz * 4f + (Random.nextFloat() - 0.5f) * 1.4f,
-                        r = 0.15f, g = 0.85f, b = 1.0f,
-                        size = 0.42f,
-                        life = 0.18f,
-                        maxLife = 0.18f,
-                        gravity = 0f,
+                        x = r.worldX - fx * 2.45f + (Random.nextFloat() - 0.5f) * 0.55f,
+                        y = r.worldY + 0.45f,
+                        z = r.worldZ - fz * 2.45f + (Random.nextFloat() - 0.5f) * 0.55f,
+                        vx = -fx * 4.5f + (Random.nextFloat() - 0.5f) * 1.6f,
+                        vy = 0.6f + Random.nextFloat() * 0.9f,
+                        vz = -fz * 4.5f + (Random.nextFloat() - 0.5f) * 1.6f,
+                        r = 1.0f, g = 0.86f, b = 0.14f,
+                        size = 0.50f,
+                        life = 0.22f,
+                        maxLife = 0.22f,
+                        gravity = -0.8f,
                         kind = 1,
-                        alpha = 0.65f,
-                        growRate = 0.9f
+                        alpha = 0.72f,
+                        growRate = 1.1f
                     )
                 )
             }
 
-            // Progressive damage smoke & flames!
+            // Progressive damage, burning magma & fiery wreck smoke/flames!
             emitDamageSmoke(r, dt)
 
             // Lap & finish check
@@ -924,61 +1001,131 @@ class RaceEngine(
         }
 
         handleCarCollisions()
+        // Post-collision strict containment pass so car bumps or weapon shoves NEVER push anyone into walls or medians!
+        for (r in racers) {
+            if (r.isRemoteOnline || r.wreckTimer > 0f || (r.isPlayer && isPlayerLockedOffline)) continue
+            enforceTrackBoundaries(r)
+        }
         updateProjectiles(dt)
         updateMines(dt)
+        updateArcBeams(dt)
         updateParticles(dt)
+    }
+
+    private fun enforceTrackBoundaries(r: RacerEntity) {
+        val activeBranch = if (r.activeBranchId > 0) track.branches.firstOrNull { it.id == r.activeBranchId } else null
+        if (activeBranch != null) {
+            val bp = track.projectOntoBranch(activeBranch, r.worldX, r.worldZ)
+            val wallLimB = activeBranch.roadHalfWidth - 1.38f
+            val bFrac = (bp.s / activeBranch.totalLength.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            val openSide = (bFrac < 0.14f || bFrac > 0.86f) &&
+                ((bp.lateralMeters > 0f && activeBranch.sideSign < 0) || (bp.lateralMeters < 0f && activeBranch.sideSign > 0))
+            if (!openSide && abs(bp.lateralMeters) > wallLimB) {
+                val sideSign = if (bp.lateralMeters > 0f) 1f else -1f
+                val flatRight = Vec3(bp.sample.right.x, 0f, bp.sample.right.z).normalized()
+                val pen = abs(bp.lateralMeters) - wallLimB
+                r.worldX -= flatRight.x * (pen * sideSign)
+                r.worldZ -= flatRight.z * (pen * sideSign)
+            }
+            val clampedLatB = bp.lateralMeters.coerceIn(-wallLimB, wallLimB)
+            r.worldY = computeBranchSurfaceY(activeBranch, bp.s, clampedLatB)
+            return
+        }
+
+        val proj = track.projectOntoTrack(r.worldX, r.worldZ, r.lastTrackS)
+        val effHalfW = track.roadHalfWidth * cos(proj.sample.bank).coerceAtLeast(0.75f)
+        val sideInt = if (proj.lateralMeters >= 0f) 1 else -1
+        val inShortcutOpening = proj.sample.shortcutSide != 0 && proj.sample.shortcutSide == sideInt &&
+            track.branches.any { it.sideSign == sideInt && abs(proj.s - it.entryS) < 110f }
+        val inRavineOpening = proj.sample.ravineSide != 0 && proj.sample.ravineSide == sideInt
+        val flatRight = Vec3(proj.sample.right.x, 0f, proj.sample.right.z).normalized()
+
+        if (proj.sample.inDoubleRoad && !proj.sample.onBridge) {
+            val medianLimit = TrackGeometry.DOUBLE_ROAD_MEDIAN_HALF_WIDTH + 1.25f
+            if (abs(proj.lateralMeters) < medianLimit) {
+                val pushSign = if (abs(proj.lateralMeters) > 0.08f) {
+                    if (proj.lateralMeters >= 0f) 1f else -1f
+                } else r.prevMainLatSign
+                val pen = medianLimit - abs(proj.lateralMeters)
+                r.worldX += flatRight.x * (pen * pushSign)
+                r.worldZ += flatRight.z * (pen * pushSign)
+            }
+        }
+        val wallLim = when {
+            inRavineOpening -> Float.MAX_VALUE
+            inShortcutOpening -> effHalfW + 5.2f
+            else -> effHalfW - 1.45f
+        }
+        if (abs(proj.lateralMeters) > wallLim) {
+            val sideSign = if (proj.lateralMeters > 0f) 1f else -1f
+            val pen = abs(proj.lateralMeters) - wallLim
+            r.worldX -= flatRight.x * (pen * sideSign)
+            r.worldZ -= flatRight.z * (pen * sideSign)
+        }
+        if (!inRavineOpening || abs(proj.lateralMeters) <= effHalfW + 1.4f) {
+            val clampedM = proj.lateralMeters.coerceIn(-effHalfW + 1.2f, effHalfW - 1.2f)
+            r.worldY = computeRoadSurfaceY(proj.s, clampedM)
+        }
     }
 
     private fun emitDamageSmoke(r: RacerEntity, dt: Float) {
         val ratio = (r.integrity / r.maxIntegrity).coerceIn(0f, 1f)
-        if (ratio > 0.68f && r.wreckTimer <= 0f) return
-        if (particles.size > 170) return
+        val isBurning = r.burnTimer > 0f
+        if (ratio > 0.65f && r.wreckTimer <= 0f && !isBurning) return
+        if (particles.size > 330) return
         val prob = when {
-            r.wreckTimer > 0f -> 0.55f
-            ratio < 0.35f -> 0.32f
-            else -> 0.14f
+            r.wreckTimer > 0f -> 1.0f
+            isBurning -> 0.85f
+            ratio < 0.35f -> 0.50f
+            else -> 0.22f
         }
-        if (Random.nextFloat() < prob * (dt * 60f).coerceAtMost(1.2f)) {
+        val spawnCount = if (r.wreckTimer > 0f) 3 else if (isBurning) 2 else 1
+        if (Random.nextFloat() < prob * (dt * 60f).coerceAtMost(1.4f)) {
             val fx = sin(r.headingRad)
             val fz = cos(r.headingRad)
-            val rx = r.worldX + fx * 1.15f + (Random.nextFloat() - 0.5f) * 0.6f
-            val rz = r.worldZ + fz * 1.15f + (Random.nextFloat() - 0.5f) * 0.6f
-            val isFlame = (ratio < 0.35f || r.wreckTimer > 0f) && Random.nextFloat() < 0.35f
-            if (isFlame) {
-                particles.add(
-                    ParticleEntity(
-                        x = rx, y = r.worldY + 0.95f, z = rz,
-                        vx = -fx * 2f + (Random.nextFloat() - 0.5f) * 1.2f,
-                        vy = 1.6f + Random.nextFloat() * 1.4f,
-                        vz = -fz * 2f + (Random.nextFloat() - 0.5f) * 1.2f,
-                        r = 1.0f, g = 0.45f + Random.nextFloat() * 0.30f, b = 0.08f,
-                        size = 0.42f,
-                        life = 0.24f,
-                        maxLife = 0.24f,
-                        gravity = -1.2f,
-                        kind = 1,
-                        alpha = 0.55f,
-                        growRate = 0.8f
+            repeat(spawnCount) { idx ->
+                val rx = r.worldX + fx * (Random.nextFloat() * 2.0f - 0.5f) + (Random.nextFloat() - 0.5f) * 1.1f
+                val rz = r.worldZ + fz * (Random.nextFloat() * 2.0f - 0.5f) + (Random.nextFloat() - 0.5f) * 1.1f
+                val isFlame = (r.wreckTimer > 0f || isBurning || ratio < 0.35f) && (idx % 2 == 0)
+                if (isFlame) {
+                    val hotCore = Random.nextFloat() < 0.35f
+                    particles.add(
+                        ParticleEntity(
+                            x = rx, y = r.worldY + 0.65f + Random.nextFloat() * 0.55f, z = rz,
+                            vx = -fx * 1.4f + (Random.nextFloat() - 0.5f) * 2.2f,
+                            vy = 2.4f + Random.nextFloat() * 2.8f,
+                            vz = -fz * 1.4f + (Random.nextFloat() - 0.5f) * 2.2f,
+                            r = 1.0f,
+                            g = if (hotCore) 0.86f else 0.32f + Random.nextFloat() * 0.26f,
+                            b = if (hotCore) 0.25f else 0.04f,
+                            size = if (r.wreckTimer > 0f) 1.05f + Random.nextFloat() * 0.65f else 0.58f + Random.nextFloat() * 0.30f,
+                            life = 0.34f + Random.nextFloat() * 0.16f,
+                            maxLife = 0.50f,
+                            gravity = -2.2f,
+                            kind = 1,
+                            alpha = if (r.wreckTimer > 0f) 0.88f else 0.72f,
+                            growRate = 1.4f
+                        )
                     )
-                )
-            } else {
-                val g = 0.22f + Random.nextFloat() * 0.14f
-                particles.add(
-                    ParticleEntity(
-                        x = rx, y = r.worldY + 0.95f, z = rz,
-                        vx = -fx * 1.5f + (Random.nextFloat() - 0.5f) * 1.0f,
-                        vy = 1.8f + Random.nextFloat() * 1.2f,
-                        vz = -fz * 1.5f + (Random.nextFloat() - 0.5f) * 1.0f,
-                        r = g, g = g, b = g + 0.03f,
-                        size = 0.52f,
-                        life = 0.62f,
-                        maxLife = 0.62f,
-                        gravity = -1.4f,
-                        kind = 0,
-                        alpha = if (r.isPlayer) 0.24f else 0.30f,
-                        growRate = 1.55f
+                } else {
+                    val g = if (r.wreckTimer > 0f || isBurning) 0.12f + Random.nextFloat() * 0.12f else 0.26f + Random.nextFloat() * 0.14f
+                    particles.add(
+                        ParticleEntity(
+                            x = rx, y = r.worldY + 1.05f + Random.nextFloat() * 0.6f, z = rz,
+                            vx = -fx * 1.2f + (Random.nextFloat() - 0.5f) * 1.8f,
+                            vy = 2.6f + Random.nextFloat() * 2.2f,
+                            vz = -fz * 1.2f + (Random.nextFloat() - 0.5f) * 1.8f,
+                            r = g, g = g, b = g + 0.02f,
+                            size = if (r.wreckTimer > 0f) 1.25f + Random.nextFloat() * 0.75f else 0.62f + Random.nextFloat() * 0.30f,
+                            life = if (r.wreckTimer > 0f) 1.15f + Random.nextFloat() * 0.55f else 0.72f,
+                            maxLife = 1.7f,
+                            gravity = -2.0f,
+                            kind = 0,
+                            alpha = if (r.wreckTimer > 0f) 0.58f else if (r.isPlayer) 0.28f else 0.34f,
+                            growRate = 2.2f
+                        )
                     )
-                )
+                }
             }
         }
     }
@@ -987,106 +1134,133 @@ class RaceEngine(
         if (!raceStarted || isPaused || player.finished || player.wreckTimer > 0f || slots.isEmpty()) return
         val idx = activeSlotIndex.coerceIn(0, slots.lastIndex)
         val slot = slots[idx]
-        val dir = if (reverse && slot.type.canFireRear) -1f else 1f
-
-        when (slot.type) {
-            PowerUpType.NITRO -> {
-                player.nitroTimer = 2.6f * player.nitroBoostBonus
-                player.speedMs += 15f
-                shakeIntensity = maxOf(shakeIntensity, 0.52f)
-                audio.playNitro()
-                addFanBonus("NITRO", 130)
-            }
-            PowerUpType.SHIELD -> {
-                player.shieldTimer = 6.5f
-                audio.playShield()
-                addFanBonus("BOUCLIER", 90)
-            }
-            PowerUpType.REPAIR -> {
-                player.integrity = (player.integrity + player.maxIntegrity * 0.55f).coerceAtMost(player.maxIntegrity)
-                player.damageWobble = 0f
-                audio.playRepair()
-                addFanBonus("RÉPARATION", 100)
-                spawnBurst(track.worldPos(player.totalDistance, player.lateral, 1.2f), floatArrayOf(0f, 0.95f, 0.45f), 16)
-            }
-            PowerUpType.BARGE -> {
-                player.bargeFlash = 0.6f
-                val p = track.worldPos(player.totalDistance, player.lateral, 0.9f)
-                shockwavePos = p
-                shockwaveTimer = 0.55f
-                shockwaveColor = floatArrayOf(1f, 0.62f, 0f)
-                shakeIntensity = maxOf(shakeIntensity, 0.75f)
-                audio.playBarge()
-                var hits = 0
-                for (r in racers) {
-                    if (r.isPlayer) continue
-                    if (abs(r.totalDistance - player.totalDistance) < 30f) {
-                        applyDamage(r, 38f, pushLateral = if (r.lateral >= player.lateral) 0.62f else -0.62f, isWall = false)
-                        hits++
-                    }
-                }
-                if (hits > 0) addFanBonus("ONDE x$hits", 240 * hits)
-            }
-            PowerUpType.SHUNT -> {
-                val target = findTargetAhead(player)
-                projectiles.add(
-                    ProjectileEntity(
-                        ownerId = player.id,
-                        type = PowerUpType.SHUNT,
-                        totalDist = player.totalDistance + dir * 4f,
-                        lateral = player.lateral,
-                        dirSign = dir,
-                        speedMs = player.speedMs + 58f,
-                        life = 5.5f,
-                        targetId = if (dir > 0f) target?.id else null
-                    )
-                )
-                audio.playShunt()
-                addFanBonus("MISSILE", 100)
-            }
-            PowerUpType.BOLT -> {
-                projectiles.add(
-                    ProjectileEntity(
-                        ownerId = player.id,
-                        type = PowerUpType.BOLT,
-                        totalDist = player.totalDistance + dir * 4f,
-                        lateral = player.lateral,
-                        dirSign = dir,
-                        speedMs = player.speedMs + 95f,
-                        life = 3.0f
-                    )
-                )
-                audio.playBolt()
-            }
-            PowerUpType.MINE -> {
-                mines.add(
-                    MineEntity(
-                        ownerId = player.id,
-                        type = PowerUpType.MINE,
-                        totalDist = player.totalDistance - 4.5f,
-                        lateral = player.lateral,
-                        life = 28f
-                    )
-                )
-                audio.playMineDrop()
-                addFanBonus("MINE POSÉE", 80)
-            }
-            PowerUpType.SHOCK -> {
-                val leader = racers.filter { !it.isPlayer }.maxByOrNull { it.totalDistance }
-                val baseDist = (leader?.totalDistance ?: (player.totalDistance + 95f)) + 30f
-                for (lane in listOf(-0.6f, 0f, 0.6f)) {
-                    mines.add(MineEntity(player.id, PowerUpType.SHOCK, baseDist, lane, life = 14f))
-                }
-                audio.playEmpShock()
-                addFanBonus("ORAGE EMP", 190)
-            }
-        }
-
+        fireWeapon(player, slot.type, reverse = reverse)
         if (slot.charges > 1) {
             slots[idx] = slot.copy(charges = slot.charges - 1)
         } else {
             slots.removeAt(idx)
             activeSlotIndex = activeSlotIndex.coerceIn(0, (slots.size - 1).coerceAtLeast(0))
+        }
+    }
+
+    /** Shared aggressive weapon execution for both player and AI (zero cheating difference!). */
+    private fun fireWeapon(attacker: RacerEntity, type: PowerUpType, reverse: Boolean) {
+        val dir = if (reverse && type.canFireRear) -1f else 1f
+        val atkPos = Vec3(attacker.worldX, attacker.worldY + 1.15f, attacker.worldZ)
+        when (type) {
+            PowerUpType.ARC_VOLT -> {
+                val primary = racers
+                    .filter { it.id != attacker.id && !it.finished && it.wreckTimer <= 0f && !(it.isPlayer && isPlayerLockedOffline) }
+                    .filter { if (dir > 0f) it.totalDistance > attacker.totalDistance + 3f && it.totalDistance < attacker.totalDistance + 125f else it.totalDistance < attacker.totalDistance - 3f && it.totalDistance > attacker.totalDistance - 90f }
+                    .minByOrNull { abs(it.totalDistance - attacker.totalDistance) }
+
+                if (primary != null) {
+                    val pPos = Vec3(primary.worldX, primary.worldY + 1.15f, primary.worldZ)
+                    arcBeams.add(ArcBeamEntity(atkPos.x, atkPos.y, atkPos.z, pPos.x, pPos.y, pPos.z, 0.05f, 0.92f, 1.0f, 0.42f, 0.42f))
+                    spawnBurst(pPos, floatArrayOf(0.05f, 0.92f, 1.0f), 14)
+                    primary.stunTimer = maxOf(primary.stunTimer, 0.65f)
+                    primary.slowTimer = maxOf(primary.slowTimer, 1.8f)
+                    applyDamage(primary, 26f, pushLateral = (if (Random.nextBoolean()) 0.35f else -0.35f), isWall = false)
+
+                    val chained = racers
+                        .filter { it.id != attacker.id && it.id != primary.id && it.wreckTimer <= 0f && !(it.isPlayer && isPlayerLockedOffline) }
+                        .filter { abs(it.totalDistance - primary.totalDistance) < 28f }
+                        .take(2)
+                    for (ch in chained) {
+                        val cPos = Vec3(ch.worldX, ch.worldY + 1.15f, ch.worldZ)
+                        arcBeams.add(ArcBeamEntity(pPos.x, pPos.y, pPos.z, cPos.x, cPos.y, cPos.z, 0.45f, 0.72f, 1.0f, 0.38f, 0.38f))
+                        ch.slowTimer = maxOf(ch.slowTimer, 1.25f)
+                        applyDamage(ch, 16f, pushLateral = 0f, isWall = false)
+                    }
+                    if (attacker.isPlayer) {
+                        audio.playEmpShock()
+                        addFanBonus(if (chained.isNotEmpty()) "ARC CHAÎNE x${chained.size + 1} !" else "ARC ÉLECTRIQUE !", 190 * (chained.size + 1))
+                    }
+                } else {
+                    val fx = sin(attacker.headingRad) * dir
+                    val fz = cos(attacker.headingRad) * dir
+                    arcBeams.add(ArcBeamEntity(atkPos.x, atkPos.y, atkPos.z, atkPos.x + fx * 38f, atkPos.y, atkPos.z + fz * 38f, 0.05f, 0.92f, 1.0f, 0.25f, 0.25f))
+                    if (attacker.isPlayer) {
+                        audio.playBolt()
+                        addFanBonus("ARC TIRÉ", 0)
+                    }
+                }
+            }
+            PowerUpType.PLASMA_LANCE -> {
+                val target = if (dir > 0f) {
+                    racers.filter { it.id != attacker.id && it.wreckTimer <= 0f && it.totalDistance > attacker.totalDistance + 4f && it.totalDistance < attacker.totalDistance + 165f }
+                        .minByOrNull { it.totalDistance - attacker.totalDistance }
+                } else {
+                    racers.filter { it.id != attacker.id && it.wreckTimer <= 0f && it.totalDistance < attacker.totalDistance - 4f && it.totalDistance > attacker.totalDistance - 110f }
+                        .minByOrNull { attacker.totalDistance - it.totalDistance }
+                }
+                projectiles.add(
+                    ProjectileEntity(
+                        ownerId = attacker.id,
+                        type = PowerUpType.PLASMA_LANCE,
+                        totalDist = attacker.totalDistance + dir * 4.5f,
+                        lateral = attacker.lateral,
+                        dirSign = dir,
+                        speedMs = attacker.speedMs + 66f,
+                        life = 5.2f,
+                        targetId = target?.id
+                    )
+                )
+                if (attacker.isPlayer) {
+                    audio.playShunt()
+                    addFanBonus("PLASMA !", 120)
+                }
+            }
+            PowerUpType.VORTEX_SLAM -> {
+                attacker.bargeFlash = 0.7f
+                shockwavePos = Vec3(attacker.worldX, attacker.worldY + 0.85f, attacker.worldZ)
+                shockwaveTimer = 0.65f
+                shockwaveColor = floatArrayOf(0.70f, 0.35f, 1.0f)
+                var hits = 0
+                for (r in racers) {
+                    if (r.id == attacker.id || r.wreckTimer > 0f || (r.isPlayer && isPlayerLockedOffline)) continue
+                    if (abs(r.totalDistance - attacker.totalDistance) < 34f) {
+                        val rPos = Vec3(r.worldX, r.worldY + 1.15f, r.worldZ)
+                        arcBeams.add(ArcBeamEntity(atkPos.x, atkPos.y, atkPos.z, rPos.x, rPos.y, rPos.z, 0.76f, 0.38f, 1.0f, 0.45f, 0.45f))
+                        r.stunTimer = maxOf(r.stunTimer, 0.55f)
+                        applyDamage(r, 42f, pushLateral = if (r.lateral >= attacker.lateral) 0.78f else -0.78f, isWall = false)
+                        hits++
+                    }
+                }
+                if (attacker.isPlayer) {
+                    shakeIntensity = maxOf(shakeIntensity, 0.82f)
+                    audio.playBarge()
+                    if (hits > 0) addFanBonus("ONDE DE CHOC x$hits", 250 * hits)
+                    else addFanBonus("ONDE DE CHOC", 0)
+                }
+            }
+            PowerUpType.MAGMA_TRAP -> {
+                mines.add(
+                    MineEntity(
+                        ownerId = attacker.id,
+                        type = PowerUpType.MAGMA_TRAP,
+                        totalDist = attacker.totalDistance - 4.8f,
+                        lateral = attacker.lateral.coerceIn(-0.80f, 0.80f),
+                        life = 28f
+                    )
+                )
+                if (attacker.isPlayer) {
+                    audio.playMineDrop()
+                    addFanBonus("PIÈGE FEU POSÉ", 90)
+                }
+            }
+            PowerUpType.HYPER_SURGE -> {
+                attacker.nitroTimer = 3.2f * attacker.nitroBoostBonus
+                attacker.speedMs += 18f
+                shockwavePos = Vec3(attacker.worldX, attacker.worldY + 0.8f, attacker.worldZ)
+                shockwaveTimer = 0.40f
+                shockwaveColor = floatArrayOf(1.0f, 0.90f, 0.08f)
+                if (attacker.isPlayer) {
+                    shakeIntensity = maxOf(shakeIntensity, 0.58f)
+                    audio.playNitro()
+                    addFanBonus("SURCHARGE !", 140)
+                }
+            }
         }
     }
 
@@ -1109,8 +1283,9 @@ class RaceEngine(
         1 + racers.count { it.totalDistance > target.totalDistance }
 
     fun snapshot(): RaceHudSnapshot {
-        val threat = mines.any { it.ownerId != player.id && it.totalDist > player.totalDistance && it.totalDist - player.totalDistance < 45f } ||
-            projectiles.any { it.ownerId != player.id && abs(it.totalDist - player.totalDistance) < 55f }
+        val threat = mines.any { it.ownerId != player.id && it.totalDist > player.totalDistance && it.totalDist - player.totalDistance < 48f } ||
+            projectiles.any { it.ownerId != player.id && abs(it.totalDist - player.totalDistance) < 62f } ||
+            racers.any { !it.isPlayer && !it.finished && it.wreckTimer <= 0f && it.aiSlots.isNotEmpty() && (player.totalDistance - it.totalDistance) in 2f..52f }
         val minimap = racers.map { r ->
             val ratio = (modDist(r.totalDistance) / track.totalLength)
             val idx = (ratio * (track.minimapPoints.size - 1)).toInt().coerceIn(0, track.minimapPoints.lastIndex)
@@ -1225,75 +1400,50 @@ class RaceEngine(
     }
 
     /**
-     * Authentic Blur-style pack combat:
-     * AI rivals fight EVERY nearby car (other AI rivals AND the player!) — never ganging up solely on the player.
+     * FAIR combat AI (ZERO cheating!):
+     * Rivals start empty-handed, physically steer toward track pods, pick them up,
+     * and ONLY fire the exact weapons stored in their own aiSlots!
      */
     private fun updateAiCombat(r: RacerEntity, dt: Float) {
         if (!raceStarted || r.finished || r.wreckTimer > 0f) return
+        if (r.aiSlots.isEmpty()) return
         r.aiAttackCooldown -= dt
         if (r.aiAttackCooldown > 0f) return
 
-        // Pick closest living opponent (could be another AI rival OR the player!)
         val target = racers
             .filter { it.id != r.id && !it.finished && it.wreckTimer <= 0f && !(it.isPlayer && isPlayerLockedOffline) }
             .minByOrNull { abs(it.totalDistance - r.totalDistance) }
             ?: run {
-                r.aiAttackCooldown = 1.5f
+                r.aiAttackCooldown = 1.0f
                 return
             }
 
         val gapAhead = r.totalDistance - target.totalDistance // > 0 means attacker is ahead of target
         val latDiff = abs(r.lateral - target.lateral)
-        val alreadyBusy = projectiles.count { it.ownerId != player.id } >= 4
 
-        when {
-            // Side-by-side: blast a BARGE shockwave at the nearest neighbor (AI or player!)
-            abs(gapAhead) < 15f && latDiff < 0.72f -> {
-                r.aiAttackCooldown = 6.2f + Random.nextFloat() * 4.8f
-                r.bargeFlash = 0.55f
-                val p = Vec3(r.worldX, r.worldY + 0.9f, r.worldZ)
-                shockwavePos = p
-                shockwaveTimer = 0.45f
-                shockwaveColor = floatArrayOf(1f, 0.22f, 0.35f)
-                val pushDir = if (target.lateral >= r.lateral) 0.55f else -0.55f
-                applyDamage(target, 10f, pushLateral = pushDir, isWall = false)
-                if (target.isPlayer) addFanBonus("ONDE RIVALE !", 0)
-            }
-            // Behind target: fire homing SHUNT missile or fast BOLT at target (AI or player!)
-            gapAhead in -120f..-10f && !alreadyBusy -> {
-                r.aiAttackCooldown = 5.4f + Random.nextFloat() * 4.8f
-                val useMissile = Random.nextFloat() < 0.62f
-                projectiles.add(
-                    ProjectileEntity(
-                        ownerId = r.id,
-                        type = if (useMissile) PowerUpType.SHUNT else PowerUpType.BOLT,
-                        totalDist = r.totalDistance + 4.5f,
-                        lateral = r.lateral,
-                        dirSign = 1f,
-                        speedMs = r.speedMs + if (useMissile) 52f else 82f,
-                        life = if (useMissile) 4.8f else 2.8f,
-                        targetId = if (useMissile) target.id else null
-                    )
-                )
-            }
-            // Ahead of target: drop a MINE or EMP SHOCK trap in their lane!
-            gapAhead in 10f..70f && mines.count { it.ownerId != player.id } < 6 -> {
-                r.aiAttackCooldown = 6.0f + Random.nextFloat() * 5.0f
-                val dropType = if (Random.nextFloat() < 0.72f) PowerUpType.MINE else PowerUpType.SHOCK
-                mines.add(
-                    MineEntity(
-                        ownerId = r.id,
-                        type = dropType,
-                        totalDist = r.totalDistance - 4.5f,
-                        lateral = (target.lateral + (Random.nextFloat() - 0.5f) * 0.28f).coerceIn(-0.75f, 0.75f),
-                        life = 18f
-                    )
-                )
-            }
-            else -> {
-                r.aiAttackCooldown = 1.4f
+        // Choose a held weapon that matches the tactical situation!
+        val chosenIdx = r.aiSlots.indexOfFirst { slot ->
+            when (slot.type) {
+                PowerUpType.VORTEX_SLAM -> abs(gapAhead) < 28f
+                PowerUpType.HYPER_SURGE -> true
+                PowerUpType.MAGMA_TRAP -> gapAhead in 8f..75f
+                PowerUpType.ARC_VOLT -> gapAhead in -115f..-6f || gapAhead in 6f..75f
+                PowerUpType.PLASMA_LANCE -> gapAhead in -145f..-8f || gapAhead in 8f..85f
             }
         }
+        if (chosenIdx < 0) {
+            r.aiAttackCooldown = 0.7f
+            return
+        }
+        val slot = r.aiSlots[chosenIdx]
+        val fireReverse = slot.type.canFireRear && gapAhead > 6f
+        fireWeapon(r, slot.type, reverse = fireReverse)
+        if (slot.charges > 1) {
+            r.aiSlots[chosenIdx] = slot.copy(charges = slot.charges - 1)
+        } else {
+            r.aiSlots.removeAt(chosenIdx)
+        }
+        r.aiAttackCooldown = if (latDiff < 0.5f) 1.6f + Random.nextFloat() * 1.4f else 2.4f + Random.nextFloat() * 2.0f
     }
 
     /**
@@ -1376,15 +1526,22 @@ class RaceEngine(
                             b.speedMs = sqrt(b.velX * b.velX + b.velZ * b.velZ)
                         }
 
-                        if (a.lastHitCooldown <= 0f && b.lastHitCooldown <= 0f && -vn > 2.6f) {
-                            val relDmg = 1.8f + (-vn) * 0.16f
-                            applyDamage(a, relDmg * 0.7f, pushLateral = 0f, isWall = true)
-                            applyDamage(b, relDmg, pushLateral = 0f, isWall = true)
+                        if (a.lastHitCooldown <= 0f && b.lastHitCooldown <= 0f && (-vn > 2.6f || a.nitroTimer > 0f || b.nitroTimer > 0f)) {
+                            val aRam = a.nitroTimer > 0f
+                            val bRam = b.nitroTimer > 0f
+                            val relDmg = 1.8f + (-vn).coerceAtLeast(0f) * 0.16f
+                            applyDamage(a, if (bRam) 28f else relDmg * 0.7f, pushLateral = if (bRam) -0.55f else 0f, isWall = !bRam)
+                            applyDamage(b, if (aRam) 28f else relDmg, pushLateral = if (aRam) 0.55f else 0f, isWall = !aRam)
+                            if (aRam || bRam) {
+                                arcBeams.add(ArcBeamEntity(a.worldX, a.worldY + 1f, a.worldZ, b.worldX, b.worldY + 1f, b.worldZ, 1f, 0.90f, 0.16f, 0.28f, 0.28f))
+                                if (a.isPlayer && aRam) addFanBonus("IMPACT SURCHARGE !", 180)
+                                if (b.isPlayer && bRam) addFanBonus("IMPACT SURCHARGE !", 180)
+                            }
                             a.lastHitCooldown = 0.55f
                             b.lastHitCooldown = 0.55f
-                            spawnSparkBurst(Vec3(contactX, (a.worldY + b.worldY) * 0.5f + 0.65f, contactZ), 8)
+                            spawnSparkBurst(Vec3(contactX, (a.worldY + b.worldY) * 0.5f + 0.65f, contactZ), if (aRam || bRam) 14 else 8)
                             if (a.isPlayer || b.isPlayer) {
-                                shakeIntensity = maxOf(shakeIntensity, ((-vn) * 0.04f).coerceIn(0.18f, 0.52f))
+                                shakeIntensity = maxOf(shakeIntensity, if (aRam || bRam) 0.72f else ((-vn) * 0.04f).coerceIn(0.18f, 0.52f))
                                 audio.playImpact()
                             }
                         }
@@ -1407,11 +1564,13 @@ class RaceEngine(
             var hit = false
             for (r in racers) {
                 if (r.id == pr.ownerId || r.wreckTimer > 0f) continue
-                if (abs(r.totalDistance - pr.totalDist) < 6.0f && abs(r.lateral - pr.lateral) < 0.32f) {
-                    val dmg = if (pr.type == PowerUpType.SHUNT) 22f else 12f
-                    applyDamage(r, dmg, pushLateral = (Random.nextFloat() - 0.5f) * 0.8f, isWall = false)
+                if (abs(r.totalDistance - pr.totalDist) < 6.4f && abs(r.lateral - pr.lateral) < 0.34f) {
+                    val dmg = if (pr.type == PowerUpType.PLASMA_LANCE) 34f else 18f
+                    r.burnTimer = maxOf(r.burnTimer, 2.0f)
+                    spawnFireExplosion(Vec3(r.worldX, r.worldY + 0.9f, r.worldZ), scale = 0.85f)
+                    applyDamage(r, dmg, pushLateral = (Random.nextFloat() - 0.5f) * 0.9f, isWall = false)
                     if (pr.ownerId == player.id) {
-                        addFanBonus(if (pr.type == PowerUpType.SHUNT) "IMPACT MISSILE" else "TOUCHE!", 190)
+                        addFanBonus("IMPACT PLASMA !", 220)
                     }
                     hit = true
                     break
@@ -1430,16 +1589,27 @@ class RaceEngine(
             for (r in racers) {
                 if (r.wreckTimer > 0f) continue
                 if (r.id == m.ownerId && m.life > 25f) continue
-                if (abs(r.totalDistance - m.totalDist) < 4.6f && abs(r.lateral - m.lateral) < 0.28f) {
-                    applyDamage(r, if (m.type == PowerUpType.SHOCK) 15f else 20f, pushLateral = 0f, isWall = false)
+                if (abs(r.totalDistance - m.totalDist) < 4.9f && abs(r.lateral - m.lateral) < 0.32f) {
+                    r.burnTimer = maxOf(r.burnTimer, 2.8f)
+                    spawnFireExplosion(Vec3(r.worldX, r.worldY + 0.85f, r.worldZ), scale = 1.0f)
+                    applyDamage(r, 32f, pushLateral = (Random.nextFloat() - 0.5f) * 0.65f, isWall = false)
                     if (m.ownerId == player.id && !r.isPlayer) {
-                        addFanBonus(if (m.type == PowerUpType.SHOCK) "ZAP EMP!" else "MINE!", 230)
+                        addFanBonus("BRÛLURE MAGMA !", 240)
                     }
                     detonated = true
                     break
                 }
             }
             if (detonated || m.life <= 0f) it.remove()
+        }
+    }
+
+    private fun updateArcBeams(dt: Float) {
+        val it = arcBeams.iterator()
+        while (it.hasNext()) {
+            val ab = it.next()
+            ab.life -= dt
+            if (ab.life <= 0f) it.remove()
         }
     }
 
@@ -1461,13 +1631,13 @@ class RaceEngine(
             val shoveM = pushLateral * 4.5f
             r.velX += flatRight.x * shoveM * 2.2f
             r.velZ += flatRight.z * shoveM * 2.2f
-            r.worldX += flatRight.x * shoveM * 0.4f
-            r.worldZ += flatRight.z * shoveM * 0.4f
+            r.worldX += flatRight.x * shoveM * 0.35f
+            r.worldZ += flatRight.z * shoveM * 0.35f
             r.lateral = (r.lateral + pushLateral).coerceIn(-0.90f, 0.90f)
             shockwavePos = p
             shockwaveTimer = 0.36f
-            shockwaveColor = floatArrayOf(1f, 0.16f, 0.45f)
-            spawnBurst(p, floatArrayOf(1f, 0.42f, 0.15f), 12)
+            shockwaveColor = floatArrayOf(1f, 0.32f, 0.12f)
+            spawnBurst(p, floatArrayOf(1f, 0.45f, 0.12f), 14)
         }
 
         if (r.isPlayer) {
@@ -1477,23 +1647,105 @@ class RaceEngine(
                 audio.playImpact()
             }
         }
-        // WRECK explosion at 0 HP!
+        // TRUE FIERY EXPLOSION at 0 HP (layered fireballs, thick rising smoke, embers, tumble)!
         if (r.integrity <= 0f && r.wreckTimer <= 0f) {
-            r.wreckTimer = 1.65f
-            spawnBurst(p, floatArrayOf(1f, 0.42f, 0.08f), 28)
+            r.wreckTimer = 1.95f
+            r.burnTimer = 2.2f
+            r.wreckSpinSeed = if (Random.nextBoolean()) 1f else -1f
+            spawnFireExplosion(p, scale = 1.45f)
             shockwavePos = p
-            shockwaveTimer = 0.55f
-            shockwaveColor = floatArrayOf(1f, 0.45f, 0.05f)
+            shockwaveTimer = 0.72f
+            shockwaveColor = floatArrayOf(1f, 0.50f, 0.06f)
             if (r.isPlayer) {
                 shakeIntensity = 1.0f
                 impactFlash = 0.95f
                 audio.playTakedown()
-                addFanBonus("CARCASSE !", 0)
+                addFanBonus("EXPLOSION !", 0)
             } else {
                 takedowns++
                 audio.playTakedown()
-                addFanBonus("DESTRUCTION !", 450)
+                addFanBonus("EXPLOSION RIVALE !", 450)
             }
+        }
+    }
+
+    private fun spawnFireExplosion(pos: Vec3, scale: Float = 1.0f) {
+        val room = (340 - particles.size).coerceAtLeast(0)
+        if (room <= 0) return
+        val fireCount = minOf((22 * scale).toInt(), room / 2)
+        val smokeCount = minOf((16 * scale).toInt(), room / 3)
+        val sparkCount = minOf((18 * scale).toInt(), room - fireCount - smokeCount).coerceAtLeast(0)
+
+        // Bright white-gold core + orange/red layered fireball puffs
+        repeat(fireCount) { i ->
+            val ang = Random.nextFloat() * 2f * PI.toFloat()
+            val spd = (1.5f + Random.nextFloat() * 8.5f) * scale
+            val hot = i < fireCount / 3
+            particles.add(
+                ParticleEntity(
+                    x = pos.x + (Random.nextFloat() - 0.5f) * 1.1f * scale,
+                    y = pos.y + (Random.nextFloat() - 0.2f) * 0.9f * scale,
+                    z = pos.z + (Random.nextFloat() - 0.5f) * 1.1f * scale,
+                    vx = cos(ang) * spd,
+                    vy = (1.8f + Random.nextFloat() * 6.0f) * scale,
+                    vz = sin(ang) * spd,
+                    r = 1.0f,
+                    g = if (hot) 0.90f else 0.28f + Random.nextFloat() * 0.34f,
+                    b = if (hot) 0.38f else 0.04f,
+                    size = (1.1f + Random.nextFloat() * 0.95f) * scale,
+                    life = 0.42f + Random.nextFloat() * 0.34f,
+                    maxLife = 0.76f,
+                    gravity = -2.2f,
+                    kind = 1,
+                    alpha = 0.95f,
+                    growRate = 2.8f * scale
+                )
+            )
+        }
+        // Thick rising billowing dark charcoal smoke plumes
+        repeat(smokeCount) {
+            val ang = Random.nextFloat() * 2f * PI.toFloat()
+            val spd = (1.0f + Random.nextFloat() * 5.0f) * scale
+            val shade = 0.10f + Random.nextFloat() * 0.14f
+            particles.add(
+                ParticleEntity(
+                    x = pos.x + (Random.nextFloat() - 0.5f) * 1.5f * scale,
+                    y = pos.y + 0.5f + Random.nextFloat() * 1.1f * scale,
+                    z = pos.z + (Random.nextFloat() - 0.5f) * 1.5f * scale,
+                    vx = cos(ang) * spd,
+                    vy = (2.8f + Random.nextFloat() * 4.5f) * scale,
+                    vz = sin(ang) * spd,
+                    r = shade, g = shade, b = shade + 0.02f,
+                    size = (1.6f + Random.nextFloat() * 1.1f) * scale,
+                    life = 1.35f + Random.nextFloat() * 0.75f,
+                    maxLife = 2.1f,
+                    gravity = -1.6f,
+                    kind = 0,
+                    alpha = 0.68f,
+                    growRate = 2.6f * scale
+                )
+            )
+        }
+        // Incandescent flying metal debris sparks
+        repeat(sparkCount) {
+            val ang = Random.nextFloat() * 2f * PI.toFloat()
+            val spd = (7f + Random.nextFloat() * 16f) * scale
+            particles.add(
+                ParticleEntity(
+                    x = pos.x, y = pos.y + 0.4f, z = pos.z,
+                    vx = cos(ang) * spd,
+                    vy = (4f + Random.nextFloat() * 10f) * scale,
+                    vz = sin(ang) * spd,
+                    r = 1.0f, g = 0.76f + Random.nextFloat() * 0.22f, b = 0.18f,
+                    size = 0.26f * scale,
+                    life = 0.42f + Random.nextFloat() * 0.30f,
+                    maxLife = 0.72f,
+                    gravity = 16f,
+                    kind = 2,
+                    alpha = 0.98f,
+                    growRate = 0f
+                )
+            )
         }
     }
 

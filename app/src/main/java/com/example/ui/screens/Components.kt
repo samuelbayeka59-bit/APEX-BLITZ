@@ -320,17 +320,14 @@ fun ApexLandscapeNavRail(
 }
 
 fun powerUpIcon(type: PowerUpType): ImageVector = when (type) {
-    PowerUpType.NITRO -> Icons.Filled.Speed
-    PowerUpType.SHUNT -> Icons.Filled.Whatshot
-    PowerUpType.BOLT -> Icons.Filled.Bolt
-    PowerUpType.BARGE -> Icons.Filled.Star
-    PowerUpType.MINE -> Icons.Filled.Whatshot
-    PowerUpType.SHIELD -> Icons.Filled.Shield
-    PowerUpType.REPAIR -> Icons.Filled.Build
-    PowerUpType.SHOCK -> Icons.Filled.Bolt
+    PowerUpType.ARC_VOLT -> Icons.Filled.Bolt
+    PowerUpType.PLASMA_LANCE -> Icons.Filled.Whatshot
+    PowerUpType.VORTEX_SLAM -> Icons.Filled.Star
+    PowerUpType.MAGMA_TRAP -> Icons.Filled.Whatshot
+    PowerUpType.HYPER_SURGE -> Icons.Filled.Speed
 }
 
-/** Custom illustrated glowing glyph for each of the 8 combat power-ups. */
+/** Custom illustrated glowing glyph for each of the 5 original Apex Blitz combat weapons. */
 @Composable
 fun PowerUpGlyphCanvas(
     type: PowerUpType,
@@ -343,127 +340,90 @@ fun PowerUpGlyphCanvas(
         val cx = w * 0.5f
         val cy = h * 0.5f
         when (type) {
-            PowerUpType.NITRO -> {
-                // Flame / jet boost icon
-                val outer = Path().apply {
-                    moveTo(cx, h * 0.08f)
-                    cubicTo(w * 0.90f, h * 0.42f, w * 0.85f, h * 0.85f, cx, h * 0.94f)
-                    cubicTo(w * 0.15f, h * 0.85f, w * 0.10f, h * 0.42f, cx, h * 0.08f)
-                    close()
+            PowerUpType.ARC_VOLT -> {
+                // Twin high-voltage crackling electric arcs converging to a hot core
+                val leftArc = Path().apply {
+                    moveTo(w * 0.28f, h * 0.08f)
+                    lineTo(w * 0.14f, h * 0.48f)
+                    lineTo(w * 0.42f, h * 0.48f)
+                    lineTo(w * 0.24f, h * 0.92f)
                 }
-                drawPath(outer, color = accent)
-                val inner = Path().apply {
-                    moveTo(cx, h * 0.34f)
-                    cubicTo(w * 0.72f, h * 0.56f, w * 0.68f, h * 0.82f, cx, h * 0.90f)
-                    cubicTo(w * 0.32f, h * 0.82f, w * 0.28f, h * 0.56f, cx, h * 0.34f)
-                    close()
+                val rightArc = Path().apply {
+                    moveTo(w * 0.72f, h * 0.08f)
+                    lineTo(w * 0.58f, h * 0.48f)
+                    lineTo(w * 0.86f, h * 0.48f)
+                    lineTo(w * 0.68f, h * 0.92f)
                 }
-                drawPath(inner, color = Color(0xFFFFEA00))
+                drawPath(leftArc, color = accent, style = Stroke(width = w * 0.11f, cap = StrokeCap.Round))
+                drawPath(rightArc, color = accent, style = Stroke(width = w * 0.11f, cap = StrokeCap.Round))
+                drawPath(leftArc, color = Color.White, style = Stroke(width = w * 0.05f, cap = StrokeCap.Round))
+                drawPath(rightArc, color = Color.White, style = Stroke(width = w * 0.05f, cap = StrokeCap.Round))
+                drawCircle(color = Color.White, radius = w * 0.11f, center = Offset(cx, cy))
             }
-            PowerUpType.SHUNT -> {
-                // Homing missile pointing up-right with fins & flame
-                val body = Path().apply {
-                    moveTo(cx, h * 0.08f)
-                    lineTo(w * 0.66f, h * 0.36f)
-                    lineTo(w * 0.64f, h * 0.72f)
-                    lineTo(w * 0.84f, h * 0.84f)
-                    lineTo(w * 0.62f, h * 0.84f)
-                    lineTo(w * 0.38f, h * 0.84f)
-                    lineTo(w * 0.16f, h * 0.84f)
-                    lineTo(w * 0.36f, h * 0.72f)
-                    lineTo(w * 0.34f, h * 0.36f)
+            PowerUpType.PLASMA_LANCE -> {
+                // Blazing spearhead plasma orb with trailing energy wings
+                val lance = Path().apply {
+                    moveTo(cx, h * 0.06f)
+                    lineTo(w * 0.80f, h * 0.52f)
+                    lineTo(cx, h * 0.40f)
+                    lineTo(w * 0.20f, h * 0.52f)
                     close()
                 }
-                drawPath(body, color = Color.White)
-                val nose = Path().apply {
-                    moveTo(cx, h * 0.08f)
-                    lineTo(w * 0.66f, h * 0.36f)
-                    lineTo(w * 0.34f, h * 0.36f)
-                    close()
-                }
-                drawPath(nose, color = accent)
-                drawCircle(color = Color(0xFFFFB300), radius = w * 0.13f, center = Offset(cx, h * 0.90f))
+                drawPath(lance, color = accent)
+                drawCircle(color = accent.copy(alpha = 0.75f), radius = w * 0.24f, center = Offset(cx, h * 0.66f))
+                drawCircle(color = Color(0xFFFFEA00), radius = w * 0.13f, center = Offset(cx, h * 0.66f))
+                drawCircle(color = Color.White, radius = w * 0.07f, center = Offset(cx, h * 0.62f))
             }
-            PowerUpType.BOLT -> {
-                // Classic jagged lightning bolt
-                val bolt = Path().apply {
-                    moveTo(w * 0.62f, h * 0.06f)
-                    lineTo(w * 0.20f, h * 0.54f)
-                    lineTo(w * 0.48f, h * 0.54f)
-                    lineTo(w * 0.34f, h * 0.94f)
-                    lineTo(w * 0.80f, h * 0.42f)
-                    lineTo(w * 0.52f, h * 0.42f)
-                    close()
-                }
-                drawPath(bolt, color = accent)
-                drawPath(bolt, color = Color.White, style = Stroke(width = w * 0.06f))
-            }
-            PowerUpType.BARGE -> {
-                // Shockwave blast rings
-                drawCircle(color = accent, radius = w * 0.44f, style = Stroke(width = w * 0.08f))
-                drawCircle(color = accent.copy(alpha = 0.8f), radius = w * 0.28f, style = Stroke(width = w * 0.07f))
-                drawCircle(color = Color(0xFFFFEA00), radius = w * 0.14f)
-            }
-            PowerUpType.MINE -> {
-                // Spiked naval mine
-                val r = w * 0.26f
-                for (i in 0 until 8) {
-                    val ang = (i.toFloat() / 8f) * 2f * PI.toFloat()
+            PowerUpType.VORTEX_SLAM -> {
+                // Expanding electric vortex shock rings + lightning core
+                drawCircle(color = accent, radius = w * 0.44f, style = Stroke(width = w * 0.09f))
+                drawCircle(color = Color(0xFF00E5FF), radius = w * 0.28f, style = Stroke(width = w * 0.07f))
+                for (i in 0 until 4) {
+                    val ang = (i * 0.5f + 0.25f) * PI.toFloat()
                     drawLine(
-                        color = accent,
-                        start = Offset(cx + cos(ang) * r * 0.8f, cy + sin(ang) * r * 0.8f),
+                        color = Color.White,
+                        start = Offset(cx + cos(ang) * w * 0.12f, cy + sin(ang) * h * 0.12f),
                         end = Offset(cx + cos(ang) * w * 0.46f, cy + sin(ang) * h * 0.46f),
-                        strokeWidth = w * 0.09f,
+                        strokeWidth = w * 0.07f,
                         cap = StrokeCap.Round
                     )
                 }
-                drawCircle(color = Color(0xFF1F161D), radius = r)
-                drawCircle(color = accent, radius = r, style = Stroke(width = w * 0.06f))
-                drawCircle(color = Color(0xFFFFEA00), radius = w * 0.08f)
+                drawCircle(color = Color.White, radius = w * 0.12f)
             }
-            PowerUpType.SHIELD -> {
-                // Iconic heraldic shield dome
-                val shield = Path().apply {
+            PowerUpType.MAGMA_TRAP -> {
+                // Molten fire bomb trap with bright flame crown
+                val flame = Path().apply {
                     moveTo(cx, h * 0.08f)
-                    lineTo(w * 0.86f, h * 0.22f)
-                    lineTo(w * 0.80f, h * 0.62f)
-                    lineTo(cx, h * 0.94f)
-                    lineTo(w * 0.20f, h * 0.62f)
-                    lineTo(w * 0.14f, h * 0.22f)
+                    cubicTo(w * 0.84f, h * 0.36f, w * 0.88f, h * 0.78f, cx, h * 0.90f)
+                    cubicTo(w * 0.12f, h * 0.78f, w * 0.16f, h * 0.36f, cx, h * 0.08f)
                     close()
                 }
-                drawPath(shield, color = accent.copy(alpha = 0.88f))
-                drawPath(shield, color = Color.White, style = Stroke(width = w * 0.07f))
+                drawPath(flame, color = accent)
+                drawCircle(color = Color(0xFF2B1208), radius = w * 0.23f, center = Offset(cx, h * 0.68f))
+                drawCircle(color = Color(0xFFFFEA00), radius = w * 0.14f, center = Offset(cx, h * 0.68f))
             }
-            PowerUpType.REPAIR -> {
-                // Bold medical repair cross
-                val bar = w * 0.28f
-                drawRoundRect(
-                    color = accent,
-                    topLeft = Offset(cx - bar * 0.5f, h * 0.10f),
-                    size = Size(bar, h * 0.80f),
-                    cornerRadius = CornerRadius(4f, 4f)
-                )
-                drawRoundRect(
-                    color = accent,
-                    topLeft = Offset(w * 0.10f, cy - bar * 0.5f),
-                    size = Size(w * 0.80f, bar),
-                    cornerRadius = CornerRadius(4f, 4f)
-                )
-            }
-            PowerUpType.SHOCK -> {
-                // EMP storm orb + tilted orbits
-                drawCircle(color = accent.copy(alpha = 0.85f), radius = w * 0.42f, style = Stroke(width = w * 0.07f))
-                val zap = Path().apply {
-                    moveTo(w * 0.58f, h * 0.18f)
-                    lineTo(w * 0.34f, h * 0.52f)
-                    lineTo(w * 0.54f, h * 0.52f)
-                    lineTo(w * 0.42f, h * 0.82f)
-                    lineTo(w * 0.68f, h * 0.46f)
-                    lineTo(w * 0.48f, h * 0.46f)
+            PowerUpType.HYPER_SURGE -> {
+                // Aggressive twin turbo chevron ram icon
+                val topChev = Path().apply {
+                    moveTo(w * 0.16f, h * 0.46f)
+                    lineTo(cx, h * 0.12f)
+                    lineTo(w * 0.84f, h * 0.46f)
+                    lineTo(w * 0.70f, h * 0.56f)
+                    lineTo(cx, h * 0.32f)
+                    lineTo(w * 0.30f, h * 0.56f)
                     close()
                 }
-                drawPath(zap, color = Color.White)
+                val botChev = Path().apply {
+                    moveTo(w * 0.18f, h * 0.82f)
+                    lineTo(cx, h * 0.48f)
+                    lineTo(w * 0.82f, h * 0.82f)
+                    lineTo(w * 0.68f, h * 0.92f)
+                    lineTo(cx, h * 0.68f)
+                    lineTo(w * 0.32f, h * 0.92f)
+                    close()
+                }
+                drawPath(topChev, color = accent)
+                drawPath(botChev, color = Color.White)
             }
         }
     }

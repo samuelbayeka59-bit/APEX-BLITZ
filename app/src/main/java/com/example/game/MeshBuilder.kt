@@ -1355,8 +1355,7 @@ object MeshBuilder {
     }
 
     /**
-     * 8 DISTINCT, RECOGNIZABLE 3D POWER-UP EMBLEM MESHES!
-     * No more boring identical diamonds!
+     * 5 DISTINCT, ORIGINAL 3D APEX BLITZ COMBAT WEAPON EMBLEM MESHES!
      */
     fun buildPowerUpMesh(type: PowerUpType): GlMesh {
         val acc = MeshAccumulator()
@@ -1364,74 +1363,48 @@ object MeshBuilder {
         val r = rgb[0]; val g = rgb[1]; val b = rgb[2]
 
         when (type) {
-            PowerUpType.NITRO -> {
-                // Sleek 3D rocket flame / twin jet booster chevron pointing UP
-                acc.cylinderY(0f, -0.45f, 0f, 0.42f, 0.58f, 0.95f, 10, 0.18f, 0.26f, 0.36f, 1f, -0.4f)
-                acc.cylinderY(0f, 0.50f, 0f, 0.58f, 0.04f, 0.72f, 10, r, g, b, 1f, 1f)
-                // Bright flame plume below
-                acc.cylinderY(0f, -1.25f, 0f, 0.04f, 0.38f, 0.85f, 8, 1f, 0.85f, 0.2f, 1f, 1f)
-                // Side fins
-                acc.box(-0.56f, -0.15f, 0f, 0.32f, 0.52f, 0.12f, r, g, b, 1f, 1f)
-                acc.box(0.56f, -0.15f, 0f, 0.32f, 0.52f, 0.12f, r, g, b, 1f, 1f)
+            PowerUpType.ARC_VOLT -> {
+                // Twin high-voltage Tesla coils with crackling energy arc core
+                acc.cylinderY(-0.56f, -0.35f, 0f, 0.22f, 0.14f, 1.35f, 8, 0.18f, 0.26f, 0.36f, 1f, -0.3f)
+                acc.cylinderY(0.56f, -0.35f, 0f, 0.22f, 0.14f, 1.35f, 8, 0.18f, 0.26f, 0.36f, 1f, -0.3f)
+                acc.sphere(-0.56f, 0.85f, 0f, 0.26f, 8, 6, r, g, b, 1f, 1f)
+                acc.sphere(0.56f, 0.85f, 0f, 0.26f, 8, 6, r, g, b, 1f, 1f)
+                acc.box(0f, 0.55f, 0f, 1.05f, 0.18f, 0.18f, 1f, 1f, 1f, 1f, 1f)
+                acc.box(0f, 0.15f, 0f, 0.85f, 0.16f, 0.16f, r, g, b, 1f, 1f)
             }
-            PowerUpType.SHUNT -> {
-                // Aggressive 3D homing missile with red warhead & 4 fins
-                acc.cylinderZ(0f, 0f, -0.1f, 0.32f, 0.32f, 1.55f, 10, 0.92f, 0.94f, 0.98f, 1f, 0.3f)
-                acc.cylinderZ(0f, 0f, 0.98f, 0.32f, 0.02f, 0.70f, 10, r, g, b, 1f, 1f)
-                acc.box(0f, 0f, -0.78f, 1.25f, 0.08f, 0.42f, r, g, b, 1f, 1f)
-                acc.box(0f, 0f, -0.78f, 0.08f, 1.25f, 0.42f, r, g, b, 1f, 1f)
+            PowerUpType.PLASMA_LANCE -> {
+                // Glowing crimson plasma orb framed by spearhead blades
+                acc.sphere(0f, 0f, 0f, 0.56f, 10, 6, r, g, b, 1f, 1f)
+                acc.sphere(0f, 0f, 0f, 0.36f, 8, 5, 1f, 0.92f, 0.32f, 1f, 1f)
+                acc.cylinderZ(0f, 0f, 0.72f, 0.30f, 0.03f, 0.95f, 8, r, g, b, 1f, 1f)
+                acc.box(0f, 0f, -0.35f, 1.55f, 0.10f, 0.38f, 0.92f, 0.96f, 1f, 1f, 0.65f)
             }
-            PowerUpType.BOLT -> {
-                // Classic jagged 3D lightning bolt!
-                acc.quad(Vec3(-0.35f, 1.20f, 0.12f), Vec3(0.45f, 1.20f, 0.12f), Vec3(0.05f, 0.12f, 0.12f), Vec3(-0.58f, 0.12f, 0.12f), r, g, b, 1f, 1f)
-                acc.quad(Vec3(-0.35f, 1.20f, -0.12f), Vec3(-0.58f, 0.12f, -0.12f), Vec3(0.05f, 0.12f, -0.12f), Vec3(0.45f, 1.20f, -0.12f), r, g, b, 1f, 1f)
-                acc.box(-0.08f, 0.65f, 0f, 0.62f, 1.05f, 0.24f, r, g, b, 1f, 1f)
-                acc.quad(Vec3(-0.05f, 0.28f, 0.12f), Vec3(0.62f, 0.28f, 0.12f), Vec3(-0.28f, -1.25f, 0.12f), Vec3(-0.42f, -1.25f, 0.12f), 1f, 0.95f, 1f, 1f, 1f)
-                acc.box(0.08f, -0.25f, 0f, 0.42f, 1.05f, 0.24f, 1f, 0.95f, 1f, 1f, 1f)
-            }
-            PowerUpType.BARGE -> {
-                // Explosive plasma core surrounded by 2 perpendicular shock rings
-                acc.sphere(0f, 0f, 0f, 0.56f, 10, 6, 1f, 0.72f, 0.12f, 1f, 1f)
+            PowerUpType.VORTEX_SLAM -> {
+                // Electric violet shockwave ring + orbiting discharge spikes
+                acc.sphere(0f, 0f, 0f, 0.42f, 10, 6, 1f, 1f, 1f, 1f, 1f)
                 for (i in 0 until 8) {
                     val ang = (i.toFloat() / 8f) * 2f * PI.toFloat()
-                    acc.box(cos(ang) * 0.95f, 0f, sin(ang) * 0.95f, 0.34f, 0.18f, 0.34f, r, g, b, 1f, 1f)
-                    acc.box(cos(ang) * 0.78f, sin(ang) * 0.78f, 0f, 0.24f, 0.24f, 0.24f, 1f, 0.92f, 0.45f, 1f, 1f)
+                    acc.box(cos(ang) * 0.92f, 0f, sin(ang) * 0.92f, 0.30f, 0.24f, 0.30f, r, g, b, 1f, 1f)
+                    acc.box(cos(ang) * 0.70f, sin(ang) * 0.70f, 0f, 0.20f, 0.20f, 0.20f, 0f, 0.92f, 1f, 1f, 1f)
                 }
             }
-            PowerUpType.MINE -> {
-                // Spiked naval mine sphere!
-                acc.sphere(0f, 0f, 0f, 0.62f, 10, 6, 0.18f, 0.10f, 0.12f, 1f, 0.1f)
-                val dirs = listOf(
-                    Vec3(1f, 0f, 0f), Vec3(-1f, 0f, 0f),
-                    Vec3(0f, 1f, 0f), Vec3(0f, -1f, 0f),
-                    Vec3(0f, 0f, 1f), Vec3(0f, 0f, -1f),
-                    Vec3(0.7f, 0.7f, 0f), Vec3(-0.7f, 0.7f, 0f),
-                    Vec3(0f, 0.7f, 0.7f), Vec3(0f, 0.7f, -0.7f)
-                )
-                for (d in dirs) {
-                    acc.box(d.x * 0.76f, d.y * 0.76f, d.z * 0.76f, 0.26f, 0.26f, 0.26f, r, g, b, 1f, 1f)
+            PowerUpType.MAGMA_TRAP -> {
+                // Molten armored fire canister with blazing crown
+                acc.cylinderY(0f, -0.45f, 0f, 0.56f, 0.64f, 0.72f, 10, 0.22f, 0.14f, 0.10f, 1f, 0.1f)
+                acc.sphere(0f, 0.25f, 0f, 0.52f, 10, 6, r, g, b, 1f, 1f)
+                acc.cylinderY(0f, 0.55f, 0f, 0.44f, 0.04f, 0.95f, 8, 1f, 0.90f, 0.18f, 1f, 1f)
+                for (i in 0 until 4) {
+                    val ang = (i.toFloat() / 4f) * 2f * PI.toFloat()
+                    acc.box(cos(ang) * 0.68f, -0.10f, sin(ang) * 0.68f, 0.22f, 0.55f, 0.22f, r, g, b, 1f, 1f)
                 }
             }
-            PowerUpType.SHIELD -> {
-                // Thick iconic 3D heraldic shield crest
-                acc.box(0f, 0.35f, 0f, 1.30f, 0.95f, 0.28f, r, g, b, 0.95f, 0.95f)
-                acc.taperedBox(0f, -0.95f, 0f, 0.24f, 1.30f, 0.90f, 0.24f, 0.28f, 0f, r, g, b, 0.95f, 0.95f)
-                acc.box(0f, 0.12f, 0.16f, 0.80f, 0.80f, 0.10f, 1f, 1f, 1f, 1f, 1f)
-            }
-            PowerUpType.REPAIR -> {
-                // Bold 3D glowing emerald medical cross
-                acc.box(0f, 0f, 0f, 0.56f, 1.75f, 0.42f, r, g, b, 1f, 1f)
-                acc.box(0f, 0f, 0f, 1.75f, 0.56f, 0.42f, r, g, b, 1f, 1f)
-                acc.box(0f, 0f, 0.23f, 0.34f, 1.35f, 0.08f, 0.85f, 1f, 0.92f, 1f, 1f)
-                acc.box(0f, 0f, 0.23f, 1.35f, 0.34f, 0.08f, 0.85f, 1f, 0.92f, 1f, 1f)
-            }
-            PowerUpType.SHOCK -> {
-                // Electric Tesla EMP storm core + orbiting zap nodes
-                acc.sphere(0f, 0f, 0f, 0.46f, 10, 6, 1f, 0.98f, 0.45f, 1f, 1f)
-                for (i in 0 until 6) {
-                    val a = (i.toFloat() / 6f) * 2f * PI.toFloat()
-                    acc.box(cos(a) * 0.96f, sin(a * 2f) * 0.32f, sin(a) * 0.96f, 0.28f, 0.58f, 0.28f, r, g, b, 1f, 1f)
-                }
+            PowerUpType.HYPER_SURGE -> {
+                // Aggressive twin neon-gold turbo ram chevrons
+                acc.cylinderZ(0f, -0.25f, 0f, 0.36f, 0.48f, 1.35f, 10, 0.18f, 0.20f, 0.26f, 1f, -0.2f)
+                acc.cylinderZ(0f, -0.25f, 0.90f, 0.48f, 0.05f, 0.85f, 10, r, g, b, 1f, 1f)
+                acc.box(-0.58f, 0.25f, 0f, 0.26f, 0.42f, 1.05f, r, g, b, 1f, 1f)
+                acc.box(0.58f, 0.25f, 0f, 0.26f, 0.42f, 1.05f, r, g, b, 1f, 1f)
+                acc.cylinderZ(0f, -0.25f, -1.0f, 0.04f, 0.34f, 0.90f, 8, 1f, 0.55f, 0.08f, 1f, 1f)
             }
         }
         return acc.build()
@@ -1453,31 +1426,30 @@ object MeshBuilder {
         return acc.build()
     }
 
-    /** 3D missile projectile mesh */
+    /** 3D plasma lance projectile mesh */
     fun buildMissileMesh(): GlMesh {
         val acc = MeshAccumulator()
-        acc.cylinderZ(0f, 0f, 0f, 0.26f, 0.26f, 1.85f, 10, 0.92f, 0.95f, 1f, 1f, 0.4f)
-        acc.cylinderZ(0f, 0f, 1.25f, 0.26f, 0.02f, 0.72f, 10, 1f, 0.12f, 0.54f, 1f, 1f)
-        acc.box(0f, 0f, -0.78f, 1.15f, 0.07f, 0.42f, 1f, 0.12f, 0.54f, 1f, 1f)
-        acc.box(0f, 0f, -0.78f, 0.07f, 1.15f, 0.42f, 1f, 0.12f, 0.54f, 1f, 1f)
-        // Bright rocket exhaust tail
-        acc.cylinderZ(0f, 0f, -1.25f, 0.04f, 0.22f, 0.75f, 8, 1f, 0.78f, 0.12f, 1f, 1f)
+        acc.sphere(0f, 0f, 0.25f, 0.46f, 10, 6, 1f, 0.18f, 0.34f, 1f, 1f)
+        acc.sphere(0f, 0f, 0.25f, 0.28f, 8, 5, 1f, 0.94f, 0.38f, 1f, 1f)
+        acc.cylinderZ(0f, 0f, -0.55f, 0.06f, 0.36f, 1.55f, 8, 1f, 0.48f, 0.08f, 1f, 1f)
+        acc.box(0f, 0f, -0.25f, 1.15f, 0.08f, 0.45f, 1f, 0.20f, 0.38f, 1f, 1f)
         return acc.build()
     }
 
-    /** 3D spiked mine mesh for dropped mines on the road */
+    /** 3D magma fire trap mesh for dropped traps on the road */
     fun buildSpikedMineMesh(): GlMesh {
         val acc = MeshAccumulator()
-        acc.sphere(0f, 0.45f, 0f, 0.62f, 10, 6, 0.14f, 0.10f, 0.12f, 1f, 0.1f)
-        for (i in 0 until 8) {
-            val a = (i.toFloat() / 8f) * 2f * PI.toFloat()
-            acc.box(cos(a) * 0.72f, 0.48f, sin(a) * 0.72f, 0.24f, 0.24f, 0.24f, 1f, 0.18f, 0.30f, 1f, 1f)
+        acc.cylinderY(0f, 0.12f, 0f, 0.72f, 0.58f, 0.42f, 10, 0.18f, 0.11f, 0.08f, 1f, 0.1f)
+        acc.sphere(0f, 0.56f, 0f, 0.44f, 10, 6, 1f, 0.42f, 0.04f, 1f, 1f)
+        for (i in 0 until 6) {
+            val a = (i.toFloat() / 6f) * 2f * PI.toFloat()
+            acc.box(cos(a) * 0.74f, 0.36f, sin(a) * 0.74f, 0.22f, 0.36f, 0.22f, 1f, 0.65f, 0.08f, 1f, 1f)
         }
-        acc.box(0f, 1.12f, 0f, 0.26f, 0.26f, 0.26f, 1f, 0.95f, 0.2f, 1f, 1f)
+        acc.cylinderY(0f, 0.85f, 0f, 0.30f, 0.04f, 0.65f, 8, 1f, 0.92f, 0.25f, 1f, 1f)
         return acc.build()
     }
 
-    fun buildDiamondMesh(): GlMesh = buildPowerUpMesh(PowerUpType.BOLT)
+    fun buildDiamondMesh(): GlMesh = buildPowerUpMesh(PowerUpType.ARC_VOLT)
 
     fun buildUnitCubeMesh(): GlMesh {
         val acc = MeshAccumulator()

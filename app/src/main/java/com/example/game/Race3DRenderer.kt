@@ -25,6 +25,13 @@ class Race3DRenderer(
     private val turntableCar: (() -> OwnedCar)? = null
 ) : GLSurfaceView.Renderer {
 
+    companion object {
+        const val MIRROR_TOP_FRAC = 0.025f
+        const val MIRROR_WIDTH_FRAC = 0.34f
+        const val MIRROR_HEIGHT_RATIO = 0.27f
+        const val MIRROR_MAX_HEIGHT_FRAC = 0.145f
+    }
+
     @Volatile var turntableYawDeg: Float = 32f
     @Volatile var autoSpin: Boolean = true
 
@@ -282,11 +289,59 @@ class Race3DRenderer(
         )
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
+        // Full-screen main camera pass
+        drawWorldScene(engine, track, smoothCamPos, pFwd, pRight, pSample, collectHudOverlays = true, showRainDrops = true)
+
+        // LIVE REAR-VIEW MIRROR PASS (top center scissored viewport with true optical X-mirror!)
+        if (!engine.isPaused && !engine.player.finished && viewportW > 64 && viewportH > 64) {
+            val mW = (viewportW * MIRROR_WIDTH_FRAC).toInt().coerceIn(96, viewportW - 24)
+            val mH = minOf((mW * MIRROR_HEIGHT_RATIO).toInt(), (viewportH * MIRROR_MAX_HEIGHT_FRAC).toInt()).coerceAtLeast(48)
+            val mX = (viewportW - mW) / 2
+            val mY = (viewportH - mH - (viewportH * MIRROR_TOP_FRAC).toInt()).coerceIn(0, viewportH - mH)
+
+            val mAspect = mW.toFloat() / mH.toFloat()
+            Matrix.perspectiveM(projMatrix, 0, 52f, mAspect, 0.35f, 480f)
+            // Real car rear-view mirror reflection: flip horizontal X so left stays left!
+            projMatrix[0] = -projMatrix[0]
+
+            val mirrorCam = pPos + upVec * 2.15f - pFwd * 1.45f
+            val mirrorLook = pPos - pFwd * 52f + upVec * 1.05f
+            Matrix.setLookAtM(
+                viewMatrix, 0,
+                mirrorCam.x, mirrorCam.y, mirrorCam.z,
+                mirrorLook.x, mirrorLook.y, mirrorLook.z,
+                0f, 1f, 0f
+            )
+            Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
+
+            GLES20.glViewport(mX, mY, mW, mH)
+            GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
+            GLES20.glScissor(mX, mY, mW, mH)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+
+            drawWorldScene(engine, track, mirrorCam, pFwd * -1f, pRight * -1f, pSample, collectHudOverlays = false, showRainDrops = false)
+
+            GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+            GLES20.glViewport(0, 0, viewportW, viewportH)
+        }
+    }
+
+    private fun drawWorldScene(
+        engine: RaceEngine,
+        track: TrackGeometry,
+        camPos: Vec3,
+        pFwd: Vec3,
+        pRight: Vec3,
+        pSample: TrackSample,
+        collectHudOverlays: Boolean,
+        showRainDrops: Boolean
+    ) {
+        val p = engine.player
         val weather = engine.config.weatherOverride
-        drawSky(track.trackId, smoothCamPos, weather)
+        drawSky(track.trackId, camPos, weather)
 
         GLES20.glUseProgram(litProgram)
-        setLighting(track.trackId, smoothCamPos, weather)
+        setLighting(track.trackId, camPos, weather)
 
         // Draw track, tunnels, suspension bridges + water, and city/nature scenery
         Matrix.setIdentityM(modelMatrix, 0)
@@ -301,19 +356,19 @@ class Race3DRenderer(
             for (bp in track.breakables) {
                 if (engine.destroyedProps.contains(bp.id)) continue
                 val wp = track.worldPos(bp.s, bp.lane, 0.04f)
-                if ((wp - smoothCamPos).length() > 165f) continue
+                if ((wp - camPos).length() > 165f) continue
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, wp.x, wp.y, wp.z)
                 drawMesh(if (bp.isBarrel) bMesh else cMesh, modelMatrix)
             }
         }
 
-        // Draw 8 DISTINCT spinning 3D power-up emblems!
+        // Draw 5 DISTINCT spinning 3D Apex Blitz combat weapon pods!
         val ring = ringMesh
         for (sp in track.powerUpSpawns) {
             if (engine.spawnCooldowns.containsKey(sp.id)) continue
             val wp = track.worldPos(sp.s, sp.lane, 1.55f + sin(timeSec * 3.5f + sp.id) * 0.25f)
-            if ((wp - smoothCamPos).length() > 175f) continue
+            if ((wp - camPos).length() > 175f) continue
             val pMesh = powerUpMeshes[sp.type] ?: continue
             val rgb = hexLongToRgb(sp.type.hexColor)
             Matrix.setIdentityM(modelMatrix, 0)
@@ -328,25 +383,25 @@ class Race3DRenderer(
             }
         }
 
-        // Draw spiked mines & EMP traps
+        // Draw blazing magma fire traps
         val mMesh = mineMesh
         if (mMesh != null && ring != null) {
             for (m in engine.mines) {
                 val wp = track.worldPos(m.totalDist, m.lateral, 0.1f)
                 val rgb = hexLongToRgb(m.type.hexColor)
-                val pulse = 1.0f + 0.25f * sin(timeSec * 12f)
+                val pulse = 1.0f + 0.28f * sin(timeSec * 14f)
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, wp.x, wp.y + 0.08f, wp.z)
-                Matrix.scaleM(modelMatrix, 0, 1.9f * pulse, 1f, 1.9f * pulse)
-                drawMeshTinted(ring, modelMatrix, rgb[0], rgb[1], rgb[2], 0.92f)
+                Matrix.scaleM(modelMatrix, 0, 1.95f * pulse, 1f, 1.95f * pulse)
+                drawMeshTinted(ring, modelMatrix, rgb[0], rgb[1], rgb[2], 0.94f)
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, wp.x, wp.y, wp.z)
-                Matrix.rotateM(modelMatrix, 0, timeSec * 160f, 0f, 1f, 0f)
+                Matrix.rotateM(modelMatrix, 0, timeSec * 180f, 0f, 1f, 0f)
                 drawMesh(mMesh, modelMatrix)
             }
         }
 
-        // Draw 3D homing missiles & lightning bolts
+        // Draw aggressive homing PLASMA_LANCE projectiles
         val mis = missileMesh
         val cube = cubeMesh
         for (pr in engine.projectiles) {
@@ -356,48 +411,60 @@ class Race3DRenderer(
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, wp.x, wp.y, wp.z)
             Matrix.rotateM(modelMatrix, 0, yawDeg + (if (pr.dirSign < 0f) 180f else 0f), 0f, 1f, 0f)
-            if (pr.type == PowerUpType.SHUNT && mis != null) {
+            if (mis != null) {
+                Matrix.scaleM(modelMatrix, 0, 1.15f, 1.15f, 1.25f)
                 drawMesh(mis, modelMatrix)
-            } else {
-                val bolt = powerUpMeshes[PowerUpType.BOLT]
-                if (bolt != null) {
-                    Matrix.scaleM(modelMatrix, 0, 0.72f, 0.72f, 1.3f)
-                    drawMesh(bolt, modelMatrix)
-                }
             }
+        }
+
+        // Draw crackling 3D electric arc lightning beams!
+        if (cube != null && engine.arcBeams.isNotEmpty()) {
+            drawArcBeams(engine, cube)
         }
 
         // Shockwave ring
         if (engine.shockwaveTimer > 0f && ring != null) {
-            val t = 1f - (engine.shockwaveTimer / 0.55f).coerceIn(0f, 1f)
-            val rad = 3f + t * 24f
+            val t = 1f - (engine.shockwaveTimer / 0.72f).coerceIn(0f, 1f)
+            val rad = 3.5f + t * 28f
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, engine.shockwavePos.x, engine.shockwavePos.y, engine.shockwavePos.z)
             Matrix.scaleM(modelMatrix, 0, rad, 1f, rad)
-            drawMeshTinted(ring, modelMatrix, engine.shockwaveColor[0], engine.shockwaveColor[1], engine.shockwaveColor[2], (1f - t) * 0.9f)
+            drawMeshTinted(ring, modelMatrix, engine.shockwaveColor[0], engine.shockwaveColor[1], engine.shockwaveColor[2], (1f - t) * 0.92f)
         }
 
-        // Draw all sculpted 3D cars in TRUE WORLD SPACE (zero track rail-snapping, zero orange hit saturation!)
-        val reticles = ArrayList<TargetReticleHud>()
-        val nameTags = ArrayList<NameTagHud>()
-        val targetAhead = engine.findTargetAhead(p)
+        // Draw all sculpted 3D cars in TRUE WORLD SPACE
+        val reticles = if (collectHudOverlays) ArrayList<TargetReticleHud>() else null
+        val nameTags = if (collectHudOverlays) ArrayList<NameTagHud>() else null
+        val targetAhead = if (collectHudOverlays) engine.findTargetAhead(p) else null
         for (r in engine.racers) {
             val s = track.sampleAtDistance(r.lastTrackS)
             val wp = Vec3(r.worldX, r.worldY, r.worldZ)
-            val carFwd = Vec3(sin(r.headingRad), 0f, cos(r.headingRad))
             val yawDeg = Math.toDegrees(r.headingRad.toDouble()).toFloat()
 
-            // True steering wheels angle directly reflects bicycle model steerAngleRad!
             val frontSteerDeg = -Math.toDegrees(r.steerAngleRad.toDouble()).toFloat().coerceIn(-28f, 28f)
             val driftVisualDeg = -Math.toDegrees((r.driftSlip * 0.55f).toDouble()).toFloat()
             val bankDeg = if (r.activeBranchId > 0) 0f else Math.toDegrees(s.bank.toDouble()).toFloat()
             val dmgRatio = (1f - (r.integrity / r.maxIntegrity)).coerceIn(0f, 1f)
             val wobble = if (r.damageWobble > 0.01f) sin(timeSec * 36f) * r.damageWobble * 3.8f else 0f
             val rollDeg = (r.steeringInput * 2.5f) + (dmgRatio * 2.4f) + wobble
-            // Align chassis lengthwise with real road slope so nose/bumper never dip underground on hills!
             val slopePitchDeg = -Math.toDegrees(r.worldPitchRad.toDouble()).toFloat()
-            val tiltPitchDeg = (if (r.nitroTimer > 0f) -1.8f else if (r.brakingNow) 2.2f else 0f) + (if (r.wreckTimer > 0f) -6f else 0f)
+            val tiltPitchDeg = if (r.nitroTimer > 0f) -1.8f else if (r.brakingNow) 2.2f else 0f
             val pitchDeg = slopePitchDeg + tiltPitchDeg
+
+            // Tumbling explosive lift/roll animation when wrecked (NO stiff frozen black car!)
+            val isWreck = r.wreckTimer > 0f
+            var wreckLiftY = 0f
+            var wreckRollDeg = 0f
+            var wreckYawSpin = 0f
+            var wreckPitchDeg = 0f
+            if (isWreck) {
+                val elapsed = (1.95f - r.wreckTimer).coerceIn(0f, 1.95f)
+                val hopT = (elapsed / 0.72f).coerceIn(0f, 1f)
+                wreckLiftY = sin(hopT * PI.toFloat()) * 1.45f * (1f - (elapsed / 1.95f) * 0.5f)
+                wreckRollDeg = r.wreckSpinSeed * sin((elapsed / 1.3f).coerceIn(0f, 1f) * PI.toFloat()) * 32f
+                wreckYawSpin = r.wreckSpinSeed * elapsed * 58f
+                wreckPitchDeg = sin(hopT * PI.toFloat()) * -14f
+            }
 
             val spec = GameCatalog.carById(r.carModelId)
             val key = "${spec.id}|${r.paintHex}|${r.rimHex}|${r.underglowHex}|${r.liveryIndex}"
@@ -406,24 +473,24 @@ class Race3DRenderer(
             }
 
             Matrix.setIdentityM(modelMatrix, 0)
-            // +0.10f suspension clearance eliminates flat-chord triangle clipping between segments
-            Matrix.translateM(modelMatrix, 0, wp.x, wp.y + 0.10f, wp.z)
-            Matrix.rotateM(modelMatrix, 0, yawDeg + driftVisualDeg, 0f, 1f, 0f)
-            Matrix.rotateM(modelMatrix, 0, -bankDeg + rollDeg, 0f, 0f, 1f)
-            Matrix.rotateM(modelMatrix, 0, pitchDeg, 1f, 0f, 0f)
+            // +0.16f suspension clearance eliminates flat-chord triangle clipping on hill crests & tunnel ramps!
+            Matrix.translateM(modelMatrix, 0, wp.x, wp.y + 0.16f + wreckLiftY, wp.z)
+            Matrix.rotateM(modelMatrix, 0, yawDeg + driftVisualDeg + wreckYawSpin, 0f, 1f, 0f)
+            Matrix.rotateM(modelMatrix, 0, -bankDeg + rollDeg + wreckRollDeg, 0f, 0f, 1f)
+            Matrix.rotateM(modelMatrix, 0, pitchDeg + wreckPitchDeg, 1f, 0f, 0f)
 
             val carTransform = modelMatrix.copyOf()
-            if (r.wreckTimer > 0f) {
-                drawMeshTinted(mesh, carTransform, 0.18f, 0.14f, 0.12f, 0.96f)
+            if (isWreck) {
+                // Flickering warm firelight tint keeps car visible inside flames (never flat dead black!)
+                val flicker = 0.76f + 0.24f * sin(timeSec * 34f + r.worldX)
+                drawMeshTinted(mesh, carTransform, (0.95f * flicker).coerceAtMost(1f), (0.50f * flicker).coerceAtMost(1f), 0.24f, 0.96f)
             } else {
-                // Keep real glossy automotive paint on collisions (zero flat orange full-car tint!)
                 drawMesh(mesh, carTransform)
             }
-            // Draw 4 live spinning wheels with real front steering angle!
             drawCarWheels(spec.bodyStyle, r.rimHex, carTransform, spinRad = r.wheelSpinRad, steerDeg = frontSteerDeg)
 
-            // Dynamic glowing brake lights attached directly to the tilted/pitched car frame
-            if (r.brakingNow && cube != null) {
+            // Dynamic glowing brake lights
+            if (r.brakingNow && cube != null && !isWreck) {
                 val brakeMat = FloatArray(16)
                 Matrix.setIdentityM(brakeMat, 0)
                 Matrix.translateM(brakeMat, 0, 0f, 0.72f, -2.30f)
@@ -433,61 +500,112 @@ class Race3DRenderer(
                 drawMeshTinted(cube, finalBrake, 1f, 0.08f, 0.12f, 0.96f)
             }
 
-            // Shield dome
-            if (r.shieldTimer > 0f && shieldMesh != null) {
+            // Shield dome (respawn invulnerability) or golden Hyper Surge ram aura
+            if ((r.shieldTimer > 0f || r.nitroTimer > 0f) && shieldMesh != null && !isWreck) {
                 Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, wp.x, wp.y + 0.1f, wp.z)
-                Matrix.rotateM(modelMatrix, 0, yawDeg + timeSec * 40f, 0f, 1f, 0f)
-                drawMesh(shieldMesh!!, modelMatrix)
+                Matrix.translateM(modelMatrix, 0, wp.x, wp.y + 0.16f, wp.z)
+                Matrix.rotateM(modelMatrix, 0, yawDeg + timeSec * (if (r.nitroTimer > 0f) 110f else 40f), 0f, 1f, 0f)
+                if (r.nitroTimer > 0f) {
+                    drawMeshTinted(shieldMesh!!, modelMatrix, 1.0f, 0.88f, 0.16f, 0.34f)
+                } else {
+                    drawMesh(shieldMesh!!, modelMatrix)
+                }
             }
 
-            // Target reticle
-            if (!r.isPlayer && r.id == targetAhead?.id) {
-                val distM = (r.totalDistance - p.totalDistance).toInt()
-                if (distM in 6..135) {
-                    val screenPt = projectToScreen(wp + Vec3(0f, 1.6f, 0f))
-                    if (screenPt != null) {
-                        reticles.add(TargetReticleHud(screenPt.first, screenPt.second, distM, r.name))
+            // Target reticle & overhead pseudo labels (main pass only!)
+            if (collectHudOverlays) {
+                if (!r.isPlayer && r.id == targetAhead?.id) {
+                    val distM = (r.totalDistance - p.totalDistance).toInt()
+                    if (distM in 6..135) {
+                        val screenPt = projectToScreen(wp + Vec3(0f, 1.6f, 0f))
+                        if (screenPt != null) {
+                            reticles?.add(TargetReticleHud(screenPt.first, screenPt.second, distM, r.name))
+                        }
+                    }
+                }
+                val distFromCam = (wp - camPos).length()
+                if (r.isPlayer || distFromCam < 130f) {
+                    val roofPt = projectToScreen(wp + Vec3(0f, if (r.isPlayer) 2.25f else 2.38f, 0f))
+                    if (roofPt != null) {
+                        nameTags?.add(
+                            NameTagHud(
+                                screenX = roofPt.first,
+                                screenY = roofPt.second,
+                                name = r.name,
+                                isPlayer = r.isPlayer,
+                                isRemote = r.isRemoteOnline
+                            )
+                        )
                     }
                 }
             }
-            // Overhead pseudo label projected above every car (within 130m)
-            val distFromCam = (wp - smoothCamPos).length()
-            if (r.isPlayer || distFromCam < 130f) {
-                val roofPt = projectToScreen(wp + Vec3(0f, if (r.isPlayer) 2.25f else 2.38f, 0f))
-                if (roofPt != null) {
-                    nameTags.add(
-                        NameTagHud(
-                            screenX = roofPt.first,
-                            screenY = roofPt.second,
-                            name = r.name,
-                            isPlayer = r.isPlayer,
-                            isRemote = r.isRemoteOnline
-                        )
-                    )
+        }
+        if (collectHudOverlays) {
+            engine.latestReticles = reticles ?: emptyList()
+            engine.latestNameTags = nameTags ?: emptyList()
+        }
+
+        // 3D Rain streaks (main pass only)
+        if (showRainDrops) {
+            val showRain = if (weather == TimeOfDayWeather.AUTO) track.trackId.hasRain else weather.isRain
+            if (showRain && !pSample.inTunnel && cube != null) {
+                val drops = if (weather == TimeOfDayWeather.STORM) 64 else 40
+                for (i in 0 until drops) {
+                    val lat = (Random.nextFloat() - 0.5f) * 28f
+                    val ahead = 4f + Random.nextFloat() * 28f
+                    val rp = camPos + pFwd * ahead + pRight * lat + Vec3(0f, (Random.nextFloat() - 0.15f) * 14f, 0f)
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, rp.x, rp.y, rp.z)
+                    Matrix.scaleM(modelMatrix, 0, 0.03f, 1.25f, 0.03f)
+                    drawMeshTinted(cube, modelMatrix, 0.65f, 0.85f, 1.0f, 0.36f)
                 }
             }
         }
-        engine.latestReticles = reticles
-        engine.latestNameTags = nameTags
 
-        // 3D Rain streaks positioned relative to camera forward direction!
-        val showRain = if (weather == TimeOfDayWeather.AUTO) track.trackId.hasRain else weather.isRain
-        if (showRain && !pSample.inTunnel && cube != null) {
-            val drops = if (weather == TimeOfDayWeather.STORM) 64 else 40
-            for (i in 0 until drops) {
-                val lat = (Random.nextFloat() - 0.5f) * 28f
-                val ahead = 4f + Random.nextFloat() * 28f
-                val rp = smoothCamPos + pFwd * ahead + pRight * lat + Vec3(0f, (Random.nextFloat() - 0.15f) * 14f, 0f)
+        // Soft camera-facing radial billboard fire, smoke plumes & sparks!
+        drawBillboardParticles(engine)
+    }
+
+    /** Renders crackling jagged 3D lightning bolts between attackers and zapped rivals. */
+    private fun drawArcBeams(engine: RaceEngine, cube: GlMesh) {
+        val segs = 6
+        for (ab in engine.arcBeams) {
+            val alpha = (ab.life / ab.maxLife).coerceIn(0f, 1f)
+            val dx = ab.x2 - ab.x1
+            val dy = ab.y2 - ab.y1
+            val dz = ab.z2 - ab.z1
+            var prevX = ab.x1
+            var prevY = ab.y1
+            var prevZ = ab.z1
+            for (i in 1..segs) {
+                val t = i.toFloat() / segs
+                val jitter = if (i < segs) 0.95f else 0f
+                val nx = ab.x1 + dx * t + (Random.nextFloat() - 0.5f) * jitter
+                val ny = ab.y1 + dy * t + (Random.nextFloat() - 0.5f) * jitter * 0.7f
+                val nz = ab.z1 + dz * t + (Random.nextFloat() - 0.5f) * jitter
+                val mx = (prevX + nx) * 0.5f
+                val my = (prevY + ny) * 0.5f
+                val mz = (prevZ + nz) * 0.5f
+                val sdx = nx - prevX
+                val sdy = ny - prevY
+                val sdz = nz - prevZ
+                val len = kotlin.math.sqrt(sdx * sdx + sdy * sdy + sdz * sdz).coerceAtLeast(0.1f)
+                val yawDeg = Math.toDegrees(atan2(sdx.toDouble(), sdz.toDouble())).toFloat()
+                val flatLen = kotlin.math.sqrt(sdx * sdx + sdz * sdz).coerceAtLeast(0.001f)
+                val pitchDeg = -Math.toDegrees(atan2(sdy.toDouble(), flatLen.toDouble())).toFloat()
+
                 Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, rp.x, rp.y, rp.z)
-                Matrix.scaleM(modelMatrix, 0, 0.03f, 1.25f, 0.03f)
-                drawMeshTinted(cube, modelMatrix, 0.65f, 0.85f, 1.0f, 0.36f)
+                Matrix.translateM(modelMatrix, 0, mx, my, mz)
+                Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
+                Matrix.rotateM(modelMatrix, 0, pitchDeg, 1f, 0f, 0f)
+                Matrix.scaleM(modelMatrix, 0, 0.24f, 0.24f, len * 1.08f)
+                drawMeshTinted(cube, modelMatrix, ab.r, ab.g, ab.b, alpha * 0.95f)
+                Matrix.scaleM(modelMatrix, 0, 0.45f, 0.45f, 1.02f)
+                drawMeshTinted(cube, modelMatrix, 1f, 1f, 1f, alpha)
+
+                prevX = nx; prevY = ny; prevZ = nz
             }
         }
-
-        // Soft camera-facing radial billboard smoke puffs, fiery embers & thin spark streaks!
-        drawBillboardParticles(engine)
     }
 
     private fun drawBillboardParticles(engine: RaceEngine) {
@@ -543,7 +661,7 @@ class Race3DRenderer(
                 val py = r.worldY + 0.42f
                 val pz = r.worldZ - fz * 2.48f + rz * ex
                 val sz = 0.58f + Random.nextFloat() * 0.34f
-                renderOne(px, py, pz, sz, sz * 0.72f, 0.05f, 0.85f, 1.0f, 0.78f, 1f)
+                renderOne(px, py, pz, sz, sz * 0.72f, 1.0f, 0.76f, 0.14f, 0.85f, 1f)
             }
         }
         for (pt in engine.particles) {

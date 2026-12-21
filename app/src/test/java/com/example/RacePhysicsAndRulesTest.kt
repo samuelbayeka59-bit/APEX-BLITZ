@@ -248,19 +248,50 @@ class RacePhysicsAndRulesTest {
     }
 
     @Test
-    fun aggressiveRivalsFireProjectilesOrMinesAtPlayer() {
+    fun fiveOriginalWeaponsExistAndRivalsStartEmptyHanded() {
+        assertEquals("Apex Blitz must have exactly 5 original weapons", 5, com.example.data.PowerUpType.entries.size)
+        val names = com.example.data.PowerUpType.entries.map { it.name }.toSet()
+        for (oldBlur in listOf("SHUNT", "BOLT", "BARGE", "NITRO", "MINE", "SHIELD", "REPAIR", "SHOCK")) {
+            assertFalse("Old Blur weapon $oldBlur must be replaced", oldBlur in names)
+        }
+
         val engine = buildEngine(requiresInternet = false)
         engine.raceStarted = true
         engine.countdownTimer = 0f
         engine.throttleHeld = true
-        // Lower cooldowns to simulate active battle without waiting 10 simulated seconds
-        engine.racers.filter { !it.isPlayer }.forEach { it.aiAttackCooldown = 0.05f }
-
-        repeat(20) { engine.step(1f / 30f) }
-        val hostileActivity = engine.projectiles.any { it.ownerId != engine.player.id } ||
+        // Clear track pickups so we prove empty-handed AI cannot cheat and fire weapons!
+        engine.racers.filter { !it.isPlayer }.forEach {
+            assertTrue("Rival ${it.name} must start with 0 weapons!", it.aiSlots.isEmpty())
+            it.aiAttackCooldown = 0.01f
+        }
+        repeat(15) { engine.step(1f / 30f) }
+        val cheated = engine.projectiles.any { it.ownerId != engine.player.id } ||
             engine.mines.any { it.ownerId != engine.player.id } ||
-            engine.player.integrity < engine.player.maxIntegrity
-        assertTrue("Aggressive rivals must target the player with projectiles, mines, or barge attacks", hostileActivity)
+            engine.arcBeams.isNotEmpty()
+        assertFalse("Empty-handed rivals must NEVER fire cheating weapons!", cheated)
+    }
+
+    @Test
+    fun aggressiveRivalsFireOnlyPickedUpWeaponsAndConsumeThem() {
+        val engine = buildEngine(requiresInternet = false)
+        engine.raceStarted = true
+        engine.countdownTimer = 0f
+        engine.throttleHeld = true
+        val shooter = engine.racers.first { !it.isPlayer }
+        // Place shooter cleanly right behind player with a picked-up PLASMA_LANCE
+        val sBehind = TrackGeometry(TrackId.NEON_BAY).sampleAtDistance(engine.player.totalDistance - 24f)
+        shooter.worldX = sBehind.pos.x; shooter.worldY = sBehind.pos.y; shooter.worldZ = sBehind.pos.z
+        shooter.totalDistance = engine.player.totalDistance - 24f
+        shooter.lastTrackS = sBehind.s
+        shooter.aiSlots.add(com.example.game.PowerUpSlot(com.example.data.PowerUpType.PLASMA_LANCE, 1))
+        shooter.aiAttackCooldown = 0.01f
+
+        repeat(10) { engine.step(1f / 30f) }
+        val fired = engine.projectiles.any { it.ownerId == shooter.id } ||
+            engine.player.integrity < engine.player.maxIntegrity ||
+            engine.player.burnTimer > 0f
+        assertTrue("Rival holding a picked-up weapon must fire it aggressively", fired)
+        assertTrue("Rival must consume its weapon slot after firing", shooter.aiSlots.isEmpty())
     }
 
     @Test
@@ -335,6 +366,7 @@ class RacePhysicsAndRulesTest {
         aiA.lastTrackS = sA.s; aiA.totalDistance = sA.s
         aiA.headingRad = kotlin.math.atan2(sA.forward.x, sA.forward.z)
         aiA.lateral = 0f
+        aiA.aiSlots.add(com.example.game.PowerUpSlot(com.example.data.PowerUpType.PLASMA_LANCE, 1))
         aiA.aiAttackCooldown = 0.01f
         aiB.worldX = sB.pos.x; aiB.worldY = sB.pos.y; aiB.worldZ = sB.pos.z
         aiB.lastTrackS = sB.s; aiB.totalDistance = sB.s
@@ -346,7 +378,8 @@ class RacePhysicsAndRulesTest {
         repeat(5) { engine.step(1f / 30f) }
 
         val firedByA = engine.projectiles.any { it.ownerId == aiA.id }
-        assertTrue("AI rival should fire at closer AI opponent even when player is far away", firedByA)
+        assertTrue("AI rival holding PLASMA_LANCE should fire at closer AI opponent even when player is far away", firedByA)
+        assertTrue("AI rival should consume its picked-up weapon slot after firing", aiA.aiSlots.isEmpty())
     }
 
     @Test
@@ -388,6 +421,43 @@ class RacePhysicsAndRulesTest {
 
         assertTrue("Falling off ravine edge must trigger wreck explosion timer", engine.player.wreckTimer > 0f)
         assertEquals("Falling off ravine edge must zero integrity before respawn", 0f, engine.player.integrity, 0.01f)
+        assertTrue("Wreck explosion MUST spawn real fire flames (kind 1)", engine.particles.any { it.kind == 1 })
+        assertTrue("Wreck explosion MUST spawn thick rising smoke (kind 0)", engine.particles.any { it.kind == 0 })
+    }
+
+    @Test
+    fun carCollisionNearWallNeverPushesCarThroughConcreteBarrier() {
+        val track = TrackGeometry(TrackId.NEON_BAY)
+        val straightIdx = track.samples.indexOfFirst { s ->
+            !s.inDoubleRoad && s.shortcutSide == 0 && s.ravineSide == 0 && kotlin.math.abs(s.bank) < 0.05f &&
+                track.branches.none { kotlin.math.abs(s.s - it.entryS) < 150f || kotlin.math.abs(s.s - it.exitS) < 150f }
+        }
+        val straightSample = track.samples[straightIdx]
+        val engine = buildEngine(requiresInternet = false, isFriendlyRace = false)
+        engine.raceStarted = true
+        engine.countdownTimer = 0f
+
+        val flatRight = com.example.game.Vec3(straightSample.right.x, 0f, straightSample.right.z).normalized()
+        val flatFwd = com.example.game.Vec3(straightSample.forward.x, 0f, straightSample.forward.z).normalized()
+        val a = engine.player
+        val b = engine.racers.first { !it.isPlayer }
+
+        // Wedge player against right wall and ram b straight into player from the left
+        val posA = straightSample.pos + flatRight * (track.roadHalfWidth - 1.6f)
+        val posB = straightSample.pos + flatRight * (track.roadHalfWidth - 2.6f)
+        a.worldX = posA.x; a.worldY = posA.y; a.worldZ = posA.z; a.lastTrackS = straightSample.s
+        a.headingRad = kotlin.math.atan2(flatFwd.x, flatFwd.z)
+        b.worldX = posB.x; b.worldY = posB.y; b.worldZ = posB.z; b.lastTrackS = straightSample.s
+        b.headingRad = kotlin.math.atan2(flatFwd.x, flatFwd.z)
+        b.velX = flatRight.x * 20f; b.velZ = flatRight.z * 20f
+
+        engine.step(1f / 30f)
+
+        val projA = track.projectOntoTrack(a.worldX, a.worldZ, a.lastTrackS)
+        assertTrue(
+            "Post-collision containment MUST prevent car from clipping inside concrete wall (lat=${projA.lateralMeters}, hw=${track.roadHalfWidth})",
+            kotlin.math.abs(projA.lateralMeters) <= track.roadHalfWidth - 1.38f
+        )
     }
 
     @Test

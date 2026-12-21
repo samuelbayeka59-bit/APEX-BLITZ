@@ -436,6 +436,44 @@ fun RaceScreen(
             }
         }
 
+        // Live Rear-View Mirror Bezel (aligned pixel-perfectly with OpenGL glViewport/glScissor!)
+        if (!hud.finished && !hud.paused) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val viewW = constraints.maxWidth.toFloat()
+                val viewH = constraints.maxHeight.toFloat()
+                val mW = (viewW * com.example.game.Race3DRenderer.MIRROR_WIDTH_FRAC).coerceIn(96f, (viewW - 24f).coerceAtLeast(96f))
+                val mH = minOf(mW * com.example.game.Race3DRenderer.MIRROR_HEIGHT_RATIO, viewH * com.example.game.Race3DRenderer.MIRROR_MAX_HEIGHT_FRAC).coerceAtLeast(48f)
+                val mX = (viewW - mW) * 0.5f
+                val mY = (viewH * com.example.game.Race3DRenderer.MIRROR_TOP_FRAC)
+                val mWDp = with(density) { mW.toDp() }
+                val mHDp = with(density) { mH.toDp() }
+                val mXDp = with(density) { mX.toDp() }
+                val mYDp = with(density) { mY.toDp() }
+                val borderCol = if (hud.incomingThreat) DangerCrimson else NeonCyan.copy(alpha = 0.78f)
+                Box(
+                    modifier = Modifier
+                        .offset(x = mXDp, y = mYDp)
+                        .size(width = mWDp, height = mHDp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .border(if (hud.incomingThreat) 2.5.dp else 1.5.dp, borderCol, RoundedCornerShape(10.dp))
+                        .testTag("rear_view_mirror")
+                ) {
+                    Text(
+                        text = if (hud.incomingThreat) "ATTAQUE !" else "RÉTRO",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                        color = if (hud.incomingThreat) Color.White else NeonCyan.copy(alpha = 0.90f),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 2.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background((if (hud.incomingThreat) DangerCrimson else ObsidianBg).copy(alpha = 0.72f))
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                }
+            }
+        }
+
         // SAFE AREA HUD LAYER
         Box(
             modifier = Modifier
@@ -561,9 +599,9 @@ fun RaceScreen(
                 }
             }
 
-            // Center Countdown OR Fan Combo Popup OR Incoming Threat Warning
+            // Center Countdown OR Fan Combo Popup OR Incoming Threat Warning (neatly below rear-view mirror!)
             Column(
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 84.dp),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 104.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (hud.countdownValue >= 0) {

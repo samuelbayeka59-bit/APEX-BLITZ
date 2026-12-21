@@ -47,14 +47,11 @@ enum class PowerUpType(
     val maxCharges: Int,
     val canFireRear: Boolean
 ) {
-    NITRO("Nitro", "NTR", 0xFF00E5FF, 1, false),
-    SHUNT("Missile", "MSL", 0xFFFF1E8A, 1, true),
-    BOLT("Éclair", "BLT", 0xFFB366FF, 3, true),
-    BARGE("Onde", "OND", 0xFFFF9E00, 1, false),
-    MINE("Mine", "MIN", 0xFFFF3358, 1, true),
-    SHIELD("Bouclier", "SHD", 0xFF7CE8FF, 1, false),
-    REPAIR("Réparation", "REP", 0xFF00E676, 1, false),
-    SHOCK("Orage EMP", "EMP", 0xFFFFEA00, 1, false)
+    ARC_VOLT("Arc Électrique", "ARC", 0xFF00E5FF, 2, true),
+    PLASMA_LANCE("Plasma", "PLS", 0xFFFF2D55, 1, true),
+    VORTEX_SLAM("Onde de Choc", "OND", 0xFFB366FF, 1, false),
+    MAGMA_TRAP("Piège Feu", "FEU", 0xFFFF6D00, 1, true),
+    HYPER_SURGE("Surcharge", "SRG", 0xFFFFEA00, 1, false)
 }
 
 enum class EventType(val label: String) {
