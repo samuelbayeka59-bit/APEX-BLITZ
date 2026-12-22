@@ -509,18 +509,31 @@ class RacePhysicsAndRulesTest {
         val desert = TrackGeometry(TrackId.SOLAR_DESERT).scenery.map { it.kind }.toSet()
         val alpine = TrackGeometry(TrackId.REDLINE_GORGE).scenery.map { it.kind }.toSet()
         val coast = TrackGeometry(TrackId.STORM_COAST).scenery.map { it.kind }.toSet()
+        val sakura = TrackGeometry(TrackId.SAKURA_PASS).scenery.map { it.kind }.toSet()
+        val jungle = TrackGeometry(TrackId.EMERALD_JUNGLE).scenery.map { it.kind }.toSet()
 
         assertTrue("NEON_BAY should feature overhead glass skywalks (kind 21) and palms (kind 20)", 21 in neon && 20 in neon)
-        assertTrue("CANYON_RUN should feature sculpted sandstone cliffs (kind 1) and NO roadside houses (kind 7/15)", 1 in canyon && 7 !in canyon && 15 !in canyon)
+        assertTrue("CANYON_RUN should feature sculpted sandstone mesas (kind 1) and NO roadside houses (kind 7/15)", 1 in canyon && 7 !in canyon && 15 !in canyon)
         assertTrue("MIDNIGHT_DOCKS should feature twilight trees (kind 4) and distant skyline towers (kind 0)", 4 in docks && 0 in docks)
-        assertTrue("SOLAR_DESERT should feature sunset palms (kind 20) and mesas (kind 1) with NO houses", 20 in desert && 1 in desert && 7 !in desert)
+        assertTrue("SOLAR_DESERT should feature Saguaro cacti (kind 25), wind turbines (kind 18), and mesas (kind 1) with NO houses", 25 in desert && 18 in desert && 1 in desert && 7 !in desert)
         assertTrue("REDLINE_GORGE should feature alpine evergreens (kind 4) and snow-capped peaks (kind 1)", 4 in alpine && 1 in alpine)
         assertTrue("STORM_COAST should feature a coastal lighthouse (kind 19)", 19 in coast)
+        assertTrue("SAKURA_PASS should feature vermilion torii gates (kind 22) and cherry blossoms (kind 23)", 22 in sakura && 23 in sakura)
+        assertTrue("EMERALD_JUNGLE should feature mossy stone viaduct arches (kind 26) and rainforest canopy trees (kind 24)", 26 in jungle && 24 in jungle)
 
         val signatures = TrackId.entries.map { id ->
             TrackGeometry(id).scenery.map { it.kind }.toSet()
         }.toSet()
-        assertTrue("Tracks should have distinct scenery kind combinations (unique=${signatures.size})", signatures.size >= 4)
+        assertTrue("Tracks should have distinct scenery kind combinations (unique=${signatures.size})", signatures.size >= 6)
+    }
+
+    @Test
+    fun tenDistinctTracksWithExactlyThreeFreeInQuickRace() {
+        assertEquals("App must expose exactly 10 race locations", 10, TrackId.entries.size)
+        val freeTracks = TrackId.entries.filter { it.quickRaceFree }
+        assertEquals("Exactly 3 tracks must be unlocked in Quick Race (was $freeTracks)", 3, freeTracks.size)
+        assertTrue(TrackId.SAKURA_PASS in TrackId.entries)
+        assertTrue(TrackId.EMERALD_JUNGLE in TrackId.entries)
     }
 
     @Test

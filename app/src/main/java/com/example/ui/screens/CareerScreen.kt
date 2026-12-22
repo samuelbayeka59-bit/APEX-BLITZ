@@ -257,7 +257,8 @@ fun CareerScreen(
                             pair.forEach { sec ->
                                 val secEvents = GameCatalog.careerEvents.filter { it.chapter == sec }
                                 val secStars = secEvents.sumOf { resultsMap[it.id]?.stars ?: 0L }
-                                val secUnlocked = sec == 1 || profile.fans >= (secEvents.firstOrNull()?.requiredFans ?: 0)
+                                val secFirstEvent = secEvents.firstOrNull()
+                                val secUnlocked = secFirstEvent != null && viewModel.isCareerEventUnlocked(secFirstEvent.id, resultsMap)
                                 val active = sec == selectedSector
                                 Row(
                                     modifier = Modifier
@@ -318,7 +319,7 @@ fun CareerScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(events, key = { it.id }) { ev ->
-                        val unlocked = profile.fans >= ev.requiredFans || (ev.chapter == 1 && ev.requiredFans == 0)
+                        val unlocked = viewModel.isCareerEventUnlocked(ev.id, resultsMap)
                         val result = resultsMap[ev.id]
                         val typeColor = when (ev.type) {
                             EventType.RACE -> NeonCyan
@@ -410,7 +411,7 @@ fun CareerScreen(
                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Icon(Icons.Filled.Lock, contentDescription = null, tint = TextMuted, modifier = Modifier.size(14.dp))
-                                        Text("${ev.requiredFans}", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                                        Text("Épreuve préc.", style = MaterialTheme.typography.labelSmall, color = TextMuted)
                                     }
                                 }
                             }

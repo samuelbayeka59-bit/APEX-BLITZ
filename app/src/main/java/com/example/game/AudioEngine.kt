@@ -307,6 +307,36 @@ class AudioEngine {
             bright = 0.92f,
             kickPunch = 1.05f
         )
+        TrackId.SAKURA_PASS -> TrackScore(
+            bpm = 132.0,
+            // Uplifting Japanese pentatonic dawn progression
+            bassNotes = doubleArrayOf(
+                110.0, 110.0, 130.81, 110.0, 146.83, 146.83, 130.81, 110.0,
+                98.0, 98.0, 110.0, 130.81, 82.41, 98.0, 110.0, 130.81
+            ),
+            leadNotes = doubleArrayOf(
+                523.25, 587.33, 659.25, 0.0, 783.99, 659.25, 587.33, 523.25,
+                440.0, 523.25, 0.0, 659.25, 587.33, 523.25, 440.0, 392.0
+            ),
+            padRoots = doubleArrayOf(220.0, 261.63, 196.0, 220.0),
+            bright = 0.88f,
+            kickPunch = 0.82f
+        )
+        TrackId.EMERALD_JUNGLE -> TrackScore(
+            bpm = 144.0,
+            // Driving rhythmic jungle adventure groove
+            bassNotes = doubleArrayOf(
+                98.0, 98.0, 116.54, 98.0, 130.81, 98.0, 116.54, 146.83,
+                87.31, 87.31, 103.83, 87.31, 116.54, 130.81, 116.54, 98.0
+            ),
+            leadNotes = doubleArrayOf(
+                392.0, 466.16, 0.0, 587.33, 523.25, 0.0, 466.16, 392.0,
+                698.46, 0.0, 587.33, 523.25, 466.16, 523.25, 587.33, 0.0
+            ),
+            padRoots = doubleArrayOf(196.0, 174.61, 155.56, 174.61),
+            bright = 0.94f,
+            kickPunch = 1.02f
+        )
     }
 
     private fun runMusicLoop() {

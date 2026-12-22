@@ -253,11 +253,13 @@ object MeshBuilder {
 
         val asphaltA = when (track.trackId) {
             TrackId.SOLAR_DESERT -> floatArrayOf(0.24f, 0.23f, 0.24f)
-            TrackId.CANYON_RUN -> floatArrayOf(0.25f, 0.24f, 0.24f)
+            TrackId.CANYON_RUN -> floatArrayOf(0.25f, 0.23f, 0.23f)
             TrackId.REDLINE_GORGE -> floatArrayOf(0.27f, 0.29f, 0.32f)
-            TrackId.NEON_BAY -> floatArrayOf(0.25f, 0.26f, 0.28f)
+            TrackId.NEON_BAY -> floatArrayOf(0.21f, 0.22f, 0.24f)
             TrackId.SKY_BRIDGE -> floatArrayOf(0.22f, 0.24f, 0.28f)
             TrackId.STORM_COAST -> floatArrayOf(0.18f, 0.20f, 0.24f)
+            TrackId.SAKURA_PASS -> floatArrayOf(0.22f, 0.21f, 0.24f)
+            TrackId.EMERALD_JUNGLE -> floatArrayOf(0.19f, 0.21f, 0.19f)
             else -> floatArrayOf(0.16f, 0.17f, 0.20f)
         }
         val asphaltB = floatArrayOf(
@@ -266,11 +268,13 @@ object MeshBuilder {
             (asphaltA[2] + 0.022f).coerceAtMost(1f)
         )
         val apronCol = when (track.trackId) {
-            TrackId.SOLAR_DESERT -> floatArrayOf(0.68f, 0.46f, 0.30f)
-            TrackId.CANYON_RUN -> floatArrayOf(0.66f, 0.42f, 0.26f)
-            TrackId.REDLINE_GORGE -> floatArrayOf(0.84f, 0.88f, 0.94f) // crisp alpine snowbanks!
-            TrackId.NEON_BAY -> floatArrayOf(0.22f, 0.42f, 0.20f)     // bright coastal grass shoulders
-            TrackId.SKY_BRIDGE -> floatArrayOf(0.18f, 0.30f, 0.22f)
+            TrackId.SOLAR_DESERT -> floatArrayOf(0.68f, 0.48f, 0.32f)
+            TrackId.CANYON_RUN -> floatArrayOf(0.62f, 0.39f, 0.25f)
+            TrackId.REDLINE_GORGE -> floatArrayOf(0.84f, 0.88f, 0.94f)   // crisp alpine snowbanks
+            TrackId.NEON_BAY -> floatArrayOf(0.28f, 0.31f, 0.32f)        // refined coastal concrete & plaza turf
+            TrackId.SKY_BRIDGE -> floatArrayOf(0.20f, 0.30f, 0.24f)
+            TrackId.SAKURA_PASS -> floatArrayOf(0.42f, 0.31f, 0.35f)     // warm dawn earth dusted with petals
+            TrackId.EMERALD_JUNGLE -> floatArrayOf(0.16f, 0.28f, 0.15f)  // deep mossy jungle floor
             else -> floatArrayOf(0.20f, 0.24f, 0.28f)
         }
         val concrete = floatArrayOf(0.62f, 0.64f, 0.68f)
@@ -823,40 +827,41 @@ object MeshBuilder {
                     addOrientedBox(acc, base + Vec3(0f, towerH + tierH + 9.2f, 0f), right, forward, 0.65f, 0.65f, 0.65f, floatArrayOf(1f, 0.18f, 0.18f), 1f)
                 }
                 1 -> {
-                    // Sculpted jagged natural rock / canyon mesa / snow-capped alpine mountain peak!
-                    val isSnowy = track.trackId == TrackId.REDLINE_GORGE
-                    val rx = prop.width * 0.55f
-                    val rz = prop.depth * 0.55f
+                    // Biome-specific sculpted terrain silhouettes (NO pointy brown pyramids!)
+                    val rx = prop.width * 0.56f
+                    val rz = prop.depth * 0.56f
                     val h = prop.height
-                    // Main tapered faceted rock buttress (no Minecraft stacked rectangles!)
-                    val b0 = base - right * rx - forward * rz
-                    val b1 = base + right * rx - forward * rz
-                    val b2 = base + right * rx + forward * rz
-                    val b3 = base - right * rx + forward * rz
-                    val peak = base + right * (rx * 0.14f) - forward * (rz * 0.08f) + Vec3(0f, h, 0f)
-                    val sh0 = base - right * (rx * 0.58f) + forward * (rz * 0.15f) + Vec3(0f, h * 0.62f, 0f)
-                    val sh1 = base + right * (rx * 0.64f) - forward * (rz * 0.22f) + Vec3(0f, h * 0.56f, 0f)
-                    // Faceted rock slopes
-                    acc.tri(b0, b1, sh1, prop.colorRgb[0], prop.colorRgb[1], prop.colorRgb[2], 1f, -1.28f)
-                    acc.tri(b0, sh1, peak, prop.accentRgb[0], prop.accentRgb[1], prop.accentRgb[2], 1f, -1.28f)
-                    acc.tri(b1, b2, sh1, prop.colorRgb[0] * 0.90f, prop.colorRgb[1] * 0.90f, prop.colorRgb[2] * 0.90f, 1f, -1.28f)
-                    acc.tri(b2, b3, peak, prop.colorRgb[0] * 0.95f, prop.colorRgb[1] * 0.95f, prop.colorRgb[2] * 0.95f, 1f, -1.28f)
-                    acc.tri(b2, peak, sh1, prop.accentRgb[0] * 0.92f, prop.accentRgb[1] * 0.92f, prop.accentRgb[2] * 0.92f, 1f, -1.28f)
-                    acc.tri(b3, b0, sh0, prop.colorRgb[0] * 0.86f, prop.colorRgb[1] * 0.86f, prop.colorRgb[2] * 0.86f, 1f, -1.28f)
-                    acc.tri(b3, sh0, peak, prop.accentRgb[0], prop.accentRgb[1], prop.accentRgb[2], 1f, -1.28f)
-                    acc.tri(b0, peak, sh0, prop.colorRgb[0] * 0.92f, prop.colorRgb[1] * 0.92f, prop.colorRgb[2] * 0.92f, 1f, -1.28f)
-                    if (isSnowy) {
-                        // Crisp white sunlit alpine snow cap covering upper third of jagged mountain!
-                        val snowCol = floatArrayOf(0.92f, 0.95f, 1.0f)
-                        val sp = peak + Vec3(0f, 0.35f, 0f)
-                        val s0 = (b0 + peak) * 0.36f + peak * 0.64f
-                        val s1 = (b1 + peak) * 0.36f + peak * 0.64f
-                        val s2 = (b2 + peak) * 0.36f + peak * 0.64f
-                        val s3 = (b3 + peak) * 0.36f + peak * 0.64f
-                        acc.tri(s0, s1, sp, snowCol[0], snowCol[1], snowCol[2], 1f, 0.08f)
-                        acc.tri(s1, s2, sp, 0.82f, 0.89f, 0.98f, 1f, 0.05f)
-                        acc.tri(s2, s3, sp, snowCol[0], snowCol[1], snowCol[2], 1f, 0.08f)
-                        acc.tri(s3, s0, sp, 0.80f, 0.88f, 0.96f, 1f, 0.05f)
+                    when (track.trackId) {
+                        TrackId.CANYON_RUN, TrackId.SOLAR_DESERT -> {
+                            // Multi-tier flat-topped stepped sandstone mesas / plateaus
+                            val h1 = h * 0.48f
+                            val h2 = h * 0.32f
+                            val h3 = h * 0.20f
+                            val botCol = prop.colorRgb
+                            val midCol = prop.accentRgb
+                            val capCol = floatArrayOf(
+                                (prop.colorRgb[0] * 1.12f).coerceAtMost(1f),
+                                (prop.colorRgb[1] * 1.06f).coerceAtMost(1f),
+                                (prop.colorRgb[2] * 0.98f).coerceAtMost(1f)
+                            )
+                            addFrustum(acc, base, right, forward, rx * 1.25f, rz * 1.20f, rx * 0.96f, rz * 0.92f, h1, botCol, -1.28f)
+                            addFrustum(acc, base + Vec3(0f, h1, 0f), right, forward, rx * 0.92f, rz * 0.88f, rx * 0.72f, rz * 0.68f, h2, midCol, -1.28f)
+                            addFrustum(acc, base + Vec3(0f, h1 + h2, 0f), right, forward, rx * 0.70f, rz * 0.66f, rx * 0.62f, rz * 0.58f, h3, capCol, -1.28f)
+                        }
+                        TrackId.REDLINE_GORGE -> {
+                            // Broad rocky alpine massif with crisp snow-draped ridge
+                            val h1 = h * 0.58f
+                            val h2 = h * 0.42f
+                            addFrustum(acc, base, right, forward, rx * 1.35f, rz * 1.22f, rx * 0.72f, rz * 0.66f, h1, prop.colorRgb, -1.28f)
+                            addFrustum(acc, base + Vec3(0f, h1, 0f), right, forward, rx * 0.72f, rz * 0.66f, rx * 0.26f, rz * 0.20f, h2, floatArrayOf(0.92f, 0.95f, 1.0f), 0.08f)
+                        }
+                        else -> {
+                            // Smooth layered rounded mountain ridges (Sakura, Emerald Jungle, Storm Coast)
+                            val h1 = h * 0.55f
+                            val h2 = h * 0.45f
+                            addFrustum(acc, base, right, forward, rx * 1.45f, rz * 1.30f, rx * 0.88f, rz * 0.80f, h1, prop.colorRgb, -1.25f)
+                            addFrustum(acc, base + Vec3(0f, h1, 0f), right, forward, rx * 0.86f, rz * 0.78f, rx * 0.42f, rz * 0.36f, h2, prop.accentRgb, -1.25f)
+                        }
                     }
                 }
                 3 -> {
@@ -1013,18 +1018,24 @@ object MeshBuilder {
                     acc.cylinderY(base.x, base.y + h + 3.0f, base.z, 2.7f, 0.2f, 2.4f, 10, 0.14f, 0.16f, 0.20f, 1f, 0f)
                 }
                 20 -> {
-                    // Tall slender sunlit Palm Tree with arching frond crown (Screenshots 1 & 2!)
+                    // Lush curved sunlit Palm Tree with gently arching drooping fronds
                     val h = prop.height
-                    acc.cylinderY(base.x, base.y, base.z, 0.36f, 0.20f, h * 0.86f, 6, prop.accentRgb[0], prop.accentRgb[1], prop.accentRgb[2], 1f, -1.25f)
-                    val top = base + Vec3(0f, h * 0.86f, 0f)
-                    for (f in 0..6) {
-                        val ang = f * (2f * PI.toFloat() / 7f)
+                    acc.cylinderY(base.x, base.y, base.z, 0.40f, 0.24f, h * 0.50f, 7, prop.accentRgb[0], prop.accentRgb[1], prop.accentRgb[2], 1f, -1.25f)
+                    acc.cylinderY(base.x + 0.14f, base.y + h * 0.48f, base.z - 0.10f, 0.25f, 0.16f, h * 0.40f, 7, prop.accentRgb[0] * 1.06f, prop.accentRgb[1] * 1.04f, prop.accentRgb[2] * 1.02f, 1f, -1.25f)
+                    val top = base + Vec3(0.14f, h * 0.87f, -0.10f)
+                    val frondCount = 9
+                    for (f in 0 until frondCount) {
+                        val ang = f * (2f * PI.toFloat() / frondCount) + 0.25f
                         val dir = Vec3(cos(ang), 0f, sin(ang))
                         val side = Vec3(-dir.z, 0f, dir.x)
-                        // Arching palm frond drooping naturally outward
-                        addOrientedBox(acc, top + dir * 1.9f + Vec3(0f, 0.35f, 0f), dir, side, 3.6f, 0.26f, 0.92f, prop.colorRgb, 0f)
-                        addOrientedBox(acc, top + dir * 3.8f - Vec3(0f, 0.45f, 0f), dir, side, 2.4f, 0.18f, 0.65f, floatArrayOf(prop.colorRgb[0] * 0.88f, prop.colorRgb[1] * 1.08f, prop.colorRgb[2] * 0.85f), 0f)
+                        val pMid = top + dir * 2.1f + Vec3(0f, 0.55f, 0f)
+                        val pTip = top + dir * 4.4f - Vec3(0f, 1.05f, 0f)
+                        val lightG = floatArrayOf((prop.colorRgb[0] * 1.08f).coerceAtMost(1f), (prop.colorRgb[1] * 1.15f).coerceAtMost(1f), (prop.colorRgb[2] * 0.92f).coerceAtMost(1f))
+                        val darkG = floatArrayOf(prop.colorRgb[0] * 0.78f, prop.colorRgb[1] * 0.90f, prop.colorRgb[2] * 0.74f)
+                        acc.quad(top - side * 0.34f, top + side * 0.34f, pMid + side * 0.72f, pMid - side * 0.72f, lightG[0], lightG[1], lightG[2], 1f, 0f)
+                        acc.tri(pMid - side * 0.68f, pMid + side * 0.68f, pTip, darkG[0], darkG[1], darkG[2], 1f, 0f)
                     }
+                    acc.sphere(top.x, top.y - 0.15f, top.z, 0.52f, 7, 5, 0.28f, 0.20f, 0.12f, 1f, 0f)
                 }
                 21 -> {
                     // Overhead glass pedestrian skywalk spanning across urban boulevard
@@ -1032,12 +1043,115 @@ object MeshBuilder {
                     addOrientedBox(acc, base - Vec3(0f, prop.height * 0.5f, 0f), right, forward, prop.width, 0.55f, prop.depth * 1.06f, floatArrayOf(0.18f, 0.20f, 0.24f), -1.04f)
                     addOrientedBox(acc, base - Vec3(0f, prop.height * 0.42f, 0f), right, forward, prop.width * 0.96f, 0.28f, prop.depth + 0.18f, prop.accentRgb, 0.90f)
                 }
+                22 -> {
+                    // Iconic Vermilion Japanese Torii Gate spanning the dawn mountain pass
+                    val half = prop.width * 0.46f
+                    val h = prop.height
+                    val darkStone = floatArrayOf(0.14f, 0.14f, 0.17f)
+                    val red = prop.colorRgb
+                    val blackCap = prop.accentRgb
+                    for (side in listOf(-1f, 1f)) {
+                        val px = base + right * (side * half)
+                        acc.cylinderY(px.x, px.y, px.z, 0.86f, 0.72f, 1.8f, 10, darkStone[0], darkStone[1], darkStone[2], 1f, -1.25f)
+                        acc.cylinderY(px.x, px.y + 1.8f, px.z, 0.62f, 0.52f, h - 1.8f, 10, red[0], red[1], red[2], 1f, -0.35f)
+                    }
+                    // Lower tie beam (nuki)
+                    addOrientedBox(acc, base + Vec3(0f, h * 0.76f, 0f), right, forward, prop.width * 1.16f, 0.68f, 0.62f, red, -0.35f)
+                    // Upper lintel (kasagi) + slightly upswept black roof cap
+                    addOrientedBox(acc, base + Vec3(0f, h - 0.1f, 0f), right, forward, prop.width * 1.24f, 0.88f, 1.05f, red, -0.35f)
+                    addOrientedBox(acc, base + Vec3(0f, h + 0.52f, 0f), right, forward, prop.width * 1.32f, 0.48f, 1.32f, blackCap, -0.25f)
+                    // Center tablet plaque (gakuzuka)
+                    addOrientedBox(acc, base + Vec3(0f, h * 0.87f, 0f), right, forward, 1.35f, 1.75f, 0.72f, blackCap, -0.25f)
+                    addOrientedBox(acc, base + Vec3(0f, h * 0.87f, 0f), right, forward, 0.82f, 1.18f, 0.82f, floatArrayOf(0.95f, 0.76f, 0.24f), 0.35f)
+                }
+                23 -> {
+                    // Layered pink Sakura Cherry Blossom Tree
+                    val h = prop.height
+                    val rW = prop.width * 0.44f
+                    acc.cylinderY(base.x, base.y, base.z, 0.48f, 0.28f, h * 0.56f, 7, prop.accentRgb[0], prop.accentRgb[1], prop.accentRgb[2], 1f, -1.25f)
+                    val lightPink = floatArrayOf((prop.colorRgb[0] * 1.06f).coerceAtMost(1f), (prop.colorRgb[1] * 1.12f).coerceAtMost(1f), (prop.colorRgb[2] * 1.08f).coerceAtMost(1f))
+                    val deepPink = floatArrayOf(prop.colorRgb[0] * 0.90f, prop.colorRgb[1] * 0.78f, prop.colorRgb[2] * 0.84f)
+                    acc.sphere(base.x, base.y + h * 0.74f, base.z, rW * 0.92f, 10, 6, prop.colorRgb[0], prop.colorRgb[1], prop.colorRgb[2], 1f, 0.04f)
+                    acc.sphere(base.x + rW * 0.62f, base.y + h * 0.66f, base.z + rW * 0.32f, rW * 0.68f, 8, 5, lightPink[0], lightPink[1], lightPink[2], 1f, 0.05f)
+                    acc.sphere(base.x - rW * 0.58f, base.y + h * 0.64f, base.z - rW * 0.28f, rW * 0.70f, 8, 5, deepPink[0], deepPink[1], deepPink[2], 1f, 0.02f)
+                    acc.sphere(base.x - rW * 0.12f, base.y + h * 0.88f, base.z + rW * 0.18f, rW * 0.62f, 8, 5, lightPink[0], lightPink[1], lightPink[2], 1f, 0.06f)
+                }
+                24 -> {
+                    // Lush Tropical Rainforest Canopy Tree with buttressed trunk & wide emerald crown
+                    val h = prop.height
+                    val rW = prop.width * 0.50f
+                    acc.cylinderY(base.x, base.y, base.z, 0.78f, 0.38f, h * 0.62f, 7, prop.accentRgb[0], prop.accentRgb[1], prop.accentRgb[2], 1f, -1.25f)
+                    val bright = floatArrayOf((prop.colorRgb[0] * 1.25f).coerceAtMost(1f), (prop.colorRgb[1] * 1.18f).coerceAtMost(1f), (prop.colorRgb[2] * 1.10f).coerceAtMost(1f))
+                    val deep = floatArrayOf(prop.colorRgb[0] * 0.78f, prop.colorRgb[1] * 0.82f, prop.colorRgb[2] * 0.76f)
+                    acc.sphere(base.x, base.y + h * 0.78f, base.z, rW, 10, 6, prop.colorRgb[0], prop.colorRgb[1], prop.colorRgb[2], 1f, 0f)
+                    acc.sphere(base.x + rW * 0.68f, base.y + h * 0.72f, base.z - rW * 0.22f, rW * 0.74f, 8, 5, bright[0], bright[1], bright[2], 1f, 0f)
+                    acc.sphere(base.x - rW * 0.66f, base.y + h * 0.70f, base.z + rW * 0.30f, rW * 0.72f, 8, 5, deep[0], deep[1], deep[2], 1f, 0f)
+                }
+                25 -> {
+                    // Iconic Desert Saguaro Cactus with twin curved upward arms
+                    val h = prop.height
+                    val g = prop.colorRgb
+                    acc.cylinderY(base.x, base.y, base.z, 0.42f, 0.38f, h, 8, g[0], g[1], g[2], 1f, -0.15f)
+                    acc.sphere(base.x, base.y + h, base.z, 0.38f, 8, 5, g[0], g[1], g[2], 1f, -0.15f)
+                    // Right arm
+                    val armRBase = base + right * 0.72f + Vec3(0f, h * 0.42f, 0f)
+                    addOrientedBox(acc, base + right * 0.40f + Vec3(0f, h * 0.42f, 0f), right, forward, 0.78f, 0.52f, 0.52f, g, -0.15f)
+                    acc.cylinderY(armRBase.x, armRBase.y, armRBase.z, 0.28f, 0.26f, h * 0.36f, 8, g[0], g[1], g[2], 1f, -0.15f)
+                    acc.sphere(armRBase.x, armRBase.y + h * 0.36f, armRBase.z, 0.26f, 7, 4, g[0], g[1], g[2], 1f, -0.15f)
+                    // Left arm
+                    val armLBase = base - right * 0.68f + Vec3(0f, h * 0.56f, 0f)
+                    addOrientedBox(acc, base - right * 0.38f + Vec3(0f, h * 0.56f, 0f), right, forward, 0.72f, 0.48f, 0.48f, g, -0.15f)
+                    acc.cylinderY(armLBase.x, armLBase.y, armLBase.z, 0.26f, 0.24f, h * 0.28f, 8, g[0], g[1], g[2], 1f, -0.15f)
+                    acc.sphere(armLBase.x, armLBase.y + h * 0.28f, armLBase.z, 0.24f, 7, 4, g[0], g[1], g[2], 1f, -0.15f)
+                }
+                26 -> {
+                    // Ancient Mossy Stone Viaduct Arch spanning over tropical rainforest gorge
+                    val half = prop.width * 0.40f
+                    val h = prop.height
+                    val stone = prop.colorRgb
+                    val moss = prop.accentRgb
+                    for (side in listOf(-1f, 1f)) {
+                        addOrientedBox(acc, base + right * (side * half) + Vec3(0f, h * 0.5f, 0f), right, forward, 4.4f, h, prop.depth, stone, -1.28f)
+                        addOrientedBox(acc, base + right * (side * (half - 1.4f)) + Vec3(0f, h * 0.80f, 0f), right, forward, 3.0f, 2.2f, prop.depth * 0.94f, stone, -1.28f)
+                    }
+                    // Heavy stone upper bridge deck + parapet
+                    addOrientedBox(acc, base + Vec3(0f, h, 0f), right, forward, prop.width, 2.4f, prop.depth * 1.05f, stone, -1.28f)
+                    addOrientedBox(acc, base + Vec3(0f, h + 1.45f, 0f), right, forward, prop.width * 1.02f, 0.85f, prop.depth * 1.08f, moss, -0.25f)
+                    // Lush hanging moss drape strips
+                    for (mx in listOf(-half * 0.55f, -half * 0.15f, half * 0.28f, half * 0.62f)) {
+                        addOrientedBox(acc, base + right * mx + forward * (prop.depth * 0.55f) + Vec3(0f, h - 1.4f, 0f), right, forward, 1.8f, 2.8f, 0.45f, moss, 0f)
+                        addOrientedBox(acc, base + right * mx - forward * (prop.depth * 0.55f) + Vec3(0f, h - 1.4f, 0f), right, forward, 1.8f, 2.8f, 0.45f, moss, 0f)
+                    }
+                }
                 else -> {
                     addOrientedBox(acc, base + Vec3(0f, prop.height * 0.5f, 0f), right, forward, prop.width, prop.height, prop.depth, prop.colorRgb, -1.04f)
                 }
             }
         }
         return acc.build()
+    }
+
+    /** Helper for natural multi-tier stepped mesas, ridges & mountain massifs (replaces pointy pyramids). */
+    private fun addFrustum(
+        acc: MeshAccumulator,
+        base: Vec3, right: Vec3, forward: Vec3,
+        brx: Float, brz: Float, trx: Float, trz: Float,
+        h: Float, rgb: FloatArray, emissive: Float
+    ) {
+        val top = base + Vec3(0f, h, 0f)
+        val b0 = base - right * brx - forward * brz
+        val b1 = base + right * brx - forward * brz
+        val b2 = base + right * brx + forward * brz
+        val b3 = base - right * brx + forward * brz
+        val t0 = top - right * trx - forward * trz
+        val t1 = top + right * trx - forward * trz
+        val t2 = top + right * trx + forward * trz
+        val t3 = top - right * trx + forward * trz
+        acc.quad(b0, b1, t1, t0, rgb[0] * 0.94f, rgb[1] * 0.94f, rgb[2] * 0.94f, 1f, emissive)
+        acc.quad(b1, b2, t2, t1, rgb[0] * 0.86f, rgb[1] * 0.86f, rgb[2] * 0.86f, 1f, emissive)
+        acc.quad(b2, b3, t3, t2, rgb[0] * 0.98f, rgb[1] * 0.98f, rgb[2] * 0.98f, 1f, emissive)
+        acc.quad(b3, b0, t0, t3, rgb[0] * 0.88f, rgb[1] * 0.88f, rgb[2] * 0.88f, 1f, emissive)
+        acc.quad(t0, t1, t2, t3, (rgb[0] * 1.06f).coerceAtMost(1f), (rgb[1] * 1.06f).coerceAtMost(1f), (rgb[2] * 1.06f).coerceAtMost(1f), 1f, emissive, Vec3(0f, 1f, 0f))
     }
 
     private fun addOrientedBox(
@@ -1210,19 +1324,28 @@ object MeshBuilder {
         }
     }
 
-    /** Generates one sculpted symmetrical car cross-section ring (10 smooth points clockwise facing +Z). */
+    /** Generates one sculpted symmetrical car cross-section ring (16 smooth curved points clockwise facing +Z). */
     private fun carRing(z: Float, halfW: Float, baseY: Float, midY: Float, shoulderY: Float, deckY: Float, pinchSide: Float = 0.90f, crown: Float = 0.04f): List<Vec3> {
+        val h1 = baseY + (midY - baseY) * 0.46f
+        val h2 = midY + (shoulderY - midY) * 0.52f
+        val d1 = shoulderY + (deckY - shoulderY) * 0.62f
         return listOf(
             Vec3(0f, baseY, z),
-            Vec3(halfW * 0.88f, baseY + 0.03f, z),
+            Vec3(halfW * 0.66f, baseY + 0.01f, z),
+            Vec3(halfW * 0.92f, h1, z),
             Vec3(halfW, midY, z),
+            Vec3(halfW * (0.98f * 0.5f + pinchSide * 0.5f), h2, z),
             Vec3(halfW * pinchSide, shoulderY, z),
-            Vec3(halfW * 0.68f, deckY, z),
+            Vec3(halfW * (pinchSide * 0.78f), d1, z),
+            Vec3(halfW * 0.44f, deckY + crown * 0.65f, z),
             Vec3(0f, deckY + crown, z),
-            Vec3(-halfW * 0.68f, deckY, z),
+            Vec3(-halfW * 0.44f, deckY + crown * 0.65f, z),
+            Vec3(-halfW * (pinchSide * 0.78f), d1, z),
             Vec3(-halfW * pinchSide, shoulderY, z),
+            Vec3(-halfW * (0.98f * 0.5f + pinchSide * 0.5f), h2, z),
             Vec3(-halfW, midY, z),
-            Vec3(-halfW * 0.88f, baseY + 0.03f, z)
+            Vec3(-halfW * 0.92f, h1, z),
+            Vec3(-halfW * 0.66f, baseY + 0.01f, z)
         )
     }
 
@@ -1284,26 +1407,30 @@ object MeshBuilder {
             )
         }
 
-        // 11 sculpted longitudinal cross-section rings from rear diffuser (-hl) to low front nose (+hl)
-        val rearArchBulge = if (isF1) 1.15f else 1.04f
-        val frontArchBulge = if (isF1) 0.72f else 0.99f
+        // 15 silky longitudinal cross-section rings from rear diffuser (-hl) to low front nose (+hl)
+        val rearArchBulge = if (isF1) 1.15f else 1.05f
+        val frontArchBulge = if (isF1) 0.72f else 1.00f
         val waistPinch = if (isF1) 0.85f else if (isSuv) 0.99f else 0.90f
         val bodyRings = listOf(
             // Rear bumper / tail taper
-            carRing(-hl, hw * 0.82f, baseY + 0.14f, baseY + bodyH * 0.55f, topY - 0.06f, topY - 0.04f, 0.92f, 0.02f),
-            carRing(-hl * 0.86f, hw * 0.96f, baseY + 0.04f, baseY + bodyH * 0.52f, topY, topY + 0.04f, 0.91f, 0.04f),
-            // Rear haunches over rear wheel arch
-            carRing(-wl.wheelZ - 0.35f, hw * rearArchBulge, baseY, baseY + bodyH * 0.54f, topY + 0.04f, topY + 0.08f, 0.90f, 0.05f),
-            carRing(-wl.wheelZ + 0.25f, hw * rearArchBulge, baseY, baseY + bodyH * 0.52f, topY + 0.04f, topY + 0.09f, 0.89f, 0.05f),
+            carRing(-hl, hw * 0.82f, baseY + 0.14f, baseY + bodyH * 0.54f, topY - 0.06f, topY - 0.04f, 0.92f, 0.02f),
+            carRing(-hl * 0.92f, hw * 0.92f, baseY + 0.07f, baseY + bodyH * 0.53f, topY - 0.02f, topY + 0.01f, 0.91f, 0.03f),
+            carRing(-hl * 0.82f, hw * 0.99f, baseY + 0.03f, baseY + bodyH * 0.52f, topY + 0.02f, topY + 0.05f, 0.90f, 0.04f),
+            // Rear muscular haunches over rear wheel arch
+            carRing(-wl.wheelZ - 0.36f, hw * rearArchBulge, baseY, baseY + bodyH * 0.55f, topY + 0.05f, topY + 0.09f, 0.90f, 0.05f),
+            carRing(-wl.wheelZ, hw * (rearArchBulge * 1.02f), baseY, baseY + bodyH * 0.55f, topY + 0.06f, topY + 0.10f, 0.89f, 0.06f),
+            carRing(-wl.wheelZ + 0.32f, hw * rearArchBulge, baseY, baseY + bodyH * 0.52f, topY + 0.04f, topY + 0.08f, 0.89f, 0.05f),
             // Sculpted waisted doors between axles
-            carRing(-0.45f, hw * waistPinch, baseY - 0.01f, baseY + bodyH * 0.46f, topY, topY + 0.06f, 0.88f, 0.03f),
-            carRing(0.35f, hw * waistPinch, baseY - 0.01f, baseY + bodyH * 0.46f, topY - 0.01f, topY + 0.04f, 0.88f, 0.03f),
+            carRing(-0.48f, hw * waistPinch, baseY - 0.01f, baseY + bodyH * 0.46f, topY, topY + 0.06f, 0.88f, 0.03f),
+            carRing(0.0f, hw * waistPinch, baseY - 0.01f, baseY + bodyH * 0.46f, topY - 0.01f, topY + 0.05f, 0.88f, 0.03f),
+            carRing(0.45f, hw * waistPinch, baseY - 0.01f, baseY + bodyH * 0.47f, topY - 0.01f, topY + 0.04f, 0.88f, 0.03f),
             // Front sculpted fenders over front wheel arch
-            carRing(wl.wheelZ - 0.30f, hw * frontArchBulge, baseY, baseY + bodyH * 0.50f, topY, topY + 0.02f, 0.89f, 0.03f),
-            carRing(wl.wheelZ + 0.32f, hw * frontArchBulge, baseY, baseY + bodyH * 0.46f, topY - 0.06f, topY - 0.05f, 0.88f, 0.02f),
-            // Sloped aerodynamic hood & front bumper drop
+            carRing(wl.wheelZ - 0.32f, hw * frontArchBulge, baseY, baseY + bodyH * 0.50f, topY, topY + 0.03f, 0.89f, 0.03f),
+            carRing(wl.wheelZ, hw * (frontArchBulge * 1.01f), baseY, baseY + bodyH * 0.49f, topY - 0.02f, topY, 0.88f, 0.03f),
+            carRing(wl.wheelZ + 0.34f, hw * frontArchBulge, baseY, baseY + bodyH * 0.45f, topY - 0.07f, topY - 0.06f, 0.88f, 0.02f),
+            // Sloped aerodynamic hood & sleek front splitter nose
             carRing(hl * 0.78f, hw * 0.90f, baseY, baseY + bodyH * 0.38f, topY - 0.14f, topY - 0.15f, 0.88f, 0.02f),
-            carRing(hl * 0.94f, hw * 0.78f, baseY, baseY + bodyH * 0.28f, baseY + bodyH * 0.52f, baseY + bodyH * 0.48f, 0.86f, 0.01f),
+            carRing(hl * 0.93f, hw * 0.79f, baseY, baseY + bodyH * 0.28f, baseY + bodyH * 0.52f, baseY + bodyH * 0.48f, 0.86f, 0.01f),
             carRing(hl, hw * 0.66f, baseY + 0.02f, baseY + bodyH * 0.16f, baseY + bodyH * 0.32f, baseY + bodyH * 0.28f, 0.84f, 0.0f)
         )
         loftClosedProfile(acc, bodyRings, p, emissive = -0.72f)
@@ -1392,16 +1519,17 @@ object MeshBuilder {
             acc.box(fx * hw * 1.72f, baseY + 0.12f, -hl * 0.99f, 0.032f, 0.20f, 0.24f, carbon[0], carbon[1], carbon[2], 1f, -0.40f)
         }
 
-        // Larger sculpted swan-neck GT / F1 rear wing airfoil with bold endplates (Screenshots 1, 4, 5!)
+        // Sleek low-profile swan-neck carbon GT / F1 rear wing with slim pylons & compact dark carbon endplates
         if (!isSuv) {
-            val wingY = topY + wingH + 0.11f
-            val wingZ = -hl * 0.89f
-            val wingW = if (isF1) width * 0.92f else width * 1.08f
-            acc.box(-wingW * 0.24f, topY + (wingH + 0.11f) * 0.46f, wingZ, 0.06f, wingH + 0.11f, 0.24f, carbon[0], carbon[1], carbon[2], 1f, -0.42f)
-            acc.box(wingW * 0.24f, topY + (wingH + 0.11f) * 0.46f, wingZ, 0.06f, wingH + 0.11f, 0.24f, carbon[0], carbon[1], carbon[2], 1f, -0.42f)
-            acc.box(0f, wingY, wingZ, wingW, 0.055f, 0.42f, carbon[0], carbon[1], carbon[2], 1f, -0.72f)
-            acc.box(-wingW * 0.49f, wingY, wingZ, 0.045f, 0.28f, 0.46f, p[0], p[1], p[2], 1f, -0.75f)
-            acc.box(wingW * 0.49f, wingY, wingZ, 0.045f, 0.28f, 0.46f, p[0], p[1], p[2], 1f, -0.75f)
+            val hWing = (wingH * 0.72f).coerceAtLeast(0.18f)
+            val wingY = topY + hWing
+            val wingZ = -hl * 0.86f
+            val wingW = if (isF1) width * 0.88f else width * 0.94f
+            acc.box(-wingW * 0.22f, topY + hWing * 0.48f, wingZ, 0.042f, hWing, 0.16f, carbon[0], carbon[1], carbon[2], 1f, -0.45f)
+            acc.box(wingW * 0.22f, topY + hWing * 0.48f, wingZ, 0.042f, hWing, 0.16f, carbon[0], carbon[1], carbon[2], 1f, -0.45f)
+            acc.box(0f, wingY, wingZ, wingW, 0.042f, 0.30f, carbon[0], carbon[1], carbon[2], 1f, -0.70f)
+            acc.box(-wingW * 0.49f, wingY - 0.01f, wingZ, 0.030f, 0.17f, 0.32f, carbon[0], carbon[1], carbon[2], 1f, -0.58f)
+            acc.box(wingW * 0.49f, wingY - 0.01f, wingZ, 0.030f, 0.17f, 0.32f, carbon[0], carbon[1], carbon[2], 1f, -0.58f)
         }
 
         // Recessed razor-sharp multi-element LED headlight blades + ice-blue DRL eyebrows (+Z front)
@@ -1435,10 +1563,12 @@ object MeshBuilder {
         acc.box(0f, baseY + bodyH * 0.36f, -hl * 0.995f, 0.44f, 0.16f, 0.03f, dark[0], dark[1], dark[2], 1f, 0f)
         acc.box(0f, baseY + bodyH * 0.36f, -hl * 1.008f, 0.39f, 0.125f, 0.025f, 0.92f, 0.94f, 0.97f, 1f, 0.18f)
 
-        // Quad titanium burnt-tip exhaust pipes
-        for (ex in listOf(-hw * 0.46f, -hw * 0.28f, hw * 0.28f, hw * 0.46f)) {
-            acc.cylinderZ(ex, baseY + 0.14f, -hl * 1.01f, 0.062f, 0.068f, 0.22f, 10, chrome[0], chrome[1], chrome[2], 1f, -0.55f)
-            acc.cylinderZ(ex, baseY + 0.14f, -hl * 1.08f, 0.064f, 0.066f, 0.06f, 10, 0.34f, 0.56f, 0.96f, 1f, -0.45f)
+        // Quad recessed dark-titanium exhaust tips tucked cleanly inside the rear diffuser
+        val tipMetal = floatArrayOf(0.28f, 0.30f, 0.34f)
+        val innerBore = floatArrayOf(0.03f, 0.03f, 0.04f)
+        for (ex in listOf(-hw * 0.44f, -hw * 0.27f, hw * 0.27f, hw * 0.44f)) {
+            acc.cylinderZ(ex, baseY + 0.14f, -hl * 0.945f, 0.052f, 0.056f, 0.12f, 10, tipMetal[0], tipMetal[1], tipMetal[2], 1f, -0.45f)
+            acc.cylinderZ(ex, baseY + 0.14f, -hl * 0.985f, 0.040f, 0.040f, 0.05f, 10, innerBore[0], innerBore[1], innerBore[2], 1f, 0f)
         }
 
         // Optional static wheels only if explicitly requested

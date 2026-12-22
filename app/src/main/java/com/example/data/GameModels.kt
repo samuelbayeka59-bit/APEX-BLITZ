@@ -27,13 +27,15 @@ enum class TrackId(
     val quickRaceFree: Boolean = false
 ) {
     NEON_BAY("Baie Côtière", "Autoroute urbaine ensoleillée et palmiers", "Soleil", listOf("Tours", "Viaduc", "5 Accès"), true, true, false, quickRaceFree = true),
-    CANYON_RUN("Canyon Rouge", "Falaises de grès sculptées et épingles", "Soleil", listOf("Falaises", "Tunnel", "5 Accès"), true, false, false, quickRaceFree = true),
-    SOLAR_DESERT("Autoroute Dorée", "Coucher de soleil, palmiers et mesas", "Crépuscule", listOf("Mesas", "Pont", "5 Accès"), false, true, false, quickRaceFree = true),
-    MIDNIGHT_DOCKS("Pont Crépuscule", "Arche métallique à câbles sous les étoiles", "Nuit claire", listOf("Arche", "Horizon", "5 Accès"), false, true, false, quickRaceFree = true),
+    CANYON_RUN("Canyon Rouge", "Mesas de grès sculptées et épingles", "Soleil", listOf("Mesas", "Tunnel", "5 Accès"), true, false, false, quickRaceFree = true),
     REDLINE_GORGE("Col Alpin", "Route enneigée, sapins blancs et flocons", "Neige", listOf("Neige", "EXIT", "5 Accès"), true, true, false, quickRaceFree = true),
-    METRO_TUNNEL("Tunnel Métro", "Galeries souterraines illuminées néon", "Souterrain", listOf("Tunnels", "Double voie", "5 Accès"), true, false, false, quickRaceFree = true),
-    SKY_BRIDGE("Pont Suspendu", "Viaduc océanique géant au lever du jour", "Aube", listOf("Océan", "Viaduc", "5 Accès"), false, true, false, quickRaceFree = true),
-    STORM_COAST("Côte Orageuse", "Corniche marine sous la pluie et les éclairs", "Orage", listOf("Pluie", "Phare", "5 Accès"), true, true, true, quickRaceFree = true);
+    SOLAR_DESERT("Autoroute Dorée", "Coucher de soleil, cactus et mesas", "Crépuscule", listOf("Désert", "Pont", "5 Accès"), false, true, false, quickRaceFree = false),
+    MIDNIGHT_DOCKS("Pont Crépuscule", "Arche métallique à câbles sous les étoiles", "Nuit claire", listOf("Arche", "Port", "5 Accès"), false, true, false, quickRaceFree = false),
+    METRO_TUNNEL("Tunnel Métro", "Galeries souterraines illuminées néon", "Souterrain", listOf("Tunnels", "Double voie", "5 Accès"), true, false, false, quickRaceFree = false),
+    SKY_BRIDGE("Pont Suspendu", "Viaduc océanique géant au lever du jour", "Aube", listOf("Océan", "Viaduc", "5 Accès"), false, true, false, quickRaceFree = false),
+    STORM_COAST("Côte Orageuse", "Corniche marine sous la pluie et les éclairs", "Orage", listOf("Pluie", "Phare", "5 Accès"), true, true, true, quickRaceFree = false),
+    SAKURA_PASS("Col Sakura", "Cerisiers en fleurs et portiques torii à l'aube", "Aube", listOf("Sakura", "Torii", "5 Accès"), true, true, false, quickRaceFree = false),
+    EMERALD_JUNGLE("Viaduc Émeraude", "Gorge tropicale, ruines et arches moussues", "Tropical", listOf("Jungle", "Viaduc", "5 Accès"), true, true, false, quickRaceFree = false);
 
     companion object {
         fun fromRaw(raw: String): TrackId = entries.firstOrNull { it.name == raw } ?: NEON_BAY
@@ -354,7 +356,8 @@ data class RaceConfig(
     val totalRacersCount: Int = 10,
     val weatherOverride: TimeOfDayWeather = TimeOfDayWeather.AUTO,
     val preAssignedRivals: List<MatchmakingSeat> = emptyList(),
-    val requiresInternet: Boolean = false
+    val requiresInternet: Boolean = false,
+    val raceSessionId: Long = 0L
 )
 
 data class RaceOutcome(

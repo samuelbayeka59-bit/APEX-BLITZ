@@ -27,7 +27,7 @@ class Race3DRenderer(
 
     companion object {
         const val MIRROR_TOP_FRAC = 0.025f
-        const val MIRROR_WIDTH_FRAC = 0.34f
+        const val MIRROR_WIDTH_FRAC = 0.28f
         const val MIRROR_HEIGHT_RATIO = 0.27f
         const val MIRROR_MAX_HEIGHT_FRAC = 0.145f
     }
@@ -192,16 +192,16 @@ class Race3DRenderer(
         Matrix.setLookAtM(viewMatrix, 0, camPos.x, camPos.y, camPos.z, -0.35f, 0.72f, 0f, 0f, 1f, 0f)
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
-        GLES20.glClearColor(0.76f, 0.80f, 0.86f, 1f)
+        GLES20.glClearColor(0.80f, 0.84f, 0.90f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glUseProgram(litProgram)
-        // Crisp sunlit hangar key light with rich specular clearcoat contrast
+        // Bright sunlit hangar key light tuned for rich deep clearcoat reflections
         GLES20.glUniform3f(uCamPos, camPos.x, camPos.y, camPos.z)
-        GLES20.glUniform3fv(uLightDir, 1, floatArrayOf(0.36f, 0.86f, 0.42f), 0)
-        GLES20.glUniform3fv(uLightColor, 1, floatArrayOf(1.0f, 0.98f, 0.95f), 0)
-        GLES20.glUniform3fv(uAmbient, 1, floatArrayOf(0.62f, 0.67f, 0.74f), 0)
-        GLES20.glUniform3fv(uFogColor, 1, floatArrayOf(0.74f, 0.79f, 0.86f), 0)
-        GLES20.glUniform1f(uFogDensity, 0.007f)
+        GLES20.glUniform3fv(uLightDir, 1, floatArrayOf(0.42f, 0.88f, 0.44f), 0)
+        GLES20.glUniform3fv(uLightColor, 1, floatArrayOf(1.0f, 0.99f, 0.96f), 0)
+        GLES20.glUniform3fv(uAmbient, 1, floatArrayOf(0.68f, 0.72f, 0.78f), 0)
+        GLES20.glUniform3fv(uFogColor, 1, floatArrayOf(0.80f, 0.84f, 0.90f), 0)
+        GLES20.glUniform1f(uFogDensity, 0.0055f)
         GLES20.glUniform1f(uTime, timeSec)
 
         // Draw upgraded AAA motorsport hangar showroom
@@ -443,7 +443,7 @@ class Race3DRenderer(
 
         // Draw all sculpted 3D cars in TRUE WORLD SPACE
         val reticles = if (collectHudOverlays) ArrayList<TargetReticleHud>() else null
-        val nameTags = if (collectHudOverlays) ArrayList<NameTagHud>() else null
+        val rawNameTags = if (collectHudOverlays) ArrayList<Pair<Float, NameTagHud>>() else null
         val targetAhead = if (collectHudOverlays) engine.findTargetAhead(p) else null
         for (r in engine.racers) {
             val s = track.sampleAtDistance(r.lastTrackS)
@@ -533,11 +533,11 @@ class Race3DRenderer(
                     }
                 }
                 val distFromCam = (wp - camPos).length()
-                if (r.isPlayer || distFromCam < 130f) {
-                    val roofPt = projectToScreen(wp + Vec3(0f, if (r.isPlayer) 2.25f else 2.38f, 0f))
+                if (r.isPlayer || distFromCam < 110f) {
+                    val roofPt = projectToScreen(wp + Vec3(0f, if (r.isPlayer) 2.25f else 2.42f, 0f))
                     if (roofPt != null) {
-                        nameTags?.add(
-                            NameTagHud(
+                        rawNameTags?.add(
+                            distFromCam to NameTagHud(
                                 screenX = roofPt.first,
                                 screenY = roofPt.second,
                                 name = r.name,
@@ -551,7 +551,26 @@ class Race3DRenderer(
         }
         if (collectHudOverlays) {
             engine.latestReticles = reticles ?: emptyList()
-            engine.latestNameTags = nameTags ?: emptyList()
+            // Cap to player + closest 2 rivals ahead and vertically separate overlapping tags
+            val playerTag = rawNameTags?.firstOrNull { it.second.isPlayer }?.second
+            val rivalTags = rawNameTags
+                ?.filter { !it.second.isPlayer }
+                ?.sortedBy { it.first }
+                ?.take(2)
+                ?.map { it.second }
+                ?: emptyList()
+            val placed = ArrayList<NameTagHud>()
+            if (playerTag != null) placed.add(playerTag)
+            for (tag in rivalTags) {
+                var adjY = tag.screenY
+                var iter = 0
+                while (iter < 4 && placed.any { kotlin.math.abs(it.screenX - tag.screenX) < 0.14f && kotlin.math.abs(it.screenY - adjY) < 0.055f }) {
+                    adjY -= 0.058f
+                    iter++
+                }
+                placed.add(tag.copy(screenY = adjY.coerceIn(0.16f, 0.84f)))
+            }
+            engine.latestNameTags = placed
         }
 
         // 3D Rain streaks & alpine falling snowflakes (Screenshot 5!)
@@ -730,8 +749,10 @@ class Race3DRenderer(
                 TrackId.REDLINE_GORGE -> Triple(floatArrayOf(0.14f, 0.46f, 0.88f), floatArrayOf(0.82f, 0.92f, 1.0f), floatArrayOf(1.0f, 0.98f, 0.94f))   // Crisp alpine winter sky (Screenshot 5!)
                 TrackId.METRO_TUNNEL -> Triple(floatArrayOf(0.04f, 0.08f, 0.22f), floatArrayOf(0.14f, 0.24f, 0.42f), floatArrayOf(0.0f, 0.90f, 1.0f))
                 TrackId.SKY_BRIDGE -> Triple(floatArrayOf(0.08f, 0.46f, 0.92f), floatArrayOf(0.68f, 0.86f, 1.0f), floatArrayOf(1.0f, 0.92f, 0.76f))
-                TrackId.SOLAR_DESERT -> Triple(floatArrayOf(0.42f, 0.36f, 0.66f), floatArrayOf(0.96f, 0.68f, 0.58f), floatArrayOf(1.0f, 0.80f, 0.52f))   // Golden-pink sunset highway (Screenshot 2!)
+                TrackId.SOLAR_DESERT -> Triple(floatArrayOf(0.42f, 0.36f, 0.66f), floatArrayOf(0.96f, 0.68f, 0.58f), floatArrayOf(1.0f, 0.80f, 0.52f))   // Golden-pink sunset highway
                 TrackId.STORM_COAST -> Triple(floatArrayOf(0.14f, 0.20f, 0.32f), floatArrayOf(0.36f, 0.44f, 0.56f), floatArrayOf(0.72f, 0.86f, 1.0f))
+                TrackId.SAKURA_PASS -> Triple(floatArrayOf(0.34f, 0.42f, 0.78f), floatArrayOf(0.98f, 0.78f, 0.84f), floatArrayOf(1.0f, 0.86f, 0.76f))    // Soft blush sakura dawn
+                TrackId.EMERALD_JUNGLE -> Triple(floatArrayOf(0.10f, 0.48f, 0.62f), floatArrayOf(0.68f, 0.90f, 0.84f), floatArrayOf(1.0f, 0.96f, 0.78f)) // Humid sunlit tropical canopy sky
             }
         }
         GLES20.glUniform3fv(sZenith, 1, zenith, 0)
@@ -768,6 +789,8 @@ class Race3DRenderer(
                 TrackId.SKY_BRIDGE -> floatArrayOf(0.66f, 0.84f, 0.98f)
                 TrackId.SOLAR_DESERT -> floatArrayOf(0.88f, 0.66f, 0.58f)
                 TrackId.STORM_COAST -> floatArrayOf(0.32f, 0.40f, 0.52f)
+                TrackId.SAKURA_PASS -> floatArrayOf(0.92f, 0.76f, 0.82f)
+                TrackId.EMERALD_JUNGLE -> floatArrayOf(0.56f, 0.78f, 0.72f)
             }
         }
         val lightCol = when (weather) {
@@ -784,6 +807,8 @@ class Race3DRenderer(
                 TrackId.SOLAR_DESERT -> floatArrayOf(1.0f, 0.86f, 0.70f)
                 TrackId.MIDNIGHT_DOCKS -> floatArrayOf(1.0f, 0.80f, 0.76f)
                 TrackId.STORM_COAST -> floatArrayOf(0.86f, 0.92f, 1.0f)
+                TrackId.SAKURA_PASS -> floatArrayOf(1.0f, 0.90f, 0.88f)
+                TrackId.EMERALD_JUNGLE -> floatArrayOf(1.0f, 0.98f, 0.86f)
                 else -> floatArrayOf(0.84f, 0.92f, 1.0f)
             }
         }
@@ -801,6 +826,8 @@ class Race3DRenderer(
                 TrackId.REDLINE_GORGE -> floatArrayOf(0.64f, 0.70f, 0.78f)
                 TrackId.MIDNIGHT_DOCKS -> floatArrayOf(0.44f, 0.40f, 0.50f)
                 TrackId.STORM_COAST -> floatArrayOf(0.44f, 0.50f, 0.58f)
+                TrackId.SAKURA_PASS -> floatArrayOf(0.64f, 0.58f, 0.64f)
+                TrackId.EMERALD_JUNGLE -> floatArrayOf(0.48f, 0.62f, 0.54f)
                 else -> floatArrayOf(0.36f, 0.42f, 0.52f)
             }
         }
@@ -810,7 +837,8 @@ class Race3DRenderer(
             TimeOfDayWeather.DAY -> 0.0014f
             else -> when (trackId) {
                 TrackId.STORM_COAST -> 0.0026f
-                TrackId.NEON_BAY, TrackId.SOLAR_DESERT, TrackId.SKY_BRIDGE, TrackId.REDLINE_GORGE -> 0.0014f
+                TrackId.EMERALD_JUNGLE -> 0.0020f
+                TrackId.NEON_BAY, TrackId.SOLAR_DESERT, TrackId.SKY_BRIDGE, TrackId.REDLINE_GORGE, TrackId.SAKURA_PASS -> 0.0014f
                 TrackId.CANYON_RUN -> 0.0016f
                 else -> 0.0022f
             }

@@ -314,7 +314,20 @@ class AppViewModel(
         return Pair(spec, owned)
     }
 
+    private var nextRaceSessionId = 1L
+
+    fun isCareerEventUnlocked(eventId: String, resultsMap: Map<String, CareerResult>): Boolean {
+        val idx = GameCatalog.careerEvents.indexOfFirst { it.id == eventId }
+        if (idx <= 0) return idx == 0
+        val prevId = GameCatalog.careerEvents[idx - 1].id
+        return (resultsMap[prevId]?.stars ?: 0L) >= 1L
+    }
+
     fun launchQuickRace(trackId: TrackId = TrackId.NEON_BAY, weather: TimeOfDayWeather = TimeOfDayWeather.AUTO) {
+        if (!trackId.quickRaceFree) {
+            _statusMessage.value = "Ce lieu se débloque en mode Carrière."
+            return
+        }
         if (!networkMonitor.checkCurrentlyOnline()) {
             _statusMessage.value = "Connexion internet requise pour la course rapide."
             return
@@ -329,7 +342,8 @@ class AppViewModel(
             ownedCar = owned,
             playerName = profile.displayName,
             weatherOverride = weather,
-            requiresInternet = true
+            requiresInternet = true,
+            raceSessionId = nextRaceSessionId++
         )
         _currentScreen.value = AppScreen.RACE
     }
@@ -337,6 +351,12 @@ class AppViewModel(
     fun launchCareerEvent(eventId: String) {
         if (!networkMonitor.checkCurrentlyOnline()) {
             _statusMessage.value = "Connexion internet requise pour le mode Carrière."
+            return
+        }
+        val resultsMap = ((careerResultsState.value as? UiState.Success)?.data ?: emptyList())
+            .associateBy { it.eventId }
+        if (!isCareerEventUnlocked(eventId, resultsMap)) {
+            _statusMessage.value = "Terminez l'épreuve précédente pour débloquer celle-ci."
             return
         }
         val event = GameCatalog.careerEvents.firstOrNull { it.id == eventId } ?: return
@@ -351,14 +371,15 @@ class AppViewModel(
             eventDef = event,
             playerName = profile.displayName,
             weatherOverride = TimeOfDayWeather.AUTO,
-            requiresInternet = true
+            requiresInternet = true,
+            raceSessionId = nextRaceSessionId++
         )
         _currentScreen.value = AppScreen.RACE
     }
 
     fun launchOnlineRace(room: OnlineRoom, preAssignedRivals: List<MatchmakingSeat> = emptyList()) {
-        // Prevent double-relaunching the exact same active online race (fixes first-launch freeze!)
-        if (_currentScreen.value == AppScreen.RACE && _activeRaceConfig.value?.onlineRoomId == room.id) {
+        // Never restart or swap track over an already active race session!
+        if (_currentScreen.value == AppScreen.RACE && _activeRaceConfig.value != null) {
             return
         }
         if (!networkMonitor.checkCurrentlyOnline()) {
@@ -391,7 +412,8 @@ class AppViewModel(
             totalRacersCount = if (isFriendly) room.memberUids.size.coerceAtLeast(1) else 10,
             weatherOverride = roomWeather,
             preAssignedRivals = if (isFriendly) emptyList() else preAssignedRivals,
-            requiresInternet = true
+            requiresInternet = true,
+            raceSessionId = nextRaceSessionId++
         )
         _currentScreen.value = AppScreen.RACE
     }

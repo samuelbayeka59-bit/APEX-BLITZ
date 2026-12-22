@@ -105,10 +105,20 @@ private fun ApexBlitzRoot() {
         }
     }
 
+    val splashNetMonitor = remember(context) { NetworkMonitor(context.applicationContext) }
+    val splashIsOnline by splashNetMonitor.isOnline.collectAsStateWithLifecycle()
+    DisposableEffect(splashNetMonitor) {
+        onDispose { splashNetMonitor.release() }
+    }
+
     var splashDone by remember { mutableStateOf(false) }
     val user = currentUser
     if (!splashDone) {
-        SplashScreen(onFinished = { splashDone = true })
+        SplashScreen(
+            isOnline = splashIsOnline,
+            onRetryNetwork = { splashNetMonitor.checkCurrentlyOnline() },
+            onFinished = { splashDone = true }
+        )
     } else if (user == null || !isNexusVerified) {
         AuthScreen(
             onAuthSuccess = { displayName ->

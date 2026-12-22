@@ -329,7 +329,7 @@ fun HomeHubScreen(
                                 color = TextPrimary
                             )
                             Text(
-                                text = "8 Circuits Distincts • 5 Raccourcis • Météo",
+                                text = "10 Lieux Distincts • 3 Libres • Météo",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = NeonCyan
                             )
@@ -614,6 +614,7 @@ private fun TrackPreviewTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isLocked = !trackId.quickRaceFree
     val biomeTag = when (trackId) {
         TrackId.NEON_BAY -> "CÔTE"
         TrackId.CANYON_RUN -> "CANYON"
@@ -623,8 +624,11 @@ private fun TrackPreviewTile(
         TrackId.SKY_BRIDGE -> "PONT"
         TrackId.SOLAR_DESERT -> "COUCHANT"
         TrackId.STORM_COAST -> "ORAGE"
+        TrackId.SAKURA_PASS -> "SAKURA"
+        TrackId.EMERALD_JUNGLE -> "JUNGLE"
     }
     val borderTint = when {
+        isLocked -> CarbonBorder
         trackId.hasRain -> NeonCyan.copy(alpha = 0.72f)
         trackId.hasTunnel -> NitroAmber.copy(alpha = 0.72f)
         trackId.hasBridge -> PlasmaMagenta.copy(alpha = 0.72f)
@@ -650,8 +654,8 @@ private fun TrackPreviewTile(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            ObsidianBg.copy(alpha = 0.16f),
-                            ObsidianBg.copy(alpha = 0.94f)
+                            ObsidianBg.copy(alpha = if (isLocked) 0.56f else 0.16f),
+                            ObsidianBg.copy(alpha = if (isLocked) 0.96f else 0.94f)
                         )
                     )
                 )
@@ -669,25 +673,42 @@ private fun TrackPreviewTile(
             Text(
                 text = biomeTag,
                 style = MaterialTheme.typography.labelSmall,
-                color = NeonCyan,
+                color = if (isLocked) TextMuted else NeonCyan,
                 maxLines = 1
             )
         }
-        // Top-right time / weather tag
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(5.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(ObsidianBg.copy(alpha = 0.78f))
-                .padding(horizontal = 5.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (trackId.hasRain) {
-                Icon(Icons.Filled.WaterDrop, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(9.dp))
-                Spacer(Modifier.width(2.dp))
+        // Top-right lock badge for Career-only tracks OR time / weather tag
+        if (isLocked) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(5.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(ObsidianBg.copy(alpha = 0.88f))
+                    .border(1.dp, NitroAmber.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Icon(Icons.Filled.Lock, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(9.dp))
+                Text("CARRIÈRE", style = MaterialTheme.typography.labelSmall, color = NitroAmber, maxLines = 1)
             }
-            Text(trackId.timeLabel, style = MaterialTheme.typography.labelSmall, color = TextPrimary, maxLines = 1)
+        } else {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(5.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(ObsidianBg.copy(alpha = 0.78f))
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (trackId.hasRain) {
+                    Icon(Icons.Filled.WaterDrop, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(9.dp))
+                    Spacer(Modifier.width(2.dp))
+                }
+                Text(trackId.timeLabel, style = MaterialTheme.typography.labelSmall, color = TextPrimary, maxLines = 1)
+            }
         }
         Column(
             modifier = Modifier

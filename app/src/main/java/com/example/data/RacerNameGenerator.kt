@@ -127,5 +127,7 @@ object RacerNameGenerator {
         TrackId.SKY_BRIDGE -> R.drawable.img_track_sky_bridge
         TrackId.SOLAR_DESERT -> R.drawable.img_track_solar_desert
         TrackId.STORM_COAST -> R.drawable.img_track_storm_coast
+        TrackId.SAKURA_PASS -> R.drawable.img_track_sakura_pass_1797928142180
+        TrackId.EMERALD_JUNGLE -> R.drawable.img_track_emerald_jungle_1797928142637
     }
 }

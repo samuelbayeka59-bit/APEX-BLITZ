@@ -71,23 +71,27 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun SplashScreen(
+    isOnline: Boolean,
+    onRetryNetwork: () -> Unit,
     onFinished: () -> Unit
 ) {
     val stages = remember {
         listOf(
             "Initialisation du moteur 3D...",
             "Chargement des véhicules haute définition...",
-            "Préparation des 8 circuits & raccourcis...",
+            "Préparation des 10 lieux & raccourcis...",
             "Synchronisation des 50 secteurs carrière...",
-            "Connexion aux serveurs en ligne..."
+            "Vérification de la connexion..."
         )
     }
     var stageIdx by remember { mutableIntStateOf(0) }
-    var targetProgress by remember { mutableFloatStateOf(0.08f) }
+    var targetProgress by remember { mutableFloatStateOf(0.03f) }
+    var waitingForNet by remember { mutableIntStateOf(0) }
+    val latestOnline by androidx.compose.runtime.rememberUpdatedState(isOnline)
 
     val progress by animateFloatAsState(
         targetValue = targetProgress,
-        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
         label = "splash_progress"
     )
 
@@ -121,16 +125,37 @@ fun SplashScreen(
     )
 
     LaunchedEffect(Unit) {
-        delay(380L)
-        stageIdx = 1; targetProgress = 0.28f
-        delay(420L)
-        stageIdx = 2; targetProgress = 0.52f
-        delay(420L)
-        stageIdx = 3; targetProgress = 0.78f
-        delay(420L)
-        stageIdx = 4; targetProgress = 1.0f
-        delay(480L)
-        onFinished()
+        val minDurationMs = 10_000L
+        val startMs = android.os.SystemClock.elapsedRealtime()
+        while (true) {
+            val elapsed = android.os.SystemClock.elapsedRealtime() - startMs
+            val timeFrac = (elapsed.toFloat() / minDurationMs.toFloat()).coerceIn(0f, 1f)
+            stageIdx = when {
+                timeFrac < 0.22f -> 0
+                timeFrac < 0.46f -> 1
+                timeFrac < 0.68f -> 2
+                timeFrac < 0.86f -> 3
+                else -> 4
+            }
+            if (elapsed < minDurationMs) {
+                // Smoothly climb toward 0.92f across the full 10 seconds so it never stalls early or rushes on fast Wi-Fi
+                val capped = (timeFrac * 0.92f).coerceIn(0.03f, 0.92f)
+                targetProgress = capped
+                waitingForNet = if (timeFrac >= 0.86f && !latestOnline) 1 else 0
+                delay(120L)
+            } else if (!latestOnline) {
+                // Hold firmly at 92% until real internet connectivity is available
+                targetProgress = 0.92f
+                waitingForNet = 1
+                delay(250L)
+            } else {
+                waitingForNet = 0
+                targetProgress = 1.0f
+                delay(420L)
+                onFinished()
+                break
+            }
+        }
     }
 
     val versionLabel = remember {
@@ -293,14 +318,26 @@ fun SplashScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = stages[stageIdx],
+                        text = if (waitingForNet == 1) "En attente de connexion..." else stages[stageIdx],
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary
+                        color = if (waitingForNet == 1) NitroAmber else TextSecondary
                     )
                     Text(
                         text = "${(progress * 100).toInt()}%",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = NeonCyan
+                        color = if (waitingForNet == 1) NitroAmber else NeonCyan
+                    )
+                }
+                if (waitingForNet == 1) {
+                    Spacer(Modifier.height(4.dp))
+                    NeonActionButton(
+                        text = "Réessayer",
+                        icon = Icons.Filled.Refresh,
+                        accent = NeonCyan,
+                        secondaryAccent = NitroAmber,
+                        testTag = "splash_retry_network_button",
+                        onClick = onRetryNetwork,
+                        modifier = Modifier.width(180.dp)
                     )
                 }
             }
@@ -425,7 +462,7 @@ fun OfflineRequiredOverlay(
                 )
 
                 Text(
-                    text = "Apex Blitz est un jeu 100 % connecté. Activez le Wi-Fi ou vos données mobiles pour accéder aux courses, au garage et aux serveurs mondiaux.",
+                    text = "Impossible de se connecter. Vérifiez votre Wi-Fi ou vos données mobiles et réessayez pour accéder aux courses, au garage et à votre profil.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary,
                     textAlign = TextAlign.Center

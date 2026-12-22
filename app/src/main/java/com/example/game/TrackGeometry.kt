@@ -141,6 +141,8 @@ class TrackGeometry(val trackId: TrackId) {
             TrackId.SKY_BRIDGE -> 10.4f
             TrackId.STORM_COAST -> 10.8f
             TrackId.REDLINE_GORGE -> 11.2f
+            TrackId.SAKURA_PASS -> 9.7f
+            TrackId.EMERALD_JUNGLE -> 10.2f
         }
         val controlPts = rawCtrl.map { Vec3(it.x * xzScale, it.y * 2.4f, it.z * xzScale) }
         val rawSamples = ArrayList<Vec3>()
@@ -271,6 +273,7 @@ class TrackGeometry(val trackId: TrackId) {
             TrackId.SKY_BRIDGE -> minY - 14f
             TrackId.STORM_COAST -> minY - 11f
             TrackId.MIDNIGHT_DOCKS -> minY - 9f
+            TrackId.EMERALD_JUNGLE -> minY - 12f
             else -> minY - 18f
         }
 
@@ -387,6 +390,20 @@ class TrackGeometry(val trackId: TrackId) {
             BranchSpec("TUNNEL FALAISE", (count * 0.39f).toInt(), (count * 0.52f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 34f, -10.2f),
             BranchSpec("CORNICHE MARINE", (count * 0.59f).toInt(), (count * 0.69f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 50f, 0f),
             BranchSpec("PASSERELLE PHARE", (count * 0.77f).toInt(), (count * 0.88f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 46f, 10.2f)
+        )
+        TrackId.SAKURA_PASS -> listOf(
+            BranchSpec("ALLÉE CERISIERS", (count * 0.03f).toInt(), (count * 0.13f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 48f, 0.5f),
+            BranchSpec("BELVÉDÈRE TORII", (count * 0.20f).toInt(), (count * 0.30f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 44f, 9.6f),
+            BranchSpec("SANCTUAIRE SOUS-SOL", (count * 0.39f).toInt(), (count * 0.52f).toInt(), 1, BranchKind.UNDERGROUND_TUNNEL, 36f, -10.4f),
+            BranchSpec("TERRASSE AUBE", (count * 0.59f).toInt(), (count * 0.70f).toInt(), -1, BranchKind.SHORTCUT_CHORD, 50f, 0.2f),
+            BranchSpec("VIADUC FUJI", (count * 0.77f).toInt(), (count * 0.88f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 46f, 10.2f)
+        )
+        TrackId.EMERALD_JUNGLE -> listOf(
+            BranchSpec("SENTIER BAMBOU", (count * 0.03f).toInt(), (count * 0.13f).toInt(), -1, BranchKind.SHORTCUT_CHORD, 50f, -0.8f),
+            BranchSpec("ARCHE MOUSSEUSE", (count * 0.20f).toInt(), (count * 0.31f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 48f, 10.8f),
+            BranchSpec("GROTTE CASCADE", (count * 0.39f).toInt(), (count * 0.52f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 38f, -10.6f),
+            BranchSpec("CORRIDOR TEMPLE", (count * 0.59f).toInt(), (count * 0.70f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 52f, 0f),
+            BranchSpec("PONT CANOPÉE", (count * 0.77f).toInt(), (count * 0.88f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 48f, 11.0f)
         )
     }
 
@@ -533,6 +550,12 @@ class TrackGeometry(val trackId: TrackId) {
         TrackId.STORM_COAST -> listOf(
             StructureZone((count * 0.52f).toInt(), (count * 0.64f).toInt())
         )
+        TrackId.SAKURA_PASS -> listOf(
+            StructureZone((count * 0.44f).toInt(), (count * 0.52f).toInt())
+        )
+        TrackId.EMERALD_JUNGLE -> listOf(
+            StructureZone((count * 0.36f).toInt(), (count * 0.45f).toInt())
+        )
     }
 
     private fun buildBridgeZones(id: TrackId, count: Int): List<StructureZone> = when (id) {
@@ -553,6 +576,11 @@ class TrackGeometry(val trackId: TrackId) {
         )
         TrackId.SOLAR_DESERT -> listOf(StructureZone((count * 0.30f).toInt(), (count * 0.42f).toInt()))
         TrackId.STORM_COAST -> listOf(StructureZone((count * 0.16f).toInt(), (count * 0.33f).toInt()))
+        TrackId.SAKURA_PASS -> listOf(StructureZone((count * 0.62f).toInt(), (count * 0.73f).toInt()))
+        TrackId.EMERALD_JUNGLE -> listOf(
+            StructureZone((count * 0.18f).toInt(), (count * 0.30f).toInt()),
+            StructureZone((count * 0.70f).toInt(), (count * 0.82f).toInt())
+        )
     }
 
     /** Double-road split expressways with SOLID center concrete medians! */
@@ -864,6 +892,32 @@ class TrackGeometry(val trackId: TrackId) {
             Vec3(170f, 4f, -180f),
             Vec3(45f, 8f, -175f),
             Vec3(-30f, 3f, -100f)
+        )
+        // 9. Winding Japanese Sakura Mountain Touge Pass
+        TrackId.SAKURA_PASS -> listOf(
+            Vec3(0f, 2f, 0f),
+            Vec3(10f, 8f, 145f),
+            Vec3(90f, 16f, 225f),
+            Vec3(25f, 22f, 330f),
+            Vec3(145f, 17f, 360f),
+            Vec3(245f, 10f, 245f),
+            Vec3(185f, 4f, 135f),
+            Vec3(245f, 0f, 10f),
+            Vec3(125f, -2f, -130f),
+            Vec3(-18f, 1f, -110f)
+        )
+        // 10. Dramatic Tropical Rainforest Gorge & Ancient Viaducts
+        TrackId.EMERALD_JUNGLE -> listOf(
+            Vec3(0f, 4f, 0f),
+            Vec3(-12f, 11f, 165f),
+            Vec3(68f, 18f, 280f),
+            Vec3(195f, 14f, 330f),
+            Vec3(315f, 7f, 235f),
+            Vec3(260f, 1f, 120f),
+            Vec3(325f, 6f, -30f),
+            Vec3(205f, 12f, -175f),
+            Vec3(65f, 8f, -195f),
+            Vec3(-28f, 4f, -105f)
         )
     }
 
@@ -1213,25 +1267,31 @@ class TrackGeometry(val trackId: TrackId) {
                     }
 
                     TrackId.SOLAR_DESERT -> {
-                        // Golden-pink sunset highway with tall slender palm trees & warm desert mesas (Screenshot 2!)
+                        // Golden-pink sunset desert highway with Saguaro cacti, wind turbines & flat-top mesas!
                         if (!sideOpen) {
-                            if (i % 2 == 0) {
-                                val pp = s.pos + s.right * (side * (roadHalfWidth + 6.5f + nextRand() * 4f))
-                                if (clearOfBranches(pp, 12f)) {
-                                    list.add(SceneryProp(Vec3(pp.x, pp.y - 0.4f, pp.z), yaw, 4.2f, 14f + nextRand() * 7f, 4.2f, floatArrayOf(0.22f, 0.40f, 0.16f), floatArrayOf(0.42f, 0.28f, 0.18f), 20))
+                            if (i % 3 == 0) {
+                                val cp = s.pos + s.right * (side * (roadHalfWidth + 6.5f + nextRand() * 4f))
+                                if (clearOfBranches(cp, 12f)) {
+                                    list.add(SceneryProp(Vec3(cp.x, cp.y - 0.3f, cp.z), yaw + nextRand() * 1.2f, 2.2f, 5.2f + nextRand() * 2.8f, 1.4f, floatArrayOf(0.18f, 0.42f, 0.16f), floatArrayOf(0.12f, 0.30f, 0.12f), 25))
                                 }
                             }
-                            val fp = s.pos + s.right * (side * (roadHalfWidth + 24f + nextRand() * 16f))
-                            if (i % 3 == 0 && clearOfBranches(fp, 16f)) {
+                            if (i % 16 == 0 && side > 0f) {
+                                val wp = s.pos + s.right * (roadHalfWidth + 28f)
+                                if (clearOfBranches(wp, 18f)) {
+                                    list.add(SceneryProp(Vec3(wp.x, wp.y - 1f, wp.z), yaw, 8f, 36f, 8f, floatArrayOf(0.92f, 0.94f, 0.96f), floatArrayOf(1.0f, 0.62f, 0.12f), 18))
+                                }
+                            }
+                            val fp = s.pos + s.right * (side * (roadHalfWidth + 26f + nextRand() * 16f))
+                            if (i % 4 == 0 && clearOfBranches(fp, 16f)) {
                                 val w = 0.62f + nextRand() * 0.14f
-                                list.add(SceneryProp(Vec3(fp.x, fp.y - 1.5f, fp.z), yaw + nextRand() * 0.4f, 24f + nextRand() * 16f, 22f + nextRand() * 32f, 22f + nextRand() * 14f, floatArrayOf(w * 1.12f, w * 0.78f, w * 0.54f), floatArrayOf(0.80f, 0.54f, 0.36f), 1))
+                                list.add(SceneryProp(Vec3(fp.x, fp.y - 1.5f, fp.z), yaw + nextRand() * 0.4f, 28f + nextRand() * 18f, 18f + nextRand() * 22f, 24f + nextRand() * 14f, floatArrayOf(w * 1.12f, w * 0.78f, w * 0.54f), floatArrayOf(0.80f, 0.54f, 0.36f), 1))
                             }
                         }
                         if (i % 3 == 0) {
-                            val bp = s.pos + s.right * (side * (roadHalfWidth + 52f + nextRand() * 28f))
+                            val bp = s.pos + s.right * (side * (roadHalfWidth + 56f + nextRand() * 28f))
                             if (clearOfBranches(bp, 18f)) {
                                 val w = 0.58f + nextRand() * 0.14f
-                                list.add(SceneryProp(Vec3(bp.x, bp.y - 2f, bp.z), yaw + nextRand() * 0.3f, 36f + nextRand() * 24f, 34f + nextRand() * 44f, 30f + nextRand() * 18f, floatArrayOf(w * 1.10f, w * 0.74f, w * 0.52f), floatArrayOf(0.76f, 0.50f, 0.34f), 1))
+                                list.add(SceneryProp(Vec3(bp.x, bp.y - 2f, bp.z), yaw + nextRand() * 0.3f, 40f + nextRand() * 24f, 28f + nextRand() * 28f, 32f + nextRand() * 18f, floatArrayOf(w * 1.10f, w * 0.74f, w * 0.52f), floatArrayOf(0.76f, 0.50f, 0.34f), 1))
                             }
                         }
                     }
@@ -1249,6 +1309,64 @@ class TrackGeometry(val trackId: TrackId) {
                                     val rock = 0.26f + nextRand() * 0.14f
                                     list.add(SceneryProp(Vec3(fp.x, fp.y - 2f, fp.z), yaw + nextRand() * 0.3f, 18f + nextRand() * 12f, 20f + nextRand() * 32f, 16f + nextRand() * 12f, floatArrayOf(rock * 0.92f, rock, rock * 1.18f), floatArrayOf(0.40f, 0.46f, 0.54f), 1))
                                 }
+                            }
+                        }
+                    }
+
+                    TrackId.SAKURA_PASS -> {
+                        // Iconic Japanese dawn mountain pass: vermilion torii gates + layered pink sakura trees!
+                        if (side > 0f && !sideOpen && !s.onBridge && i % 26 == 8) {
+                            list.add(
+                                SceneryProp(
+                                    Vec3(s.pos.x, s.pos.y - 0.2f, s.pos.z), yaw,
+                                    roadHalfWidth * 2.24f, 11.4f, 1.8f,
+                                    floatArrayOf(0.84f, 0.16f, 0.12f),
+                                    floatArrayOf(0.10f, 0.09f, 0.11f), 22
+                                )
+                            )
+                        }
+                        if (!sideOpen) {
+                            val sp = s.pos + s.right * (side * (roadHalfWidth + 6.5f + nextRand() * 6.0f))
+                            if (clearOfBranches(sp, 12f)) {
+                                if (nextRand() < 0.80f) {
+                                    val pink = 0.86f + nextRand() * 0.12f
+                                    list.add(SceneryProp(Vec3(sp.x, sp.y - 0.4f, sp.z), yaw + nextRand() * 1.5f, 6.2f + nextRand() * 2.5f, 9.5f + nextRand() * 5.0f, 6.2f, floatArrayOf(pink, 0.50f + nextRand() * 0.14f, 0.66f + nextRand() * 0.12f), floatArrayOf(0.26f, 0.17f, 0.14f), 23))
+                                } else {
+                                    list.add(SceneryProp(Vec3(sp.x, sp.y - 0.4f, sp.z), yaw, 4.6f, 11f + nextRand() * 6f, 4.6f, floatArrayOf(0.14f, 0.30f, 0.20f), floatArrayOf(0.26f, 0.18f, 0.14f), 4))
+                                }
+                            }
+                        }
+                        if (i % 3 == 0) {
+                            val bp = s.pos + s.right * (side * (roadHalfWidth + 46f + nextRand() * 26f))
+                            if (clearOfBranches(bp, 18f)) {
+                                list.add(SceneryProp(Vec3(bp.x, bp.y - 3f, bp.z), yaw + nextRand() * 0.4f, 38f + nextRand() * 24f, 36f + nextRand() * 44f, 34f + nextRand() * 18f, floatArrayOf(0.32f, 0.30f, 0.40f), floatArrayOf(0.76f, 0.64f, 0.72f), 1))
+                            }
+                        }
+                    }
+
+                    TrackId.EMERALD_JUNGLE -> {
+                        // Tropical rainforest canyon: ancient mossy stone viaduct arches + dense emerald canopy!
+                        if (side > 0f && !sideOpen && !s.onBridge && i % 30 == 12) {
+                            list.add(
+                                SceneryProp(
+                                    Vec3(s.pos.x, s.pos.y - 0.5f, s.pos.z), yaw,
+                                    roadHalfWidth * 2.4f + 24f, 14.5f, 8.2f,
+                                    floatArrayOf(0.36f, 0.40f, 0.34f),
+                                    floatArrayOf(0.20f, 0.38f, 0.18f), 26
+                                )
+                            )
+                        }
+                        if (!sideOpen) {
+                            val jp = s.pos + s.right * (side * (roadHalfWidth + 6.5f + nextRand() * 8.0f))
+                            if (clearOfBranches(jp, 12f)) {
+                                val g = 0.34f + nextRand() * 0.18f
+                                list.add(SceneryProp(Vec3(jp.x, jp.y - 0.4f, jp.z), yaw + nextRand() * 2.0f, 7.2f + nextRand() * 3.2f, 12.0f + nextRand() * 7.5f, 7.2f, floatArrayOf(0.10f + nextRand() * 0.08f, g, 0.14f + nextRand() * 0.06f), floatArrayOf(0.26f, 0.19f, 0.13f), 24))
+                            }
+                        }
+                        if (i % 3 == 0) {
+                            val bp = s.pos + s.right * (side * (roadHalfWidth + 44f + nextRand() * 26f))
+                            if (clearOfBranches(bp, 18f)) {
+                                list.add(SceneryProp(Vec3(bp.x, bp.y - 3f, bp.z), yaw + nextRand() * 0.5f, 34f + nextRand() * 20f, 32f + nextRand() * 36f, 30f + nextRand() * 18f, floatArrayOf(0.16f, 0.32f, 0.20f), floatArrayOf(0.28f, 0.42f, 0.24f), 1))
                             }
                         }
                     }

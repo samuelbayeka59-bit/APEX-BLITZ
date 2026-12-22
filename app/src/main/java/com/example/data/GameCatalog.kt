@@ -68,12 +68,14 @@ object GameCatalog {
     val tracks: List<TrackDef> = listOf(
         TrackDef(TrackId.NEON_BAY, difficulty = 1, defaultLaps = 2, trackLengthM = 11200, ambientTheme = 0),
         TrackDef(TrackId.CANYON_RUN, difficulty = 2, defaultLaps = 2, trackLengthM = 11800, ambientTheme = 1),
+        TrackDef(TrackId.REDLINE_GORGE, difficulty = 3, defaultLaps = 3, trackLengthM = 14200, ambientTheme = 3),
         TrackDef(TrackId.SOLAR_DESERT, difficulty = 2, defaultLaps = 2, trackLengthM = 12400, ambientTheme = 6),
         TrackDef(TrackId.METRO_TUNNEL, difficulty = 2, defaultLaps = 2, trackLengthM = 11600, ambientTheme = 4),
         TrackDef(TrackId.SKY_BRIDGE, difficulty = 2, defaultLaps = 2, trackLengthM = 13200, ambientTheme = 5),
         TrackDef(TrackId.MIDNIGHT_DOCKS, difficulty = 3, defaultLaps = 2, trackLengthM = 12600, ambientTheme = 2),
         TrackDef(TrackId.STORM_COAST, difficulty = 3, defaultLaps = 2, trackLengthM = 13600, ambientTheme = 7),
-        TrackDef(TrackId.REDLINE_GORGE, difficulty = 4, defaultLaps = 3, trackLengthM = 14200, ambientTheme = 3)
+        TrackDef(TrackId.SAKURA_PASS, difficulty = 3, defaultLaps = 2, trackLengthM = 12800, ambientTheme = 8),
+        TrackDef(TrackId.EMERALD_JUNGLE, difficulty = 4, defaultLaps = 2, trackLengthM = 13800, ambientTheme = 9)
     )
 
     val careerTierNames: List<String> = listOf(
@@ -87,8 +89,8 @@ object GameCatalog {
     // Challenging 50-Sector Career Mode (150 events, 450 stars!) — starter IDs preserved for Firestore compatibility.
     val careerEvents: List<CareerEventDef> = buildList {
         val sectorThemes = listOf(
-            "Baie Côtière", "Canyon Rouge", "Docks Crépuscule", "Col Alpin", "Tunnel Métro",
-            "Viaduc Océan", "Autoroute Dorée", "Côte Orageuse", "Boulevard Soleil", "Crête Grès"
+            "Baie Côtière", "Canyon Rouge", "Col Alpin", "Autoroute Dorée", "Tunnel Métro",
+            "Viaduc Océan", "Docks Crépuscule", "Côte Orageuse", "Col Sakura", "Viaduc Émeraude"
         )
         val stagePrefixes = listOf(
             "Sprint", "Tourbillon", "Chasse", "Épreuve", "Coupe", "Défi", "Assaut", "Finale", "Blitz", "Grand Prix"
@@ -98,8 +100,8 @@ object GameCatalog {
             "D. Cross", "N. Kovacs", "M. Silva", "Apex King"
         )
         val trackCycle = listOf(
-            TrackId.NEON_BAY, TrackId.CANYON_RUN, TrackId.SOLAR_DESERT, TrackId.MIDNIGHT_DOCKS,
-            TrackId.REDLINE_GORGE, TrackId.METRO_TUNNEL, TrackId.SKY_BRIDGE, TrackId.STORM_COAST
+            TrackId.NEON_BAY, TrackId.CANYON_RUN, TrackId.REDLINE_GORGE, TrackId.SOLAR_DESERT, TrackId.METRO_TUNNEL,
+            TrackId.SKY_BRIDGE, TrackId.MIDNIGHT_DOCKS, TrackId.STORM_COAST, TrackId.SAKURA_PASS, TrackId.EMERALD_JUNGLE
         )
         for (sector in 1..50) {
             val tierIdx = ((sector - 1) / 10).coerceIn(0, 4)

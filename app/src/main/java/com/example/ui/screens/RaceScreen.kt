@@ -138,8 +138,8 @@ fun RaceScreen(
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     val onlineRacersState by viewModel.activeRoomRacersState.collectAsStateWithLifecycle()
 
-    val track = remember(config.trackId) { TrackGeometry(config.trackId) }
-    val engine = remember(config) { RaceEngine(config, track, viewModel.audioEngine, viewModel.currentUserId) }
+    val track = remember(config.raceSessionId, config.trackId) { TrackGeometry(config.trackId) }
+    val engine = remember(config.raceSessionId, config.trackId) { RaceEngine(config, track, viewModel.audioEngine, viewModel.currentUserId) }
     val renderer = remember(engine) { Race3DRenderer(engine, track) }
 
     // Launch track-specific racing music + per-car continuous engine synthesis
