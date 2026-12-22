@@ -842,11 +842,7 @@ class GameRepository(
             if (eventDef != null) {
                 val resRef = playerRef.collection("careerResults").document(eventDef.id)
                 val existing = resRef.get().await()
-                val starsEarned = when (outcome.position) {
-                    1 -> 3L
-                    2 -> 2L
-                    else -> 1L
-                }
+                val starsEarned = eventDef.evaluateStars(outcome).coerceIn(1L, 3L)
                 val safeTime = outcome.raceTimeMs.coerceIn(1000L, 3_600_000L)
                 val safePos = outcome.position.coerceIn(1, 10).toLong()
                 if (!existing.exists()) {

@@ -3,11 +3,16 @@ package com.example.ui.screens
 import android.opengl.GLSurfaceView
 import android.view.MotionEvent
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -136,7 +141,7 @@ fun GarageScreen(
     }
 
     val stats = GameCatalog.effectiveStats(spec, previewCar)
-    val perfRating = (stats.average() * 880.0).roundToInt().coerceIn(220, 999)
+    val perfRating = (stats.average() * 9.8).roundToInt().coerceIn(220, 999)
     var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
 
     DisposableEffect(Unit) {
@@ -268,46 +273,55 @@ fun GarageScreen(
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = spec.name.uppercase(),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = spec.category,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = NeonCyan
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFF0A1622))
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("NOTE", style = MaterialTheme.typography.labelSmall, color = NitroAmber)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Icon(Icons.Filled.Star, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(14.dp))
-                        Text("$perfRating", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = Color.White)
+                AnimatedContent(
+                    targetState = Triple(spec.name, spec.category, perfRating),
+                    transitionSpec = { (fadeIn() + slideInVertically { -it / 4 }).togetherWith(fadeOut() + slideOutVertically { it / 4 }) },
+                    label = "showroom_car_header"
+                ) { (carName, carCat, rating) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = carName.uppercase(),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = carCat,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = NeonCyan
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xFF0A1622))
+                                .border(1.dp, NitroAmber.copy(alpha = 0.28f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("NOTE", style = MaterialTheme.typography.labelSmall, color = NitroAmber)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Icon(Icons.Filled.Star, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(14.dp))
+                                Text("$rating", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = Color.White)
+                            }
+                        }
                     }
                 }
-                ShowroomStatBar("Vitesse max", "${GameCatalog.topSpeedKmh(stats)} km/h", stats[0], Color(0xFF14B8F0))
-                ShowroomStatBar("Accélération", GameCatalog.zeroToHundredSec(stats), stats[1], Color(0xFF14B8F0))
-                ShowroomStatBar("Maniabilité", "${(stats[2] * 100).roundToInt()}%", stats[2], Color(0xFF14B8F0))
-                ShowroomStatBar("Blindage", "${(stats[3] * 100).roundToInt()}%", stats[3], Color(0xFF14B8F0))
-                ShowroomStatBar("Nitro", "${(stats[4] * 100).roundToInt()}%", stats[4], Color(0xFF14B8F0))
+                ShowroomStatBar("Vitesse max", "${GameCatalog.topSpeedKmh(stats)} km/h", stats[0] / 100f, NeonCyan)
+                ShowroomStatBar("Accélération", GameCatalog.zeroToHundredSec(stats), stats[1] / 100f, PlasmaMagenta)
+                ShowroomStatBar("Maniabilité", "${stats[2].roundToInt()} / 100", stats[2] / 100f, NitroAmber)
+                ShowroomStatBar("Blindage", "${stats[3].roundToInt()} / 100", stats[3] / 100f, NeonEmerald)
+                ShowroomStatBar("Nitro", "${stats[4].roundToInt()} / 100", stats[4] / 100f, Color(0xFF38BDF8))
             }
 
             // LEFT / RIGHT CAR SWITCHER ARROWS flanking the turntable car (Screenshot 7!)
@@ -369,7 +383,7 @@ fun GarageScreen(
                             onClick = { viewModel.selectCar(spec) }
                         )
                     }
-                    if (isOwned && owned != null) {
+                    if (owned != null) {
                         ShowroomBottomButton(
                             label = "PEINTURE & STYLE",
                             icon = Icons.Filled.Palette,
@@ -448,7 +462,7 @@ fun GarageScreen(
 
             // SLIM BOTTOM DRAWER: PAINT & LIVERY
             AnimatedVisibility(
-                visible = openPanel == GaragePanel.PAINT && isOwned && owned != null,
+                visible = openPanel == GaragePanel.PAINT && owned != null,
                 enter = fadeIn() + slideInVertically { it / 2 },
                 exit = fadeOut() + slideOutVertically { it / 2 },
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -536,7 +550,12 @@ fun GarageScreen(
 
 @Composable
 private fun ShowroomStatBar(label: String, valueText: String, progress: Float, barColor: Color) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val animProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0.06f, 1f),
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+        label = "stat_bar_$label"
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = Color.White.copy(alpha = 0.88f))
             Text(valueText, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold), color = Color.White)
@@ -546,14 +565,14 @@ private fun ShowroomStatBar(label: String, valueText: String, progress: Float, b
                 .fillMaxWidth()
                 .height(6.dp)
                 .clip(RoundedCornerShape(3.dp))
-                .background(Color.White.copy(alpha = 0.18f))
+                .background(Color.White.copy(alpha = 0.16f))
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(progress.coerceIn(0.05f, 1f))
+                    .fillMaxWidth(animProgress)
                     .height(6.dp)
                     .clip(RoundedCornerShape(3.dp))
-                    .background(barColor)
+                    .background(Brush.horizontalGradient(listOf(barColor.copy(alpha = 0.72f), barColor)))
             )
         }
     }

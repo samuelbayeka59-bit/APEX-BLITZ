@@ -330,47 +330,63 @@ class TrackGeometry(val trackId: TrackId) {
         val verticalDelta: Float
     )
 
-    /** Each track gets 3 TRUE diverging alternate routes (early fork, underground tunnel bypass, & chord/viaduct!). */
+    /** Each track gets 5 TRUE diverging alternate routes (chords, underground tunnels & elevated viaducts!). */
     private fun buildBranchSpecs(id: TrackId, count: Int): List<BranchSpec> = when (id) {
         TrackId.NEON_BAY -> listOf(
-            BranchSpec("ALLÉE NÉON", (count * 0.04f).toInt(), (count * 0.14f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 46f, 0f),
-            BranchSpec("MÉTRO SOUS-SOL", (count * 0.39f).toInt(), (count * 0.54f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 32f, -11.5f),
-            BranchSpec("VIADUC EXPRESS", (count * 0.74f).toInt(), (count * 0.86f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 50f, 10.5f)
+            BranchSpec("ALLÉE NÉON", (count * 0.03f).toInt(), (count * 0.12f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 46f, 0f),
+            BranchSpec("PASSAGE PLAZA", (count * 0.19f).toInt(), (count * 0.29f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 42f, 9.0f),
+            BranchSpec("MÉTRO SOUS-SOL", (count * 0.37f).toInt(), (count * 0.50f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 34f, -10.5f),
+            BranchSpec("BOULEVARD SUD", (count * 0.57f).toInt(), (count * 0.68f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 52f, 0.5f),
+            BranchSpec("VIADUC EXPRESS", (count * 0.76f).toInt(), (count * 0.87f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 50f, 10.5f)
         )
         TrackId.CANYON_RUN -> listOf(
-            BranchSpec("CANAL BAS", (count * 0.04f).toInt(), (count * 0.14f).toInt(), -1, BranchKind.SHORTCUT_CHORD, 52f, -2.5f),
-            BranchSpec("TUNNEL ROCHE", (count * 0.45f).toInt(), (count * 0.59f).toInt(), 1, BranchKind.UNDERGROUND_TUNNEL, 38f, -10.5f),
-            BranchSpec("CORNICHE HAUTE", (count * 0.70f).toInt(), (count * 0.80f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 44f, 8.5f)
+            BranchSpec("CANAL BAS", (count * 0.03f).toInt(), (count * 0.13f).toInt(), -1, BranchKind.SHORTCUT_CHORD, 50f, -1.5f),
+            BranchSpec("RAVIN ROUGE", (count * 0.21f).toInt(), (count * 0.31f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 44f, 8.5f),
+            BranchSpec("TUNNEL GRÈS", (count * 0.40f).toInt(), (count * 0.53f).toInt(), 1, BranchKind.UNDERGROUND_TUNNEL, 38f, -10.0f),
+            BranchSpec("CORNICHE OUEST", (count * 0.60f).toInt(), (count * 0.71f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 46f, 9.2f),
+            BranchSpec("CANYON EXPRESS", (count * 0.78f).toInt(), (count * 0.89f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 54f, 0f)
         )
         TrackId.MIDNIGHT_DOCKS -> listOf(
-            BranchSpec("QUAI CONTENEURS", (count * 0.04f).toInt(), (count * 0.15f).toInt(), -1, BranchKind.SHORTCUT_CHORD, 48f, 0f),
-            BranchSpec("GALERIE PORT", (count * 0.40f).toInt(), (count * 0.55f).toInt(), 1, BranchKind.UNDERGROUND_TUNNEL, 30f, -10.8f),
-            BranchSpec("RAMPE GRUES", (count * 0.83f).toInt(), (count * 0.94f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 44f, 10.0f)
+            BranchSpec("QUAI EST", (count * 0.03f).toInt(), (count * 0.13f).toInt(), -1, BranchKind.SHORTCUT_CHORD, 48f, 0f),
+            BranchSpec("ARCHE NORD", (count * 0.20f).toInt(), (count * 0.30f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 44f, 10.2f),
+            BranchSpec("GALERIE PORT", (count * 0.39f).toInt(), (count * 0.52f).toInt(), 1, BranchKind.UNDERGROUND_TUNNEL, 32f, -10.2f),
+            BranchSpec("DÉTOUR BASSIN", (count * 0.59f).toInt(), (count * 0.70f).toInt(), -1, BranchKind.SHORTCUT_CHORD, 50f, 0f),
+            BranchSpec("RAMPE CRÉPUSCULE", (count * 0.79f).toInt(), (count * 0.90f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 46f, 9.8f)
         )
         TrackId.REDLINE_GORGE -> listOf(
-            BranchSpec("RACCOURCI PINÈDE", (count * 0.04f).toInt(), (count * 0.14f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 54f, 1.5f),
-            BranchSpec("GALERIE ALPINE", (count * 0.36f).toInt(), (count * 0.50f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 36f, -11.0f),
-            BranchSpec("VIADUC GORGE", (count * 0.67f).toInt(), (count * 0.78f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 48f, 10.5f)
+            BranchSpec("PISTE SAPINS", (count * 0.03f).toInt(), (count * 0.12f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 52f, 1.0f),
+            BranchSpec("CRÊTE GLACÉE", (count * 0.20f).toInt(), (count * 0.30f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 46f, 9.5f),
+            BranchSpec("GALERIE ALPINE", (count * 0.38f).toInt(), (count * 0.51f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 36f, -10.5f),
+            BranchSpec("COL DIRECT", (count * 0.58f).toInt(), (count * 0.68f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 50f, 1.5f),
+            BranchSpec("VIADUC GORGE", (count * 0.76f).toInt(), (count * 0.87f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 48f, 10.5f)
         )
         TrackId.METRO_TUNNEL -> listOf(
-            BranchSpec("VOIE MÉTRO B", (count * 0.03f).toInt(), (count * 0.15f).toInt(), 1, BranchKind.UNDERGROUND_TUNNEL, 38f, -11.5f),
-            BranchSpec("SORTIE SURFACE", (count * 0.28f).toInt(), (count * 0.41f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 44f, 11.5f),
-            BranchSpec("SOUS-VOIE SUD", (count * 0.61f).toInt(), (count * 0.76f).toInt(), 1, BranchKind.UNDERGROUND_TUNNEL, 42f, -12.0f)
+            BranchSpec("VOIE MÉTRO B", (count * 0.03f).toInt(), (count * 0.14f).toInt(), 1, BranchKind.UNDERGROUND_TUNNEL, 38f, -10.5f),
+            BranchSpec("SORTIE SURFACE", (count * 0.22f).toInt(), (count * 0.34f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 44f, 10.5f),
+            BranchSpec("CORRIDOR CENTRAL", (count * 0.42f).toInt(), (count * 0.54f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 46f, -1.0f),
+            BranchSpec("SOUS-VOIE SUD", (count * 0.61f).toInt(), (count * 0.73f).toInt(), 1, BranchKind.UNDERGROUND_TUNNEL, 40f, -10.8f),
+            BranchSpec("VIADUC GARE", (count * 0.80f).toInt(), (count * 0.90f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 44f, 10.0f)
         )
         TrackId.SKY_BRIDGE -> listOf(
-            BranchSpec("RAMPE BAIE", (count * 0.03f).toInt(), (count * 0.12f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 44f, 0f),
-            BranchSpec("TUNNEL IMMERGÉ", (count * 0.48f).toInt(), (count * 0.61f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 34f, -11.5f),
-            BranchSpec("PONT SUPÉRIEUR", (count * 0.86f).toInt(), (count * 0.96f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 42f, 10.5f)
+            BranchSpec("RAMPE BAIE", (count * 0.03f).toInt(), (count * 0.12f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 46f, 0f),
+            BranchSpec("PONT HAUT", (count * 0.19f).toInt(), (count * 0.31f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 48f, 11.2f),
+            BranchSpec("TUNNEL IMMERGÉ", (count * 0.39f).toInt(), (count * 0.53f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 34f, -10.5f),
+            BranchSpec("PASSERELLE MER", (count * 0.61f).toInt(), (count * 0.72f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 50f, 0.5f),
+            BranchSpec("PONT SUPÉRIEUR", (count * 0.80f).toInt(), (count * 0.91f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 44f, 10.5f)
         )
         TrackId.SOLAR_DESERT -> listOf(
-            BranchSpec("PISTE SOLAIRE", (count * 0.04f).toInt(), (count * 0.15f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 58f, 0f),
-            BranchSpec("SOUS-SOL BASE", (count * 0.46f).toInt(), (count * 0.61f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 36f, -10.8f),
-            BranchSpec("RAMPE TURBINES", (count * 0.76f).toInt(), (count * 0.88f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 50f, 9.5f)
+            BranchSpec("PISTE SOLAIRE", (count * 0.03f).toInt(), (count * 0.13f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 56f, 0f),
+            BranchSpec("VIADUC MESA", (count * 0.21f).toInt(), (count * 0.32f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 46f, 9.8f),
+            BranchSpec("SOUS-SOL BASE", (count * 0.41f).toInt(), (count * 0.54f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 36f, -10.2f),
+            BranchSpec("LIGNE MIRAGE", (count * 0.61f).toInt(), (count * 0.72f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 54f, 0f),
+            BranchSpec("RAMPE SOLEIL", (count * 0.79f).toInt(), (count * 0.90f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 50f, 9.5f)
         )
         TrackId.STORM_COAST -> listOf(
-            BranchSpec("DIGUE CÔTIÈRE", (count * 0.04f).toInt(), (count * 0.14f).toInt(), -1, BranchKind.SHORTCUT_CHORD, 48f, -1.5f),
-            BranchSpec("TUNNEL FALAISE", (count * 0.35f).toInt(), (count * 0.48f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 34f, -11.0f),
-            BranchSpec("PASSERELLE PHARE", (count * 0.68f).toInt(), (count * 0.79f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 46f, 10.2f)
+            BranchSpec("DIGUE CÔTIÈRE", (count * 0.03f).toInt(), (count * 0.13f).toInt(), -1, BranchKind.SHORTCUT_CHORD, 48f, -1.0f),
+            BranchSpec("CRÊTE TEMPÊTE", (count * 0.20f).toInt(), (count * 0.31f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 46f, 10.0f),
+            BranchSpec("TUNNEL FALAISE", (count * 0.39f).toInt(), (count * 0.52f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 34f, -10.2f),
+            BranchSpec("CORNICHE MARINE", (count * 0.59f).toInt(), (count * 0.69f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 50f, 0f),
+            BranchSpec("PASSERELLE PHARE", (count * 0.77f).toInt(), (count * 0.88f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 46f, 10.2f)
         )
     }
 
@@ -404,28 +420,26 @@ class TrackGeometry(val trackId: TrackId) {
         val sideF = sideSign.toFloat()
         val mouthOff = roadHalfWidth + branchHalfWidth * 0.62f
 
-        // Smooth departure & merge points right alongside the open main barrier
-        val pStart = ePos + eRight * (sideF * (roadHalfWidth - 1.2f)) - eFwd * 16f
-        val pEntry = ePos + eRight * (sideF * mouthOff) + eFwd * 12f
+        // Smooth departure & merge points with ultra-gentle initial ramp so cars NEVER dip through ground!
+        val pStart = ePos + eRight * (sideF * (roadHalfWidth - 1.1f)) - eFwd * 18f
+        val pEntry = ePos + eRight * (sideF * mouthOff) + eFwd * 18f + Vec3(0f, verticalDelta * 0.08f, 0f)
         val p2 = if (kind == BranchKind.UNDERGROUND_TUNNEL) {
-            // Dive underground & swing smoothly under city blocks or cross beneath main road!
-            rawSamples[i2] + tempRight[i2] * (sideF * offsetMeters * 0.85f) + Vec3(0f, verticalDelta * 0.78f, 0f)
+            rawSamples[i2] + tempRight[i2] * (sideF * offsetMeters * 0.88f) + Vec3(0f, verticalDelta * 0.62f, 0f)
         } else {
-            rawSamples[i2] + tempRight[i2] * (sideF * offsetMeters * 0.82f) + Vec3(0f, verticalDelta * 0.72f, 0f)
+            rawSamples[i2] + tempRight[i2] * (sideF * offsetMeters * 0.84f) + Vec3(0f, verticalDelta * 0.62f, 0f)
         }
         val p3 = if (kind == BranchKind.UNDERGROUND_TUNNEL) {
-            // Pass underneath the opposite edge / deep subterranean chamber!
-            rawSamples[i3] + tempRight[i3] * (sideF * (-offsetMeters * 0.18f)) + Vec3(0f, verticalDelta, 0f)
+            rawSamples[i3] + tempRight[i3] * (sideF * (-offsetMeters * 0.22f)) + Vec3(0f, verticalDelta, 0f)
         } else {
             rawSamples[i3] + tempRight[i3] * (sideF * offsetMeters) + Vec3(0f, verticalDelta, 0f)
         }
         val p4 = if (kind == BranchKind.UNDERGROUND_TUNNEL) {
-            rawSamples[i4] + tempRight[i4] * (sideF * offsetMeters * 0.78f) + Vec3(0f, verticalDelta * 0.72f, 0f)
+            rawSamples[i4] + tempRight[i4] * (sideF * offsetMeters * 0.82f) + Vec3(0f, verticalDelta * 0.60f, 0f)
         } else {
-            rawSamples[i4] + tempRight[i4] * (sideF * offsetMeters * 0.80f) + Vec3(0f, verticalDelta * 0.70f, 0f)
+            rawSamples[i4] + tempRight[i4] * (sideF * offsetMeters * 0.82f) + Vec3(0f, verticalDelta * 0.60f, 0f)
         }
-        val pExit = xPos + xRight * (sideF * mouthOff) - xFwd * 12f
-        val pEnd = xPos + xRight * (sideF * (roadHalfWidth - 1.2f)) + xFwd * 16f
+        val pExit = xPos + xRight * (sideF * mouthOff) - xFwd * 18f + Vec3(0f, verticalDelta * 0.08f, 0f)
+        val pEnd = xPos + xRight * (sideF * (roadHalfWidth - 1.1f)) + xFwd * 18f
 
         val ctrl = listOf(pStart, pEntry, p2, p3, p4, pExit, pEnd)
         val pts = ArrayList<Vec3>()
@@ -747,102 +761,109 @@ class TrackGeometry(val trackId: TrackId) {
     }
 
     private fun buildControlPoints(id: TrackId): List<Vec3> = when (id) {
+        // 1. Sweeping Sunny Coastal City Loop (fast boulevards + stadium bend)
         TrackId.NEON_BAY -> listOf(
             Vec3(0f, 0f, 0f),
-            Vec3(0f, 2f, 130f),
-            Vec3(35f, 6f, 250f),
-            Vec3(120f, 10f, 310f),
-            Vec3(220f, 6f, 270f),
-            Vec3(275f, 0f, 175f),
-            Vec3(240f, -2f, 65f),
-            Vec3(170f, 1f, -25f),
-            Vec3(145f, 4f, -125f),
-            Vec3(65f, 2f, -180f),
-            Vec3(-18f, 0f, -125f)
+            Vec3(0f, 1.5f, 160f),
+            Vec3(45f, 5f, 290f),
+            Vec3(155f, 8f, 320f),
+            Vec3(260f, 4f, 235f),
+            Vec3(295f, 0f, 110f),
+            Vec3(215f, -1f, 25f),
+            Vec3(165f, 2f, -95f),
+            Vec3(80f, 3f, -190f),
+            Vec3(-22f, 0f, -120f)
         )
+        // 2. Tight Red-Rock Canyon Hairpin Switchbacks
         TrackId.CANYON_RUN -> listOf(
             Vec3(0f, 0f, 0f),
-            Vec3(10f, 6f, 120f),
-            Vec3(85f, 14f, 210f),
-            Vec3(45f, 18f, 310f),
-            Vec3(-55f, 12f, 345f),
-            Vec3(-120f, 4f, 250f),
-            Vec3(-65f, -3f, 160f),
-            Vec3(-135f, -5f, 65f),
-            Vec3(-105f, -2f, -45f),
-            Vec3(-25f, 1f, -110f)
+            Vec3(18f, 7f, 115f),
+            Vec3(115f, 16f, 185f),
+            Vec3(35f, 21f, 295f),
+            Vec3(-85f, 14f, 320f),
+            Vec3(-140f, 5f, 215f),
+            Vec3(-55f, -2f, 145f),
+            Vec3(-160f, -5f, 45f),
+            Vec3(-115f, -2f, -75f),
+            Vec3(-25f, 1f, -125f)
         )
+        // 3. Twilight Tied-Arch City Highway (long fast curves & dramatic bridges)
         TrackId.MIDNIGHT_DOCKS -> listOf(
             Vec3(0f, 0f, 0f),
-            Vec3(0f, 0f, 150f),
-            Vec3(65f, 4f, 260f),
-            Vec3(180f, 7f, 260f),
-            Vec3(240f, 5f, 160f),
-            Vec3(185f, 2f, 70f),
-            Vec3(250f, 0f, -30f),
-            Vec3(200f, -1f, -145f),
-            Vec3(80f, 0f, -155f),
-            Vec3(10f, 0f, -95f)
+            Vec3(0f, 0f, 185f),
+            Vec3(85f, 5f, 295f),
+            Vec3(220f, 8f, 265f),
+            Vec3(255f, 5f, 140f),
+            Vec3(175f, 2f, 65f),
+            Vec3(265f, 0f, -55f),
+            Vec3(195f, -1f, -165f),
+            Vec3(65f, 0f, -165f),
+            Vec3(8f, 0f, -95f)
         )
+        // 4. Steep Alpine Snow Pass Descent (high elevation swings!)
         TrackId.REDLINE_GORGE -> listOf(
-            Vec3(0f, 0f, 0f),
-            Vec3(0f, 8f, 155f),
-            Vec3(75f, 16f, 280f),
-            Vec3(185f, 12f, 325f),
-            Vec3(265f, 4f, 230f),
-            Vec3(210f, -2f, 115f),
-            Vec3(275f, -6f, -10f),
-            Vec3(195f, -4f, -140f),
-            Vec3(75f, 2f, -185f),
-            Vec3(-25f, 3f, -115f)
+            Vec3(0f, 4f, 0f),
+            Vec3(10f, 14f, 150f),
+            Vec3(95f, 24f, 260f),
+            Vec3(205f, 18f, 330f),
+            Vec3(285f, 8f, 210f),
+            Vec3(205f, 0f, 110f),
+            Vec3(290f, -5f, -25f),
+            Vec3(185f, -3f, -165f),
+            Vec3(65f, 3f, -200f),
+            Vec3(-25f, 6f, -110f)
         )
+        // 5. Subterranean Twin-Tunnel Metro Clover
         TrackId.METRO_TUNNEL -> listOf(
             Vec3(0f, 0f, 0f),
-            Vec3(0f, -3f, 145f),
-            Vec3(40f, -6f, 280f),
-            Vec3(145f, -5f, 345f),
-            Vec3(255f, -2f, 280f),
-            Vec3(290f, 2f, 150f),
-            Vec3(215f, -2f, 40f),
-            Vec3(195f, -6f, -95f),
-            Vec3(100f, -4f, -175f),
-            Vec3(10f, 0f, -120f)
+            Vec3(-15f, -4f, 155f),
+            Vec3(55f, -8f, 295f),
+            Vec3(165f, -6f, 355f),
+            Vec3(280f, -1f, 265f),
+            Vec3(310f, 4f, 130f),
+            Vec3(205f, -3f, 25f),
+            Vec3(180f, -7f, -115f),
+            Vec3(85f, -4f, -195f),
+            Vec3(5f, 0f, -125f)
         )
+        // 6. Gigantic Ocean Suspension Viaduct
         TrackId.SKY_BRIDGE -> listOf(
-            Vec3(0f, 4f, 0f),
-            Vec3(0f, 10f, 175f),
-            Vec3(35f, 14f, 345f),
-            Vec3(150f, 12f, 420f),
-            Vec3(275f, 6f, 355f),
-            Vec3(325f, 4f, 200f),
-            Vec3(295f, 10f, 35f),
-            Vec3(215f, 12f, -110f),
-            Vec3(95f, 8f, -175f),
-            Vec3(12f, 4f, -110f)
+            Vec3(0f, 6f, 0f),
+            Vec3(0f, 12f, 220f),
+            Vec3(55f, 16f, 400f),
+            Vec3(195f, 13f, 440f),
+            Vec3(315f, 7f, 345f),
+            Vec3(345f, 5f, 175f),
+            Vec3(305f, 12f, 15f),
+            Vec3(205f, 14f, -135f),
+            Vec3(85f, 9f, -190f),
+            Vec3(10f, 5f, -115f)
         )
+        // 7. Blazing Golden Sunset Desert Speedway (long flat-out highways + twin sweeping bends)
         TrackId.SOLAR_DESERT -> listOf(
             Vec3(0f, 0f, 0f),
-            Vec3(0f, 2f, 170f),
-            Vec3(55f, 6f, 325f),
-            Vec3(175f, 11f, 360f),
-            Vec3(285f, 8f, 265f),
-            Vec3(315f, 2f, 125f),
-            Vec3(250f, -1f, -20f),
-            Vec3(165f, 2f, -135f),
-            Vec3(55f, 4f, -165f),
-            Vec3(-15f, 1f, -100f)
+            Vec3(0f, 2f, 230f),
+            Vec3(65f, 7f, 385f),
+            Vec3(215f, 11f, 385f),
+            Vec3(330f, 6f, 240f),
+            Vec3(330f, 1f, 65f),
+            Vec3(260f, -1f, -85f),
+            Vec3(145f, 2f, -175f),
+            Vec3(40f, 4f, -165f),
+            Vec3(-15f, 1f, -95f)
         )
+        // 8. Dramatic Stormy Coastal Cliff S-Curves
         TrackId.STORM_COAST -> listOf(
-            Vec3(0f, 2f, 0f),
-            Vec3(12f, 6f, 145f),
-            Vec3(95f, 12f, 265f),
-            Vec3(205f, 8f, 295f),
-            Vec3(285f, 3f, 200f),
-            Vec3(245f, -2f, 75f),
-            Vec3(270f, 0f, -55f),
-            Vec3(180f, 3f, -160f),
-            Vec3(65f, 6f, -165f),
-            Vec3(-20f, 2f, -105f)
+            Vec3(0f, 3f, 0f),
+            Vec3(35f, 9f, 135f),
+            Vec3(125f, 15f, 245f),
+            Vec3(230f, 10f, 285f),
+            Vec3(295f, 2f, 175f),
+            Vec3(215f, -3f, 75f),
+            Vec3(285f, 0f, -65f),
+            Vec3(170f, 4f, -180f),
+            Vec3(45f, 8f, -175f),
+            Vec3(-30f, 3f, -100f)
         )
     }
 

@@ -183,27 +183,28 @@ class Race3DRenderer(
     }
 
     private fun renderGarageTurntable(owned: OwnedCar, dt: Float) {
-        if (autoSpin) turntableYawDeg = (turntableYawDeg + dt * 14f) % 360f
+        if (autoSpin) turntableYawDeg = (turntableYawDeg + dt * 15f) % 360f
         val aspect = viewportW.toFloat() / viewportH.toFloat()
-        Matrix.perspectiveM(projMatrix, 0, 38f, aspect, 0.2f, 120f)
-        // Bright showroom framing: slightly offset right so floating left glass stats card never covers the car!
-        val camPos = Vec3(-1.35f, 1.72f, 6.25f)
-        Matrix.setLookAtM(viewMatrix, 0, camPos.x, camPos.y, camPos.z, -0.45f, 0.72f, 0f, 0f, 1f, 0f)
+        Matrix.perspectiveM(projMatrix, 0, 36f, aspect, 0.2f, 120f)
+        // Dramatic showroom framing: slightly offset right so floating left glass stats card never covers the car!
+        val camBob = sin(timeSec * 0.55f) * 0.08f
+        val camPos = Vec3(-1.18f, 1.54f + camBob, 5.85f)
+        Matrix.setLookAtM(viewMatrix, 0, camPos.x, camPos.y, camPos.z, -0.35f, 0.72f, 0f, 0f, 1f, 0f)
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
-        GLES20.glClearColor(0.84f, 0.87f, 0.90f, 1f)
+        GLES20.glClearColor(0.76f, 0.80f, 0.86f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glUseProgram(litProgram)
-        // Crisp bright industrial daylight showroom lighting matching Screenshot 7!
+        // Crisp sunlit hangar key light with rich specular clearcoat contrast
         GLES20.glUniform3f(uCamPos, camPos.x, camPos.y, camPos.z)
-        GLES20.glUniform3fv(uLightDir, 1, floatArrayOf(0.28f, 0.88f, 0.36f), 0)
-        GLES20.glUniform3fv(uLightColor, 1, floatArrayOf(1.0f, 0.99f, 0.97f), 0)
-        GLES20.glUniform3fv(uAmbient, 1, floatArrayOf(0.68f, 0.71f, 0.76f), 0)
-        GLES20.glUniform3fv(uFogColor, 1, floatArrayOf(0.82f, 0.85f, 0.90f), 0)
-        GLES20.glUniform1f(uFogDensity, 0.008f)
+        GLES20.glUniform3fv(uLightDir, 1, floatArrayOf(0.36f, 0.86f, 0.42f), 0)
+        GLES20.glUniform3fv(uLightColor, 1, floatArrayOf(1.0f, 0.98f, 0.95f), 0)
+        GLES20.glUniform3fv(uAmbient, 1, floatArrayOf(0.62f, 0.67f, 0.74f), 0)
+        GLES20.glUniform3fv(uFogColor, 1, floatArrayOf(0.74f, 0.79f, 0.86f), 0)
+        GLES20.glUniform1f(uFogDensity, 0.007f)
         GLES20.glUniform1f(uTime, timeSec)
 
-        // Draw bright industrial hangar showroom
+        // Draw upgraded AAA motorsport hangar showroom
         Matrix.setIdentityM(modelMatrix, 0)
         garageMesh?.let { drawMesh(it, modelMatrix) }
 
@@ -213,10 +214,10 @@ class Race3DRenderer(
             MeshBuilder.buildCarMesh(spec.bodyStyle, owned.paintHex, owned.rimHex, owned.underglowHex, owned.liveryIndex.toInt(), includeWheels = false)
         }
         Matrix.setIdentityM(modelMatrix, 0)
-        Matrix.translateM(modelMatrix, 0, 0f, 0.02f, 0f)
+        Matrix.translateM(modelMatrix, 0, 0f, 0.05f, 0f)
         Matrix.rotateM(modelMatrix, 0, turntableYawDeg, 0f, 1f, 0f)
         drawMesh(mesh, modelMatrix)
-        drawCarWheels(spec.bodyStyle, owned.rimHex, modelMatrix, spinRad = 0f, steerDeg = -10f)
+        drawCarWheels(spec.bodyStyle, owned.rimHex, modelMatrix, spinRad = 0f, steerDeg = -14f)
     }
 
     private fun drawCarWheels(

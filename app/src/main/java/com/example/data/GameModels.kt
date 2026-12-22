@@ -26,14 +26,14 @@ enum class TrackId(
     val hasRain: Boolean,
     val quickRaceFree: Boolean = false
 ) {
-    NEON_BAY("Baie Néon", "Autoroute côtière nocturne", "Nuit", listOf("Pont", "Tunnel"), true, true, false, quickRaceFree = true),
-    CANYON_RUN("Canyon Crépuscule", "Virages en épingle au coucher du soleil", "Crépuscule", listOf("Tunnel", "Falaise"), true, false, false, quickRaceFree = true),
-    SOLAR_DESERT("Autoroute Solaire", "Ligne droite désertique dorée", "Jour", listOf("Panneaux", "Marché"), false, true, false, quickRaceFree = true),
-    MIDNIGHT_DOCKS("Docks Minuit", "Zone portuaire industrielle", "Minuit", listOf("Pont", "Pluie"), false, true, true, quickRaceFree = false),
-    REDLINE_GORGE("Gorge Ligne Rouge", "Descente alpine haute vitesse", "Soir", listOf("Tunnel", "Pont"), true, true, false, quickRaceFree = false),
-    METRO_TUNNEL("Tunnel Métro", "Galeries souterraines illuminées", "Souterrain", listOf("Grand Tunnel", "Marché"), true, false, false, quickRaceFree = false),
-    SKY_BRIDGE("Pont Suspendu", "Viaduc géant au-dessus de l'océan", "Aube", listOf("Grand Pont", "Mer"), false, true, false, quickRaceFree = false),
-    STORM_COAST("Côte Orageuse", "Corniche sous la pluie et l'orage", "Orage", listOf("Pluie", "Tunnel", "Pont"), true, true, true, quickRaceFree = false);
+    NEON_BAY("Baie Côtière", "Autoroute urbaine ensoleillée et palmiers", "Soleil", listOf("Tours", "Viaduc", "5 Accès"), true, true, false, quickRaceFree = true),
+    CANYON_RUN("Canyon Rouge", "Falaises de grès sculptées et épingles", "Soleil", listOf("Falaises", "Tunnel", "5 Accès"), true, false, false, quickRaceFree = true),
+    SOLAR_DESERT("Autoroute Dorée", "Coucher de soleil, palmiers et mesas", "Crépuscule", listOf("Mesas", "Pont", "5 Accès"), false, true, false, quickRaceFree = true),
+    MIDNIGHT_DOCKS("Pont Crépuscule", "Arche métallique à câbles sous les étoiles", "Nuit claire", listOf("Arche", "Horizon", "5 Accès"), false, true, false, quickRaceFree = true),
+    REDLINE_GORGE("Col Alpin", "Route enneigée, sapins blancs et flocons", "Neige", listOf("Neige", "EXIT", "5 Accès"), true, true, false, quickRaceFree = true),
+    METRO_TUNNEL("Tunnel Métro", "Galeries souterraines illuminées néon", "Souterrain", listOf("Tunnels", "Double voie", "5 Accès"), true, false, false, quickRaceFree = true),
+    SKY_BRIDGE("Pont Suspendu", "Viaduc océanique géant au lever du jour", "Aube", listOf("Océan", "Viaduc", "5 Accès"), false, true, false, quickRaceFree = true),
+    STORM_COAST("Côte Orageuse", "Corniche marine sous la pluie et les éclairs", "Orage", listOf("Pluie", "Phare", "5 Accès"), true, true, true, quickRaceFree = true);
 
     companion object {
         fun fromRaw(raw: String): TrackId = entries.firstOrNull { it.name == raw } ?: NEON_BAY
@@ -107,7 +107,8 @@ data class TrackDef(
 
 data class CareerEventDef(
     val id: String,
-    val chapter: Int,          // 1..4
+    val chapter: Int,          // 1..50 (Secteur)
+    val tierName: String,
     val chapterName: String,
     val title: String,
     val trackId: TrackId,
@@ -117,8 +118,39 @@ data class CareerEventDef(
     val rewardCredits: Int,
     val rewardFans: Int,
     val rewardXp: Int,
-    val targetTimeSec: Int
-)
+    val targetTimeSec: Int,
+    val star1Label: String = "Terminer la course",
+    val star2Label: String = "Finir sur le podium (Top 3)",
+    val star3Label: String = "Remporter la 1re place",
+    val star2MaxPos: Int = 3,
+    val star3Takedowns: Int = 0,
+    val star3DriftScore: Int = 0
+) {
+    fun evaluateStarFlags(outcome: RaceOutcome): Triple<Boolean, Boolean, Boolean> {
+        if (outcome.forfeitedOffline) return Triple(false, false, false)
+        val s1 = true
+        val s2 = when (type) {
+            EventType.TIME_ATTACK -> (outcome.raceTimeMs / 1000L) <= targetTimeSec.toLong() || outcome.position <= star2MaxPos
+            else -> outcome.position <= star2MaxPos
+        }
+        val s3 = when {
+            star3Takedowns > 0 -> outcome.position <= 2 && outcome.takedowns >= star3Takedowns
+            star3DriftScore > 0 -> outcome.position <= 2 && outcome.driftScore >= star3DriftScore
+            type == EventType.TIME_ATTACK -> outcome.position == 1 && (outcome.raceTimeMs / 1000L) <= targetTimeSec.toLong()
+            else -> outcome.position == 1
+        }
+        return Triple(s1, s2, s3)
+    }
+
+    fun evaluateStars(outcome: RaceOutcome): Long {
+        val (s1, s2, s3) = evaluateStarFlags(outcome)
+        var total = 0L
+        if (s1) total++
+        if (s2) total++
+        if (s3) total++
+        return total
+    }
+}
 
 @Keep
 @IgnoreExtraProperties

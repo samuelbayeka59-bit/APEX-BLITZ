@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -111,6 +117,20 @@ fun HomeHubScreen(
 
     var selectedTrackForLaunch by remember { mutableStateOf<TrackId?>(null) }
     var showEditPseudoDialog by remember { mutableStateOf(false) }
+
+    val hubPulse = rememberInfiniteTransition(label = "hub_pulse")
+    val playScale by hubPulse.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(tween(950), RepeatMode.Reverse),
+        label = "play_scale"
+    )
+    val heroGlowAlpha by hubPulse.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 0.92f,
+        animationSpec = infiniteRepeatable(tween(1300), RepeatMode.Reverse),
+        label = "hero_glow"
+    )
 
     Column(
         modifier = modifier
@@ -261,7 +281,7 @@ fun HomeHubScreen(
                         .fillMaxWidth()
                         .weight(1f)
                         .clip(RoundedCornerShape(18.dp))
-                        .border(1.dp, NeonCyan.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+                        .border(1.5.dp, NeonCyan.copy(alpha = heroGlowAlpha), RoundedCornerShape(18.dp))
                         .clickable { selectedTrackForLaunch = TrackId.NEON_BAY }
                         .testTag("quick_race_hero_card")
                 ) {
@@ -309,19 +329,21 @@ fun HomeHubScreen(
                                 color = TextPrimary
                             )
                             Text(
-                                text = "8 Circuits • Tunnels • Ponts • Météo",
+                                text = "8 Circuits Distincts • 5 Raccourcis • Météo",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = NeonCyan
                             )
                         }
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
+                                .scale(playScale)
+                                .size(50.dp)
                                 .clip(CircleShape)
-                                .background(NeonCyan),
+                                .background(Brush.linearGradient(listOf(NeonCyan, NeonEmerald)))
+                                .border(2.dp, Color.White.copy(alpha = 0.7f), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = ObsidianBg, modifier = Modifier.size(28.dp))
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = ObsidianBg, modifier = Modifier.size(30.dp))
                         }
                     }
                 }
@@ -393,7 +415,7 @@ fun HomeHubScreen(
                         Spacer(Modifier.weight(1f))
                         Text("CARRIÈRE", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                         Text(
-                            if (isOnline) "4 Ligues • 12 Épreuves" else "Internet requis",
+                            if (isOnline) "50 Secteurs • 150 Épreuves" else "Internet requis",
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isOnline) TextSecondary else PlasmaMagenta,
                             maxLines = 1
@@ -592,13 +614,21 @@ private fun TrackPreviewTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isFree = trackId.quickRaceFree
+    val biomeTag = when (trackId) {
+        TrackId.NEON_BAY -> "CÔTE"
+        TrackId.CANYON_RUN -> "CANYON"
+        TrackId.MIDNIGHT_DOCKS -> "CRÉPUSC."
+        TrackId.REDLINE_GORGE -> "ALPES"
+        TrackId.METRO_TUNNEL -> "MÉTRO"
+        TrackId.SKY_BRIDGE -> "PONT"
+        TrackId.SOLAR_DESERT -> "COUCHANT"
+        TrackId.STORM_COAST -> "ORAGE"
+    }
     val borderTint = when {
-        !isFree -> CarbonBorder
-        trackId.hasRain -> NeonCyan.copy(alpha = 0.65f)
-        trackId.hasTunnel -> NitroAmber.copy(alpha = 0.65f)
-        trackId.hasBridge -> PlasmaMagenta.copy(alpha = 0.65f)
-        else -> NeonEmerald.copy(alpha = 0.65f)
+        trackId.hasRain -> NeonCyan.copy(alpha = 0.72f)
+        trackId.hasTunnel -> NitroAmber.copy(alpha = 0.72f)
+        trackId.hasBridge -> PlasmaMagenta.copy(alpha = 0.72f)
+        else -> NeonEmerald.copy(alpha = 0.72f)
     }
     Box(
         modifier = modifier
@@ -620,37 +650,26 @@ private fun TrackPreviewTile(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            ObsidianBg.copy(alpha = if (isFree) 0.20f else 0.52f),
+                            ObsidianBg.copy(alpha = 0.16f),
                             ObsidianBg.copy(alpha = 0.94f)
                         )
                     )
                 )
         )
-        // Top-left Free vs Paid badge
-        Row(
+        // Top-left circuit biome badge
+        Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(5.dp)
                 .clip(RoundedCornerShape(6.dp))
-                .background(
-                    if (isFree) NeonEmerald.copy(alpha = 0.88f) else ObsidianBg.copy(alpha = 0.86f)
-                )
-                .border(
-                    1.dp,
-                    if (isFree) NeonEmerald else NitroAmber.copy(alpha = 0.7f),
-                    RoundedCornerShape(6.dp)
-                )
-                .padding(horizontal = 5.dp, vertical = 1.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                .background(ObsidianBg.copy(alpha = 0.84f))
+                .border(1.dp, borderTint, RoundedCornerShape(6.dp))
+                .padding(horizontal = 5.dp, vertical = 1.dp)
         ) {
-            if (!isFree) {
-                Icon(Icons.Filled.Lock, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(9.dp))
-            }
             Text(
-                text = if (isFree) "GRATUIT" else "PAYANT",
+                text = biomeTag,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (isFree) ObsidianBg else NitroAmber,
+                color = NeonCyan,
                 maxLines = 1
             )
         }
@@ -678,17 +697,17 @@ private fun TrackPreviewTile(
             Text(
                 trackId.label,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (isFree) TextPrimary else TextSecondary,
+                color = TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Speed, contentDescription = null, tint = if (isFree) NeonCyan else NitroAmber, modifier = Modifier.size(10.dp))
+                Icon(Icons.Filled.Speed, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(10.dp))
                 Spacer(Modifier.width(3.dp))
                 Text(
-                    if (isFree) trackId.featureTags.joinToString(" • ").ifBlank { "Circuit" } else "Carrière / En ligne",
+                    trackId.featureTags.joinToString(" • ").ifBlank { "5 Raccourcis" },
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isFree) NeonCyan else NitroAmber,
+                    color = NitroAmber,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

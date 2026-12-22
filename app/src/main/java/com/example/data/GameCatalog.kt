@@ -76,21 +76,134 @@ object GameCatalog {
         TrackDef(TrackId.REDLINE_GORGE, difficulty = 4, defaultLaps = 3, trackLengthM = 14200, ambientTheme = 3)
     )
 
-    // Challenging economy — even unlocking the 2nd car requires sustained racing & career wins!
-    val careerEvents: List<CareerEventDef> = listOf(
-        CareerEventDef("ev_neon_1", 1, "Rue Néon", "Éveil Nocturne", TrackId.NEON_BAY, EventType.RACE, 2, 0, 90, 50, 95, 360),
-        CareerEventDef("ev_neon_2", 1, "Rue Néon", "Galerie Souterraine", TrackId.METRO_TUNNEL, EventType.DESTRUCTION, 2, 120, 120, 65, 115, 380),
-        CareerEventDef("ev_neon_3", 1, "Rue Néon", "Duel : K. Mercer", TrackId.SKY_BRIDGE, EventType.BOSS, 2, 260, 165, 95, 160, 390),
-        CareerEventDef("ev_canyon_1", 2, "Canyon Crépuscule", "Virage Solaire", TrackId.CANYON_RUN, EventType.RACE, 2, 420, 145, 85, 140, 370),
-        CareerEventDef("ev_canyon_2", 2, "Canyon Crépuscule", "Mirage Doré", TrackId.SOLAR_DESERT, EventType.TIME_ATTACK, 2, 600, 175, 105, 175, 360),
-        CareerEventDef("ev_canyon_3", 2, "Canyon Crépuscule", "Duel : V. Vega", TrackId.CANYON_RUN, EventType.BOSS, 2, 820, 230, 140, 230, 385),
-        CareerEventDef("ev_docks_1", 3, "Docks Minuit", "Chicane du Port", TrackId.MIDNIGHT_DOCKS, EventType.RACE, 2, 1080, 210, 125, 200, 395),
-        CareerEventDef("ev_docks_2", 3, "Docks Minuit", "Tempête Côtière", TrackId.STORM_COAST, EventType.DESTRUCTION, 2, 1380, 250, 155, 240, 410),
-        CareerEventDef("ev_docks_3", 3, "Docks Minuit", "Duel : R. Kage", TrackId.STORM_COAST, EventType.BOSS, 2, 1700, 310, 195, 285, 420),
-        CareerEventDef("ev_redline_1", 4, "Ligne Rouge", "Sommets Électriques", TrackId.REDLINE_GORGE, EventType.RACE, 2, 2100, 290, 180, 275, 425),
-        CareerEventDef("ev_redline_2", 4, "Ligne Rouge", "Viaduc Infini", TrackId.SKY_BRIDGE, EventType.TIME_ATTACK, 2, 2600, 340, 220, 330, 410),
-        CareerEventDef("ev_redline_3", 4, "Ligne Rouge", "Finale : Apex King", TrackId.REDLINE_GORGE, EventType.BOSS, 3, 3200, 520, 350, 480, 590)
+    val careerTierNames: List<String> = listOf(
+        "Division Rookie",
+        "Ligue Urbaine",
+        "Circuit Pro",
+        "Classe GT Mondiale",
+        "Légendes Apex"
     )
+
+    // Challenging 50-Sector Career Mode (150 events, 450 stars!) — starter IDs preserved for Firestore compatibility.
+    val careerEvents: List<CareerEventDef> = buildList {
+        val sectorThemes = listOf(
+            "Baie Côtière", "Canyon Rouge", "Docks Crépuscule", "Col Alpin", "Tunnel Métro",
+            "Viaduc Océan", "Autoroute Dorée", "Côte Orageuse", "Boulevard Soleil", "Crête Grès"
+        )
+        val stagePrefixes = listOf(
+            "Sprint", "Tourbillon", "Chasse", "Épreuve", "Coupe", "Défi", "Assaut", "Finale", "Blitz", "Grand Prix"
+        )
+        val rivals = listOf(
+            "K. Mercer", "V. Vega", "R. Kage", "L. Vance", "S. Moreau", "T. Tanaka",
+            "D. Cross", "N. Kovacs", "M. Silva", "Apex King"
+        )
+        val trackCycle = listOf(
+            TrackId.NEON_BAY, TrackId.CANYON_RUN, TrackId.SOLAR_DESERT, TrackId.MIDNIGHT_DOCKS,
+            TrackId.REDLINE_GORGE, TrackId.METRO_TUNNEL, TrackId.SKY_BRIDGE, TrackId.STORM_COAST
+        )
+        for (sector in 1..50) {
+            val tierIdx = ((sector - 1) / 10).coerceIn(0, 4)
+            val tierName = careerTierNames[tierIdx]
+            val baseTrack = trackCycle[(sector - 1) % trackCycle.size]
+            val altTrack = trackCycle[(sector + 2) % trackCycle.size]
+            val bossTrack = trackCycle[(sector + 4) % trackCycle.size]
+            val sectorName = "${sectorThemes[(sector - 1) % sectorThemes.size]} ${if (sector > 10) "II".repeat(((sector - 1) / 10).coerceAtMost(3)) else ""}".trim()
+            val reqFans = if (sector == 1) 0 else (sector - 1) * 145
+            val baseCredits = 90 + (sector - 1) * 28
+            val baseFans = 50 + (sector - 1) * 14
+            val baseXp = 95 + (sector - 1) * 22
+            val lapsMain = when {
+                sector >= 38 -> 3
+                else -> 2
+            }
+            val id1 = when (sector) {
+                1 -> "ev_neon_1"; 2 -> "ev_canyon_1"; 3 -> "ev_docks_1"; 4 -> "ev_redline_1"
+                else -> "ev_s${sector.toString().padStart(2, '0')}_1"
+            }
+            val id2 = when (sector) {
+                1 -> "ev_neon_2"; 2 -> "ev_canyon_2"; 3 -> "ev_docks_2"; 4 -> "ev_redline_2"
+                else -> "ev_s${sector.toString().padStart(2, '0')}_2"
+            }
+            val id3 = when (sector) {
+                1 -> "ev_neon_3"; 2 -> "ev_canyon_3"; 3 -> "ev_docks_3"; 4 -> "ev_redline_3"
+                else -> "ev_s${sector.toString().padStart(2, '0')}_3"
+            }
+            val targetSec = (385 - tierIdx * 16 + if (lapsMain == 3) 140 else 0).coerceAtLeast(280)
+            val driftGoal = 120 + tierIdx * 65
+            val koGoal = (1 + tierIdx / 2).coerceAtMost(3)
+
+            // Event 1: Pure Street Race
+            add(
+                CareerEventDef(
+                    id = id1,
+                    chapter = sector,
+                    tierName = tierName,
+                    chapterName = sectorName,
+                    title = "${stagePrefixes[(sector - 1) % stagePrefixes.size]} • ${baseTrack.label}",
+                    trackId = baseTrack,
+                    type = EventType.RACE,
+                    laps = lapsMain,
+                    requiredFans = reqFans,
+                    rewardCredits = baseCredits,
+                    rewardFans = baseFans,
+                    rewardXp = baseXp,
+                    targetTimeSec = targetSec,
+                    star1Label = "Terminer la course",
+                    star2Label = "Finir Top 3",
+                    star3Label = "Remporter la 1re place",
+                    star2MaxPos = 3
+                )
+            )
+            // Event 2: Destruction or Time Attack
+            val isDestruct = (sector % 2 == 1)
+            add(
+                CareerEventDef(
+                    id = id2,
+                    chapter = sector,
+                    tierName = tierName,
+                    chapterName = sectorName,
+                    title = if (isDestruct) "Impact • ${altTrack.label}" else "Chrono • ${altTrack.label}",
+                    trackId = altTrack,
+                    type = if (isDestruct) EventType.DESTRUCTION else EventType.TIME_ATTACK,
+                    laps = lapsMain,
+                    requiredFans = reqFans + 45,
+                    rewardCredits = baseCredits + 35,
+                    rewardFans = baseFans + 18,
+                    rewardXp = baseXp + 24,
+                    targetTimeSec = targetSec - 15,
+                    star1Label = "Terminer la course",
+                    star2Label = if (isDestruct) "Finir Top 3" else "Sous ${targetSec - 15}s ou Top 3",
+                    star3Label = if (isDestruct) "Top 2 + $koGoal K.O." else "1er + Dérapage $driftGoal pts",
+                    star2MaxPos = 3,
+                    star3Takedowns = if (isDestruct) koGoal else 0,
+                    star3DriftScore = if (isDestruct) 0 else driftGoal
+                )
+            )
+            // Event 3: Sector Boss Duel
+            val bossName = rivals[(sector - 1) % rivals.size]
+            add(
+                CareerEventDef(
+                    id = id3,
+                    chapter = sector,
+                    tierName = tierName,
+                    chapterName = sectorName,
+                    title = if (sector == 50) "Finale Mondiale : Apex King" else "Duel : $bossName",
+                    trackId = bossTrack,
+                    type = EventType.BOSS,
+                    laps = if (sector % 10 == 0) 3 else lapsMain,
+                    requiredFans = reqFans + 95,
+                    rewardCredits = baseCredits + 95,
+                    rewardFans = baseFans + 45,
+                    rewardXp = baseXp + 60,
+                    targetTimeSec = targetSec,
+                    star1Label = "Terminer le duel",
+                    star2Label = "Finir Top 2",
+                    star3Label = "Battre $bossName (1er)",
+                    star2MaxPos = 2
+                )
+            )
+        }
+    }
 
     val paintPalette: List<String> = listOf(
         "#C81E1E", "#1D4ED8", "#0F7A4A", "#D95D00",

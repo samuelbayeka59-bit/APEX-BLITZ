@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Warning
@@ -275,7 +276,7 @@ fun RaceScreen(
             override fun onSensorChanged(event: SensorEvent) {
                 val rotation = try {
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                        context.display?.rotation ?: android.view.Surface.ROTATION_90
+                        context.display.rotation
                     } else {
                         wm?.defaultDisplay?.rotation ?: android.view.Surface.ROTATION_90
                     }
@@ -1031,47 +1032,98 @@ fun RaceScreen(
             }
         }
 
-        // PAUSE OVERLAY (only when controls chosen and not locked offline)
+        // PRO MOTORSPORT PAUSE OVERLAY (shows live notice during Online/Amical!)
         if (hasChosenControls && hud.paused && !hud.finished && !(config.requiresInternet && !isOnline)) {
+            val isLiveMp = config.onlineRoomId != null
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(ObsidianBg.copy(alpha = 0.80f)),
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(ObsidianBg.copy(alpha = 0.84f), Color(0xE8060B16))
+                        )
+                    ),
                 contentAlignment = Alignment.Center
             ) {
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(0.66f),
-                    borderColor = NeonCyan
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth(0.72f)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Brush.verticalGradient(listOf(Color(0xF0121E32), Color(0xF20A1220))))
+                        .border(1.5.dp, if (isLiveMp) NitroAmber.copy(alpha = 0.85f) else NeonCyan.copy(alpha = 0.85f), RoundedCornerShape(22.dp))
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("PAUSE", style = MaterialTheme.typography.headlineLarge, color = NeonCyan, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(10.dp))
-                    NeonActionButton("Reprendre", Icons.Filled.PlayArrow, testTag = "pause_resume_button", onClick = { engine.isPaused = false }, modifier = Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "PAUSE",
+                                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                color = if (isLiveMp) NitroAmber else NeonCyan
+                            )
+                            Text(
+                                text = "${config.trackId.label.uppercase()} • ${if (config.eventDef != null) "SECTEUR ${config.eventDef.chapter}" else if (isLiveMp) "MULTIJOUEUR" else "COURSE RAPIDE"}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            HeaderStatPill("POS", "P${hud.position}/${hud.totalRacers}", NitroAmber)
+                            HeaderStatPill("TOUR", "${hud.lap}/${hud.totalLaps}", NeonCyan)
+                            HeaderStatPill("TEMPS", formatRaceTime(hud.elapsedMs), NeonEmerald)
+                        }
+                    }
+
+                    if (isLiveMp) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(NitroAmber.copy(alpha = 0.16f))
+                                .border(1.dp, NitroAmber.copy(alpha = 0.72f), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Filled.Warning, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = "COURSE EN DIRECT — Les autres pilotes continuent de rouler pendant votre pause !",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = NitroAmber
+                            )
+                        }
+                    }
+
                     // Quick 3-mode steering selector
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         ControlMode.entries.forEach { mode ->
                             val active = controlMode == mode
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (active) NeonCyan.copy(alpha = 0.28f) else ObsidianBg.copy(alpha = 0.7f))
-                                    .border(if (active) 2.dp else 1.dp, if (active) NeonCyan else CarbonBorder, RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (active) NeonCyan.copy(alpha = 0.28f) else ObsidianBg.copy(alpha = 0.72f))
+                                    .border(if (active) 2.dp else 1.dp, if (active) NeonCyan else CarbonBorder, RoundedCornerShape(12.dp))
                                     .clickable { viewModel.setControlMode(mode) }
                                     .testTag("pause_control_${mode.name.lowercase()}"),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = mode.label,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    text = mode.label.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = if (active) Color.White else TextSecondary,
                                     maxLines = 1
                                 )
                             }
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
+
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         NeonActionButton(
                             text = if (musicMuted) "Mus. Off" else "Mus. On",
@@ -1092,23 +1144,51 @@ fun RaceScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    Spacer(Modifier.height(8.dp))
-                    NeonActionButton(
-                        text = "Quitter",
-                        accent = DangerCrimson,
-                        secondaryAccent = PlasmaMagenta,
-                        testTag = "pause_exit_button",
-                        onClick = { viewModel.quitRace() },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        NeonActionButton(
+                            text = "Quitter",
+                            accent = DangerCrimson,
+                            secondaryAccent = PlasmaMagenta,
+                            testTag = "pause_exit_button",
+                            onClick = { viewModel.quitRace() },
+                            modifier = Modifier.weight(0.45f)
+                        )
+                        NeonActionButton(
+                            text = "Reprendre",
+                            icon = Icons.Filled.PlayArrow,
+                            accent = NeonEmerald,
+                            secondaryAccent = NeonCyan,
+                            testTag = "pause_resume_button",
+                            onClick = { engine.isPaused = false },
+                            modifier = Modifier.weight(0.55f)
+                        )
+                    }
                 }
             }
         }
 
-        // PRO MOTORSPORT PODIUM & FULL STANDINGS TABLE
+        // PRO MOTORSPORT PODIUM, ANIMATED 3-STAR BREAKDOWN & FULL STANDINGS TABLE
         if (hud.finished && hud.outcome != null) {
             val out = hud.outcome!!
             val win = out.position == 1 && !out.forfeitedOffline
+            val ev = config.eventDef
+            val starFlags = remember(out, ev) {
+                if (ev != null) ev.evaluateStarFlags(out) else null
+            }
+            var revealedStars by remember(out) { mutableIntStateOf(0) }
+            LaunchedEffect(out, starFlags) {
+                if (starFlags != null) {
+                    val flags = listOf(starFlags.first, starFlags.second, starFlags.third)
+                    for (i in flags.indices) {
+                        kotlinx.coroutines.delay(340L)
+                        if (flags[i]) {
+                            revealedStars = i + 1
+                            viewModel.audioEngine.playStarEarned(i)
+                        }
+                    }
+                }
+            }
             val accent = when {
                 out.forfeitedOffline -> DangerCrimson
                 win -> NitroAmber
@@ -1118,13 +1198,21 @@ fun RaceScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(ObsidianBg.copy(alpha = 0.88f)),
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(ObsidianBg.copy(alpha = 0.88f), Color(0xF0050A14))
+                        )
+                    ),
                 contentAlignment = Alignment.Center
             ) {
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(0.78f),
-                    borderColor = accent,
-                    accentGlow = accent
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth(0.84f)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Brush.verticalGradient(listOf(Color(0xF2121F34), Color(0xF40A1220))))
+                        .border(2.dp, accent.copy(alpha = 0.88f), RoundedCornerShape(22.dp))
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     // Hero Rank Banner
                     Row(
@@ -1132,28 +1220,39 @@ fun RaceScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = if (out.forfeitedOffline) Icons.Filled.WifiOff else Icons.Filled.EmojiEvents,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(32.dp)
-                            )
-                            Spacer(Modifier.width(10.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(accent.copy(alpha = 0.22f))
+                                    .border(1.5.dp, accent, RoundedCornerShape(14.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (out.forfeitedOffline) Icons.Filled.WifiOff else Icons.Filled.EmojiEvents,
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
                             Column {
                                 Text(
                                     text = when {
                                         out.forfeitedOffline -> "FORFAIT HORS LIGNE"
                                         win -> "VICTOIRE • P1 !"
+                                        out.position <= 3 -> "PODIUM • P${out.position}"
                                         else -> "P${out.position} • ${out.position}e PLACE"
                                     },
-                                    style = MaterialTheme.typography.headlineMedium,
+                                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
                                     color = accent
                                 )
                                 Text(
-                                    text = "${config.trackId.label} • Temps : ${formatRaceTime(out.raceTimeMs)}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = TextSecondary
+                                    text = "${config.trackId.label} • Temps : ${formatRaceTime(out.raceTimeMs)} • Dérapage : ${out.driftScore} pts • K.O. : ${out.takedowns}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -1164,17 +1263,56 @@ fun RaceScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(8.dp))
+                    // Career 3-Star Conditions Breakdown with staggered animated gold star reveal
+                    if (ev != null && starFlags != null) {
+                        val conditions = listOf(
+                            Triple(0, ev.star1Label, starFlags.first),
+                            Triple(1, ev.star2Label, starFlags.second),
+                            Triple(2, ev.star3Label, starFlags.third)
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            conditions.forEach { (idx, label, earned) ->
+                                val lit = earned && revealedStars > idx
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (lit) NitroAmber.copy(alpha = 0.20f) else ObsidianBg.copy(alpha = 0.65f))
+                                        .border(1.dp, if (lit) NitroAmber else CarbonBorder, RoundedCornerShape(10.dp))
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Star,
+                                        contentDescription = null,
+                                        tint = if (lit) NitroAmber else Color.White.copy(alpha = 0.20f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = if (lit) Color.White else TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
 
                     // Full Scrollable Standings Table
                     if (out.standings.isNotEmpty()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 60.dp, max = 148.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .heightIn(min = 60.dp, max = 140.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(ObsidianBg.copy(alpha = 0.72f))
-                                .border(1.dp, CarbonBorder, RoundedCornerShape(10.dp))
+                                .border(1.dp, CarbonBorder, RoundedCornerShape(12.dp))
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -1237,16 +1375,7 @@ fun RaceScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "Dérapage : ${out.driftScore} pts • Destructions : ${out.takedowns}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                         if (config.onlineRoomId == null && config.eventDef == null) {
                             NeonActionButton(
                                 text = "Recommencer",

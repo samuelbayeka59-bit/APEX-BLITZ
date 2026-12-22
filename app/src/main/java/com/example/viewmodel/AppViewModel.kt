@@ -208,11 +208,9 @@ class AppViewModel(
     }
 
     fun navigateTo(screen: AppScreen) {
-        if (screen == AppScreen.CAREER || screen == AppScreen.MULTIPLAYER) {
-            if (!networkMonitor.checkCurrentlyOnline()) {
-                _statusMessage.value = "Connexion internet requise pour ce mode."
-                return
-            }
+        if (!networkMonitor.checkCurrentlyOnline()) {
+            _statusMessage.value = "Connexion internet requise."
+            return
         }
         if (screen != _currentScreen.value && _currentScreen.value != AppScreen.RACE) {
             _previousScreen.value = _currentScreen.value
@@ -317,8 +315,8 @@ class AppViewModel(
     }
 
     fun launchQuickRace(trackId: TrackId = TrackId.NEON_BAY, weather: TimeOfDayWeather = TimeOfDayWeather.AUTO) {
-        if (!trackId.quickRaceFree) {
-            _statusMessage.value = "Circuit non disponible dans ce mode."
+        if (!networkMonitor.checkCurrentlyOnline()) {
+            _statusMessage.value = "Connexion internet requise pour la course rapide."
             return
         }
         val (spec, owned) = currentSelectedCarPair()
@@ -331,7 +329,7 @@ class AppViewModel(
             ownedCar = owned,
             playerName = profile.displayName,
             weatherOverride = weather,
-            requiresInternet = false
+            requiresInternet = true
         )
         _currentScreen.value = AppScreen.RACE
     }

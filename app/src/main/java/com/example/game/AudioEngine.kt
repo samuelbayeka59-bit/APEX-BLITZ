@@ -344,31 +344,58 @@ class AudioEngine {
             // Persistent oscillator & filter states (NEVER reset per chunk — eliminates crackling!)
             var kickPhase = 0.0
             var bassPhase = 0.0
+            var bassSubPhase = 0.0
             var leadPhase = 0.0
+            var leadPhase2 = 0.0
             var arpPhase = 0.0
             var padPhase1 = 0.0
             var padPhase2 = 0.0
             var padPhase3 = 0.0
+            var padPhase4 = 0.0
             var bassLp = 0.0
             var hatLp = 0.0
             var snareLp = 0.0
             var leadLp = 0.0
             var arpLp = 0.0
             var padLp = 0.0
+            var riserLp = 0.0
             var lastStepIdx = -1
             var lastLeadHz = 220.0
             var smoothedPadHz = 110.0
+            var smoothedThirdRatio = 1.1892
 
-            // Smooth modern racing menu synthwave chords (Am - F - G - Em arpeggio groove)
-            val menuBass = doubleArrayOf(
-                110.0, 110.0, 110.0, 130.81, 87.31, 87.31, 87.31, 110.0,
-                98.0, 98.0, 98.0, 123.47, 82.41, 82.41, 98.0, 110.0
+            // Epic 64-step (4 full bars) cinematic motorsport menu soundtrack in A minor: Am -> F -> C -> G
+            val menuRoots = doubleArrayOf(110.0, 87.31, 130.81, 98.0)
+            val menuThirdRatios = doubleArrayOf(1.1892, 1.2599, 1.2599, 1.2599) // minor, major, major, major
+            val menuArpNotes = doubleArrayOf(
+                // Bar 0: Am9 shimmer
+                220.0, 329.63, 440.0, 493.88, 329.63, 440.0, 523.25, 440.0,
+                220.0, 329.63, 440.0, 493.88, 523.25, 493.88, 440.0, 329.63,
+                // Bar 1: Fmaj7 drive
+                174.61, 261.63, 349.23, 440.0, 261.63, 349.23, 523.25, 440.0,
+                174.61, 261.63, 349.23, 440.0, 523.25, 440.0, 349.23, 261.63,
+                // Bar 2: Cadd9 horizon
+                261.63, 329.63, 392.0, 523.25, 329.63, 392.0, 587.33, 523.25,
+                261.63, 329.63, 392.0, 523.25, 659.25, 587.33, 523.25, 392.0,
+                // Bar 3: Gsus4 -> G tension
+                196.0, 293.66, 392.0, 493.88, 293.66, 392.0, 523.25, 493.88,
+                196.0, 293.66, 392.0, 493.88, 587.33, 493.88, 392.0, 293.66
             )
-            val menuArp = doubleArrayOf(
-                220.0, 261.63, 329.63, 440.0, 174.61, 220.0, 261.63, 349.23,
-                196.0, 246.94, 293.66, 392.0, 164.81, 246.94, 329.63, 392.0
+            // Memorable anthemic synth lead across 4 full bars (0 = rest/sustain)
+            val menuLead = doubleArrayOf(
+                // Bar 0: Am
+                659.25, 0.0, 0.0, 587.33, 523.25, 0.0, 440.0, 0.0,
+                0.0, 0.0, 523.25, 0.0, 587.33, 0.0, 659.25, 0.0,
+                // Bar 1: F
+                698.46, 0.0, 0.0, 659.25, 523.25, 0.0, 440.0, 0.0,
+                0.0, 0.0, 440.0, 523.25, 659.25, 0.0, 587.33, 0.0,
+                // Bar 2: C
+                783.99, 0.0, 0.0, 659.25, 523.25, 0.0, 392.0, 0.0,
+                0.0, 0.0, 523.25, 659.25, 783.99, 0.0, 880.0, 0.0,
+                // Bar 3: G resolve
+                783.99, 0.0, 659.25, 0.0, 587.33, 0.0, 493.88, 0.0,
+                587.33, 0.0, 0.0, 523.25, 493.88, 0.0, 0.0, 0.0
             )
-            val menuPads = doubleArrayOf(110.0, 87.31, 98.0, 82.41)
 
             while (musicThreadRunning && !Thread.currentThread().isInterrupted) {
                 val mode = musicMode
@@ -381,100 +408,140 @@ class AudioEngine {
 
                 val isRace = mode == MusicMode.RACE
                 val score = if (isRace) raceScore(currentRaceTrack) else menuScore()
-                val bpm = if (isRace) score.bpm else 124.0
+                val bpm = if (isRace) score.bpm else 120.0
                 val stepDurSamples = (sampleRate * (60.0 / bpm / 4.0)).toInt().coerceAtLeast(1)
                 val intensity = musicIntensity.coerceIn(0f, 1f)
-                val masterGain = if (isRace) 0.16 else 0.15
+                val masterGain = if (isRace) 0.16 else 0.175
 
                 for (i in 0 until chunkSize) {
-                    val stepIdx = ((sampleCursor / stepDurSamples) % 16L).toInt()
+                    val globalStep = ((sampleCursor / stepDurSamples) % 64L).toInt()
+                    val stepIdx = globalStep % 16
+                    val barIdx = if (isRace) (stepIdx / 4) % 4 else (globalStep / 16) % 4
                     val stepPos = (sampleCursor % stepDurSamples).toDouble() / stepDurSamples
-                    val barIdx = (stepIdx / 4) % 4
 
-                    // Phase-continuous de-clicked four-on-the-floor motorsport sub kick
-                    if (stepIdx != lastStepIdx) {
-                        lastStepIdx = stepIdx
-                        if (stepIdx % 4 == 0) {
+                    // Phase-continuous de-clicked four-on-the-floor motorsport sub kick (+ turnaround punch on menu bar 3)
+                    val isKickStep = (stepIdx % 4 == 0) || (!isRace && globalStep == 62)
+                    if (globalStep != lastStepIdx) {
+                        lastStepIdx = globalStep
+                        if (isKickStep) {
                             kickPhase = 0.0
                         }
                     }
                     var kick = 0.0
-                    if (stepIdx % 4 == 0) {
-                        val kAttack = (stepPos / 0.018).coerceIn(0.0, 1.0)
+                    if (isKickStep) {
+                        val kAttack = (stepPos / 0.015).coerceIn(0.0, 1.0)
                         val kTail = (1.0 - stepPos).coerceIn(0.0, 1.0)
-                        val kFreq = 48.0 + 92.0 * exp(-stepPos * 16.0)
+                        val kFreq = 46.0 + 104.0 * exp(-stepPos * 17.5)
                         kickPhase += twoPi * kFreq / sampleRate
                         if (kickPhase >= twoPi) kickPhase -= twoPi
-                        kick = sin(kickPhase) * kAttack * kTail * exp(-stepPos * 6.8) * (if (isRace) 0.85 else 0.72)
+                        kick = sin(kickPhase) * kAttack * kTail * exp(-stepPos * 6.5) * (if (isRace) 0.85 else 0.82)
                     }
 
-                    // Soft filtered clap/snare on 2 & 4
+                    // Crisp modern clap/snare on beats 2 & 4 + turnaround fill on last bar
                     var snare = 0.0
-                    if (stepIdx == 4 || stepIdx == 12) {
-                        val rawSn = Random.nextDouble(-1.0, 1.0) * 0.65
-                        snareLp += (if (isRace) 0.28 else 0.16) * (rawSn - snareLp)
-                        val snAtk = (stepPos / 0.015).coerceIn(0.0, 1.0)
-                        snare = snareLp * snAtk * exp(-stepPos * 14.0) * (if (isRace) 0.48 else 0.22)
+                    val isSnare = (stepIdx == 4 || stepIdx == 12) || (!isRace && (globalStep == 60 || globalStep == 63))
+                    if (isSnare) {
+                        val rawSn = Random.nextDouble(-1.0, 1.0) * 0.72
+                        snareLp += (if (isRace) 0.28 else 0.24) * (rawSn - snareLp)
+                        val snAtk = (stepPos / 0.012).coerceIn(0.0, 1.0)
+                        val snGain = if (!isRace && globalStep == 63) 0.20 else if (isRace) 0.48 else 0.34
+                        snare = snareLp * snAtk * exp(-stepPos * 13.5) * snGain
                     }
 
-                    // Silky off-beat closed hi-hat
+                    // Shuffling crisp hi-hats with open-hat shimmer on off-beats
                     var hat = 0.0
-                    if (stepIdx % 2 == 1) {
+                    if (isRace) {
+                        if (stepIdx % 2 == 1) {
+                            val rawH = Random.nextDouble(-1.0, 1.0)
+                            hatLp += 0.18 * (rawH - hatLp)
+                            val hAtk = (stepPos / 0.01).coerceIn(0.0, 1.0)
+                            hat = (rawH - hatLp) * hAtk * exp(-stepPos * 32.0) * 0.12
+                        }
+                    } else {
+                        val isOpenHat = stepIdx % 4 == 2
                         val rawH = Random.nextDouble(-1.0, 1.0)
-                        hatLp += 0.18 * (rawH - hatLp)
-                        val hAtk = (stepPos / 0.01).coerceIn(0.0, 1.0)
-                        hat = (rawH - hatLp) * hAtk * exp(-stepPos * 32.0) * (if (isRace) 0.12 else 0.05)
+                        hatLp += 0.22 * (rawH - hatLp)
+                        val hAtk = (stepPos / 0.008).coerceIn(0.0, 1.0)
+                        val hDecay = if (isOpenHat) 11.0 else 38.0
+                        val hGain = if (isOpenHat) 0.11 else if (stepIdx % 2 == 1) 0.06 else 0.025
+                        hat = (rawH - hatLp) * hAtk * exp(-stepPos * hDecay) * hGain
                     }
 
-                    // Warm analog rolling motorsport bass (sine + soft filtered triangle — zero harsh buzz)
-                    val bassHz = if (isRace) score.bassNotes[stepIdx] * 0.5 else menuBass[stepIdx] * 0.5
-                    bassPhase += twoPi * bassHz / sampleRate
+                    // Rolling analog motorsport bass with octave jump pulse on menus
+                    val baseBassHz = if (isRace) {
+                        score.bassNotes[stepIdx] * 0.5
+                    } else {
+                        val octMult = if (stepIdx % 2 == 1 && stepIdx % 4 != 3) 1.0 else 0.5
+                        menuRoots[barIdx] * octMult
+                    }
+                    bassPhase += twoPi * baseBassHz / sampleRate
+                    bassSubPhase += twoPi * (baseBassHz * 0.5) / sampleRate
                     if (bassPhase >= twoPi) bassPhase -= twoPi
-                    val triB = (2.0 / PI) * kotlin.math.asin(sin(bassPhase))
-                    val rawBass = sin(bassPhase) * 0.62 + triB * 0.38
-                    bassLp += (if (isRace) 0.14 + intensity * 0.06 else 0.11) * (rawBass - bassLp)
-                    val sidechain = if (stepIdx % 4 == 0) (0.35 + 0.65 * stepPos) else 1.0
-                    val bEnv = (0.18 + 0.82 * (stepPos / 0.04).coerceIn(0.0, 1.0)) * (1.0 - stepPos * 0.25)
-                    val bass = bassLp * bEnv * sidechain * (if (isRace) 0.55 else 0.48)
+                    if (bassSubPhase >= twoPi) bassSubPhase -= twoPi
+                    val sawB = (bassPhase / twoPi) * 2.0 - 1.0
+                    val rawBass = sin(bassSubPhase) * 0.45 + sawB * 0.35 + sin(bassPhase) * 0.35
+                    val filterSweep = if (isRace) (0.14 + intensity * 0.06) else (0.11 + 0.06 * (barIdx / 3.0))
+                    bassLp += filterSweep * (rawBass - bassLp)
+                    val sidechain = if (stepIdx % 4 == 0) (0.25 + 0.75 * stepPos) else 1.0
+                    val bEnv = (0.20 + 0.80 * (stepPos / 0.03).coerceIn(0.0, 1.0)) * (1.0 - stepPos * 0.22)
+                    val bass = bassLp * bEnv * sidechain * (if (isRace) 0.55 else 0.54)
 
-                    // Wide warm synthwave chord pad (3-voice minor/fifth triad, gently low-passed)
-                    val targetPadHz = if (isRace) score.padRoots[barIdx] * 0.5 else menuPads[barIdx]
-                    smoothedPadHz += (targetPadHz - smoothedPadHz) * 0.0025
+                    // Lush wide chord pad (true minor on Am, major on F/C/G + subtle chorus voice)
+                    val targetPadHz = if (isRace) score.padRoots[barIdx] * 0.5 else menuRoots[barIdx]
+                    val targetThird = if (isRace) 1.1892 else menuThirdRatios[barIdx]
+                    smoothedPadHz += (targetPadHz - smoothedPadHz) * 0.0018
+                    smoothedThirdRatio += (targetThird - smoothedThirdRatio) * 0.0020
                     padPhase1 += twoPi * smoothedPadHz / sampleRate
-                    padPhase2 += twoPi * (smoothedPadHz * 1.1892) / sampleRate // minor 3rd
-                    padPhase3 += twoPi * (smoothedPadHz * 1.4983) / sampleRate // perfect 5th
+                    padPhase2 += twoPi * (smoothedPadHz * smoothedThirdRatio) / sampleRate
+                    padPhase3 += twoPi * (smoothedPadHz * 1.4983) / sampleRate
+                    padPhase4 += twoPi * (smoothedPadHz * 1.004 * 2.0) / sampleRate // subtle detuned octave shimmer
                     if (padPhase1 >= twoPi) padPhase1 -= twoPi
                     if (padPhase2 >= twoPi) padPhase2 -= twoPi
                     if (padPhase3 >= twoPi) padPhase3 -= twoPi
-                    val rawPad = sin(padPhase1) * 0.45 + sin(padPhase2) * 0.28 + sin(padPhase3) * 0.32
-                    padLp += 0.06 * (rawPad - padLp)
-                    val pad = padLp * (if (isRace) 0.22 else 0.30)
+                    if (padPhase4 >= twoPi) padPhase4 -= twoPi
+                    val rawPad = sin(padPhase1) * 0.42 + sin(padPhase2) * 0.28 + sin(padPhase3) * 0.30 + sin(padPhase4) * 0.14
+                    val padAlpha = if (isRace) 0.06 else (0.055 + 0.045 * sin((globalStep / 64.0) * PI))
+                    padLp += padAlpha * (rawPad - padLp)
+                    val padSidechain = if (isRace) 1.0 else (0.55 + 0.45 * sidechain)
+                    val pad = padLp * padSidechain * (if (isRace) 0.22 else 0.32)
 
-                    // Smooth pulsing arpeggio driving forward energy (menu + race)
-                    val arpHz = if (isRace) score.bassNotes[stepIdx] * 2.0 else menuArp[stepIdx]
+                    // Shimmering 16th-note chord arpeggio driving forward energy
+                    val arpHz = if (isRace) score.bassNotes[stepIdx] * 2.0 else menuArpNotes[globalStep]
                     arpPhase += twoPi * arpHz / sampleRate
                     if (arpPhase >= twoPi) arpPhase -= twoPi
-                    val arpRaw = sin(arpPhase) * 0.65 + (2.0 / PI) * kotlin.math.asin(sin(arpPhase)) * 0.35
-                    arpLp += (if (isRace) 0.16 else 0.12) * (arpRaw - arpLp)
-                    val arpEnv = (stepPos / 0.03).coerceIn(0.0, 1.0) * exp(-stepPos * (if (isRace) 5.2 else 4.0))
-                    val arp = arpLp * arpEnv * (if (isRace) 0.22 else 0.24)
+                    val arpRaw = sin(arpPhase) * 0.58 + (2.0 / PI) * kotlin.math.asin(sin(arpPhase)) * 0.42
+                    arpLp += (if (isRace) 0.16 else 0.14 + 0.04 * (barIdx / 3.0)) * (arpRaw - arpLp)
+                    val arpEnv = (stepPos / 0.025).coerceIn(0.0, 1.0) * exp(-stepPos * (if (isRace) 5.2 else 4.2))
+                    val arp = arpLp * arpEnv * (if (isRace) 0.22 else 0.23)
 
-                    // Smooth legato race melody (no clicks on rests!)
-                    var lead = 0.0
-                    if (isRace) {
-                        val candidateHz = score.leadNotes[stepIdx] * 0.5
-                        if (candidateHz > 20.0) lastLeadHz = candidateHz
-                        leadPhase += twoPi * lastLeadHz / sampleRate
-                        if (leadPhase >= twoPi) leadPhase -= twoPi
-                        val activeGain = if (candidateHz > 20.0) (stepPos / 0.04).coerceIn(0.0, 1.0) * exp(-stepPos * 3.8) else 0.0
-                        val rawLead = sin(leadPhase) * 0.6 + (2.0 / PI) * kotlin.math.asin(sin(leadPhase)) * 0.4
-                        leadLp += 0.12 * (rawLead * activeGain - leadLp)
-                        lead = leadLp * (0.24 + intensity * 0.10)
+                    // Expressive anthemic lead melody (now plays on BOTH menu and race!)
+                    val candidateHz = if (isRace) score.leadNotes[stepIdx] * 0.5 else menuLead[globalStep]
+                    if (candidateHz > 20.0) lastLeadHz = candidateHz
+                    leadPhase += twoPi * lastLeadHz / sampleRate
+                    leadPhase2 += twoPi * (lastLeadHz * 1.0055) / sampleRate // detuned analog dual-osc lead
+                    if (leadPhase >= twoPi) leadPhase -= twoPi
+                    if (leadPhase2 >= twoPi) leadPhase2 -= twoPi
+                    val activeGain = if (candidateHz > 20.0) {
+                        (stepPos / 0.035).coerceIn(0.0, 1.0) * exp(-stepPos * (if (isRace) 3.8 else 2.1))
+                    } else {
+                        0.0
+                    }
+                    val rawLead = (sin(leadPhase) * 0.5 + (2.0 / PI) * kotlin.math.asin(sin(leadPhase2)) * 0.5)
+                    leadLp += (if (isRace) 0.12 else 0.14) * (rawLead * activeGain - leadLp)
+                    val lead = leadLp * (if (isRace) (0.24 + intensity * 0.10) else 0.30)
+
+                    // Subtle white-noise bar-end riser sweep in menu bar 4 for seamless modern transition
+                    var riser = 0.0
+                    if (!isRace && globalStep >= 56) {
+                        val rNorm = ((globalStep - 56) + stepPos) / 8.0
+                        val rRaw = Random.nextDouble(-1.0, 1.0)
+                        riserLp += (0.04 + rNorm * 0.24) * (rRaw - riserLp)
+                        riser = riserLp * (rNorm * rNorm) * 0.12
                     }
 
-                    val rawMix = (kick + snare + hat + bass + pad + arp + lead) * masterGain
-                    val softLimited = tanh(rawMix * 1.15)
-                    buffer[i] = (softLimited * 30000.0).toInt().coerceIn(-32000, 32000).toShort()
+                    val rawMix = (kick + snare + hat + bass + pad + arp + lead + riser) * masterGain
+                    val softLimited = tanh(rawMix * 1.18)
+                    buffer[i] = (softLimited * 30500.0).toInt().coerceIn(-32000, 32000).toShort()
                     sampleCursor++
                 }
                 track.write(buffer, 0, chunkSize)
@@ -719,6 +786,19 @@ class AudioEngine {
     fun playTakedown() {
         if (!canPlaySfx()) return
         playNoiseSweep(165.0, 28.0, 440, 0.48f)
+    }
+
+    fun playStarEarned(starIndex: Int) {
+        if (!canPlaySfx()) return
+        val base = when (starIndex.coerceIn(0, 2)) {
+            0 -> 523.25
+            1 -> 659.25
+            else -> 783.99
+        }
+        thread(isDaemon = true) {
+            playSync(base, 85, 0.20f)
+            playSync(base * 1.25, 160, 0.24f)
+        }
     }
 
     fun playVictory() {

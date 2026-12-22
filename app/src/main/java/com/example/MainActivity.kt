@@ -47,7 +47,9 @@ import com.example.ui.screens.CareerScreen
 import com.example.ui.screens.GarageScreen
 import com.example.ui.screens.HomeHubScreen
 import com.example.ui.screens.MultiplayerScreen
+import com.example.ui.screens.OfflineRequiredOverlay
 import com.example.ui.screens.RaceScreen
+import com.example.ui.screens.SplashScreen
 import com.example.ui.theme.ApexBlitzTheme
 import com.example.ui.theme.CarbonSurface
 import com.example.ui.theme.NeonCyan
@@ -103,8 +105,11 @@ private fun ApexBlitzRoot() {
         }
     }
 
+    var splashDone by remember { mutableStateOf(false) }
     val user = currentUser
-    if (user == null || !isNexusVerified) {
+    if (!splashDone) {
+        SplashScreen(onFinished = { splashDone = true })
+    } else if (user == null || !isNexusVerified) {
         AuthScreen(
             onAuthSuccess = { displayName ->
                 val activeUid = Firebase.auth.currentUser?.uid
@@ -167,6 +172,7 @@ private fun ApexBlitzAuthenticatedApp(
     val screen by viewModel.currentScreen.collectAsStateWithLifecycle()
     val activeRaceConfig by viewModel.activeRaceConfig.collectAsStateWithLifecycle()
     val statusMsg by viewModel.statusMessage.collectAsStateWithLifecycle()
+    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
 
     // Pause / resume continuous audio streams cleanly with Android lifecycle
     DisposableEffect(lifecycleOwner, viewModel) {
@@ -241,6 +247,14 @@ private fun ApexBlitzAuthenticatedApp(
                         AppScreen.RACE -> Unit
                     }
                 }
+            }
+            if (!isOnline) {
+                OfflineRequiredOverlay(
+                    onRetry = {
+                        viewModel.audioEngine.playUiClick()
+                        viewModel.networkMonitor.checkCurrentlyOnline()
+                    }
+                )
             }
         }
     }

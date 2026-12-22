@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,7 +22,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
@@ -37,11 +43,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.CareerResult
@@ -77,28 +87,57 @@ fun CareerScreen(
     val resultsMap = ((resultsState as? UiState.Success)?.data ?: emptyList<CareerResult>())
         .associateBy { it.eventId }
 
-    var selectedChapter by remember { mutableIntStateOf(1) }
-    val chapters = listOf(1 to "Rue Néon", 2 to "Canyon", 3 to "Docks", 4 to "Ligne Rouge")
-    val events = remember(selectedChapter) {
-        GameCatalog.careerEvents.filter { it.chapter == selectedChapter }
+    var selectedTier by remember { mutableIntStateOf(0) } // 0..4 (each has 10 sectors)
+    var selectedSector by remember { mutableIntStateOf(1) } // 1..50
+
+    val sectorsInTier = remember(selectedTier) {
+        val start = selectedTier * 10 + 1
+        (start..(start + 9)).toList()
+    }
+    val events = remember(selectedSector) {
+        GameCatalog.careerEvents.filter { it.chapter == selectedSector }
     }
     val totalStars = resultsMap.values.sumOf { it.stars }
     val maxStars = GameCatalog.careerEvents.size * 3
     val bannerRes = RacerNameGenerator.trackDrawableRes(events.firstOrNull()?.trackId ?: TrackId.NEON_BAY)
+    val tierAccent = when (selectedTier) {
+        0 -> NeonCyan
+        1 -> NeonEmerald
+        2 -> NitroAmber
+        3 -> PlasmaMagenta
+        else -> Color(0xFFFF4D6D)
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
+        // Header with championship stats & tier progress
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("MODE CARRIÈRE", style = MaterialTheme.typography.headlineMedium, color = NeonCyan)
-                Text("${profile.fans} Fans • $totalStars/$maxStars Étoiles", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "CARRIÈRE • 50 SECTEURS",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    color = tierAccent
+                )
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(NitroAmber.copy(alpha = 0.14f))
+                        .border(1.dp, NitroAmber.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(Icons.Filled.Star, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(13.dp))
+                    Text("$totalStars / $maxStars", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = NitroAmber)
+                }
+                Text("${profile.fans} Fans", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!isOnline) {
@@ -119,23 +158,60 @@ fun CareerScreen(
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
+
+        // Championship Tier Selector Tabs (5 tiers × 10 sectors = 50 sectors!)
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(GameCatalog.careerTierNames.indices.toList()) { tIdx ->
+                val active = tIdx == selectedTier
+                val tColor = when (tIdx) {
+                    0 -> NeonCyan; 1 -> NeonEmerald; 2 -> NitroAmber; 3 -> PlasmaMagenta; else -> Color(0xFFFF4D6D)
+                }
+                Box(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (active) tColor.copy(alpha = 0.24f) else CarbonElevated.copy(alpha = 0.85f))
+                        .border(if (active) 1.5.dp else 1.dp, if (active) tColor else CarbonBorder, RoundedCornerShape(10.dp))
+                        .clickable {
+                            viewModel.audioEngine.playUiClick()
+                            selectedTier = tIdx
+                            selectedSector = tIdx * 10 + 1
+                        }
+                        .padding(horizontal = 12.dp)
+                        .testTag("career_tier_$tIdx"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "${tIdx + 1}. ${GameCatalog.careerTierNames[tIdx].uppercase()}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (active) FontWeight.Bold else FontWeight.Medium),
+                        color = if (active) Color.White else TextSecondary,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth().weight(1f),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // LEFT COLUMN: Chapter Banner + Selector List
+            // LEFT COLUMN: Sector Hero Banner + Scrollable Sector Grid (10 sectors per tier)
             Column(
-                modifier = Modifier.weight(0.78f).fillMaxHeight(),
+                modifier = Modifier.weight(0.80f).fillMaxHeight(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .border(1.dp, NeonCyan.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                        .height(112.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(1.dp, tierAccent.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
                 ) {
                     Image(
                         painter = painterResource(bannerRes),
@@ -146,56 +222,83 @@ fun CareerScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Brush.verticalGradient(listOf(ObsidianBg.copy(alpha = 0.30f), ObsidianBg.copy(alpha = 0.92f))))
+                            .background(Brush.verticalGradient(listOf(ObsidianBg.copy(alpha = 0.25f), ObsidianBg.copy(alpha = 0.94f))))
                     )
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .padding(12.dp)
+                            .padding(10.dp)
                     ) {
-                        Text("LIGUE $selectedChapter / 4", style = MaterialTheme.typography.labelSmall, color = NitroAmber)
+                        Text(
+                            text = "SECTEUR ${selectedSector.toString().padStart(2, '0')} / 50 • ${GameCatalog.careerTierNames[selectedTier].uppercase()}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = NitroAmber
+                        )
                         Text(
                             text = events.firstOrNull()?.chapterName?.uppercase() ?: "",
                             style = MaterialTheme.typography.titleLarge,
-                            color = TextPrimary
-                        )
-                        Text(
-                            text = events.firstOrNull()?.trackId?.subtitle ?: "",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    chapters.chunked(2).forEach { pair ->
+                // 10 Sectors in current Tier (2 per row)
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(sectorsInTier.chunked(2)) { pair ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            pair.forEach { (num, title) ->
-                                val active = num == selectedChapter
-                                Box(
+                            pair.forEach { sec ->
+                                val secEvents = GameCatalog.careerEvents.filter { it.chapter == sec }
+                                val secStars = secEvents.sumOf { resultsMap[it.id]?.stars ?: 0L }
+                                val secUnlocked = sec == 1 || profile.fans >= (secEvents.firstOrNull()?.requiredFans ?: 0)
+                                val active = sec == selectedSector
+                                Row(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(if (active) NeonCyan else CarbonElevated)
-                                        .border(1.dp, if (active) NeonCyan else CarbonBorder, RoundedCornerShape(10.dp))
+                                        .background(if (active) tierAccent.copy(alpha = 0.28f) else CarbonElevated.copy(alpha = 0.85f))
+                                        .border(if (active) 1.5.dp else 1.dp, if (active) tierAccent else CarbonBorder, RoundedCornerShape(10.dp))
                                         .clickable {
                                             viewModel.audioEngine.playUiClick()
-                                            selectedChapter = num
+                                            selectedSector = sec
                                         }
                                         .padding(horizontal = 8.dp)
-                                        .testTag("career_chapter_$num"),
-                                    contentAlignment = Alignment.Center
+                                        .testTag("career_chapter_$sec"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text(
-                                        text = "$num. $title",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (active) ObsidianBg else TextPrimary,
-                                        maxLines = 1
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        if (!secUnlocked) {
+                                            Icon(Icons.Filled.Lock, contentDescription = null, tint = TextMuted, modifier = Modifier.size(12.dp))
+                                        }
+                                        Text(
+                                            text = "S${sec.toString().padStart(2, '0')}",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = if (active) Color.White else if (secUnlocked) TextPrimary else TextMuted,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Icon(
+                                            Icons.Filled.Star,
+                                            contentDescription = null,
+                                            tint = if (secStars > 0L) NitroAmber else CarbonBorder,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                        Text(
+                                            text = "$secStars/9",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                            color = if (secStars >= 9L) NeonEmerald else TextSecondary
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -203,102 +306,112 @@ fun CareerScreen(
                 }
             }
 
-            // RIGHT COLUMN: Scrollable Events List
-            LazyColumn(
-                modifier = Modifier.weight(1.22f).fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(events, key = { it.id }) { ev ->
-                    val unlocked = profile.fans >= ev.requiredFans || ev.chapter == 1 && ev.requiredFans == 0
-                    val result = resultsMap[ev.id]
-                    val typeColor = when (ev.type) {
-                        EventType.RACE -> NeonCyan
-                        EventType.DESTRUCTION -> PlasmaMagenta
-                        EventType.TIME_ATTACK -> NitroAmber
-                        EventType.BOSS -> NeonEmerald
-                    }
-                    GlassCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("career_event_${ev.id}"),
-                        borderColor = if (unlocked) typeColor else CarbonBorder,
-                        accentGlow = if (unlocked && ev.type == EventType.BOSS) typeColor else null
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+            // RIGHT COLUMN: Animated 3 Events with explicit 3-star conditions
+            AnimatedContent(
+                targetState = selectedSector,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                modifier = Modifier.weight(1.20f).fillMaxHeight(),
+                label = "sector_events"
+            ) { _ ->
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(events, key = { it.id }) { ev ->
+                        val unlocked = profile.fans >= ev.requiredFans || (ev.chapter == 1 && ev.requiredFans == 0)
+                        val result = resultsMap[ev.id]
+                        val typeColor = when (ev.type) {
+                            EventType.RACE -> NeonCyan
+                            EventType.DESTRUCTION -> PlasmaMagenta
+                            EventType.TIME_ATTACK -> NitroAmber
+                            EventType.BOSS -> NeonEmerald
+                        }
+                        GlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("career_event_${ev.id}"),
+                            borderColor = if (unlocked) typeColor else CarbonBorder,
+                            accentGlow = if (unlocked && ev.type == EventType.BOSS) typeColor else null
                         ) {
                             Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Image(
-                                    painter = painterResource(RacerNameGenerator.trackDrawableRes(ev.trackId)),
-                                    contentDescription = stringResource(R.string.cd_track_preview),
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(width = 64.dp, height = 46.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .border(1.dp, if (unlocked) typeColor.copy(alpha = 0.6f) else CarbonBorder, RoundedCornerShape(8.dp))
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(typeColor.copy(alpha = 0.2f))
-                                                .padding(horizontal = 7.dp, vertical = 2.dp)
-                                        ) {
-                                            Text(ev.type.label.uppercase(), style = MaterialTheme.typography.labelSmall, color = typeColor)
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Image(
+                                        painter = painterResource(RacerNameGenerator.trackDrawableRes(ev.trackId)),
+                                        contentDescription = stringResource(R.string.cd_track_preview),
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(width = 66.dp, height = 52.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .border(1.dp, if (unlocked) typeColor.copy(alpha = 0.65f) else CarbonBorder, RoundedCornerShape(8.dp))
+                                    )
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(5.dp))
+                                                    .background(typeColor.copy(alpha = 0.22f))
+                                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                                            ) {
+                                                Text(ev.type.label.uppercase(), style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold), color = typeColor)
+                                            }
+                                            Text("${ev.laps}T • +${ev.rewardCredits} CR", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = NitroAmber)
+                                            Spacer(Modifier.weight(1f))
+                                            repeat(3) { idx ->
+                                                Icon(
+                                                    imageVector = Icons.Filled.Star,
+                                                    contentDescription = null,
+                                                    tint = if ((result?.stars ?: 0L) > idx) NitroAmber else CarbonBorder,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                            }
                                         }
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("${ev.laps} tours", style = MaterialTheme.typography.labelSmall, color = TextMuted)
-                                    if (result != null) {
-                                        Spacer(Modifier.width(8.dp))
-                                        repeat(3) { idx ->
-                                            Icon(
-                                                imageVector = Icons.Filled.Star,
-                                                contentDescription = null,
-                                                tint = if (idx < result.stars) NitroAmber else CarbonBorder,
-                                                modifier = Modifier.size(14.dp)
-                                            )
+                                        Text(
+                                            ev.title,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = if (unlocked) TextPrimary else TextMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        // Explicit 3-Star Conditions Strip
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            StarGoalChip(1, ev.star1Label, (result?.stars ?: 0L) >= 1L)
+                                            StarGoalChip(2, ev.star2Label, (result?.stars ?: 0L) >= 2L)
+                                            StarGoalChip(3, ev.star3Label, (result?.stars ?: 0L) >= 3L)
                                         }
                                     }
                                 }
-                                Spacer(Modifier.height(4.dp))
-                                Text(ev.title, style = MaterialTheme.typography.titleMedium, color = if (unlocked) TextPrimary else TextMuted)
-                                    Text(
-                                        text = "+${ev.rewardCredits} CR • +${ev.rewardFans} Fans",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (unlocked) TextSecondary else TextMuted
+                                Spacer(Modifier.width(8.dp))
+                                if (unlocked) {
+                                    NeonActionButton(
+                                        text = if (result != null) "Rejouer" else "Jouer",
+                                        icon = Icons.Filled.PlayArrow,
+                                        accent = typeColor,
+                                        secondaryAccent = NeonCyan,
+                                        testTag = "launch_event_${ev.id}",
+                                        onClick = { viewModel.launchCareerEvent(ev.id) },
+                                        modifier = Modifier.width(116.dp)
                                     )
-                                }
-                            }
-                            Spacer(Modifier.width(10.dp))
-                            if (unlocked) {
-                                NeonActionButton(
-                                    text = if (result != null) "Rejouer" else "Jouer",
-                                    icon = Icons.Filled.PlayArrow,
-                                    accent = typeColor,
-                                    secondaryAccent = NeonCyan,
-                                    testTag = "launch_event_${ev.id}",
-                                    onClick = { viewModel.launchCareerEvent(ev.id) },
-                                    modifier = Modifier.width(126.dp)
-                                )
-                            } else {
-                                Row(
-                                    modifier = Modifier
-                                        .height(48.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(ObsidianBg.copy(alpha = 0.7f))
-                                        .padding(horizontal = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Filled.Lock, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("${ev.requiredFans}", style = MaterialTheme.typography.labelMedium, color = TextMuted)
+                                } else {
+                                    Row(
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(ObsidianBg.copy(alpha = 0.72f))
+                                            .padding(horizontal = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(Icons.Filled.Lock, contentDescription = null, tint = TextMuted, modifier = Modifier.size(14.dp))
+                                        Text("${ev.requiredFans}", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                                    }
                                 }
                             }
                         }
@@ -306,5 +419,31 @@ fun CareerScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StarGoalChip(index: Int, text: String, achieved: Boolean) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background((if (achieved) NitroAmber else Color.White).copy(alpha = if (achieved) 0.16f else 0.06f))
+            .padding(horizontal = 4.dp, vertical = 1.dp)
+    ) {
+        Icon(
+            Icons.Filled.Star,
+            contentDescription = null,
+            tint = if (achieved) NitroAmber else TextMuted,
+            modifier = Modifier.size(9.dp)
+        )
+        Text(
+            text = "$index:$text",
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+            color = if (achieved) NitroAmber else TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

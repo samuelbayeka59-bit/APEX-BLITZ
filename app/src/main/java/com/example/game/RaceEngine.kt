@@ -377,41 +377,49 @@ class RaceEngine(
         r.lastTrackS = modDist(r.totalDistance)
     }
 
-    /** 3-point suspension height so bumpers/chassis never dip below sloped road crests or dips! */
+    /** 5-point suspension height with safety cushion so bumpers/chassis never dip below sloped crests or dips! */
     private fun computeRoadSurfaceY(sDist: Float, latMeters: Float): Float {
         val sc = track.sampleAtDistance(sDist)
-        val sf = track.sampleAtDistance(sDist + 1.8f)
-        val sb = track.sampleAtDistance(sDist - 1.8f)
+        val sf1 = track.sampleAtDistance(sDist + 1.2f)
+        val sf2 = track.sampleAtDistance(sDist + 2.4f)
+        val sb1 = track.sampleAtDistance(sDist - 1.2f)
+        val sb2 = track.sampleAtDistance(sDist - 2.4f)
         val yc = sc.pos.y + sc.right.y * latMeters
-        val yf = sf.pos.y + sf.right.y * latMeters
-        val yb = sb.pos.y + sb.right.y * latMeters
-        return maxOf(yc, (yf + yb) * 0.5f)
+        val yf1 = sf1.pos.y + sf1.right.y * latMeters
+        val yf2 = sf2.pos.y + sf2.right.y * latMeters
+        val yb1 = sb1.pos.y + sb1.right.y * latMeters
+        val yb2 = sb2.pos.y + sb2.right.y * latMeters
+        return maxOf(yc, (yf1 + yb1) * 0.5f, (yf2 + yb2) * 0.5f) + 0.08f
     }
 
     private fun computeRoadPitch(sDist: Float, latMeters: Float): Float {
-        val sf = track.sampleAtDistance(sDist + 1.8f)
-        val sb = track.sampleAtDistance(sDist - 1.8f)
+        val sf = track.sampleAtDistance(sDist + 2.0f)
+        val sb = track.sampleAtDistance(sDist - 2.0f)
         val yf = sf.pos.y + sf.right.y * latMeters
         val yb = sb.pos.y + sb.right.y * latMeters
-        return kotlin.math.asin(((yf - yb) / 3.6f).coerceIn(-0.62f, 0.62f))
+        return kotlin.math.asin(((yf - yb) / 4.0f).coerceIn(-0.62f, 0.62f))
     }
 
     private fun computeBranchSurfaceY(branch: BranchRoute, sDist: Float, latMeters: Float): Float {
         val sc = track.sampleBranchAtDistance(branch, sDist)
-        val sf = track.sampleBranchAtDistance(branch, (sDist + 1.8f).coerceAtMost(branch.totalLength))
-        val sb = track.sampleBranchAtDistance(branch, (sDist - 1.8f).coerceAtLeast(0f))
+        val sf1 = track.sampleBranchAtDistance(branch, (sDist + 1.2f).coerceAtMost(branch.totalLength))
+        val sf2 = track.sampleBranchAtDistance(branch, (sDist + 2.4f).coerceAtMost(branch.totalLength))
+        val sb1 = track.sampleBranchAtDistance(branch, (sDist - 1.2f).coerceAtLeast(0f))
+        val sb2 = track.sampleBranchAtDistance(branch, (sDist - 2.4f).coerceAtLeast(0f))
         val yc = sc.pos.y + sc.right.y * latMeters
-        val yf = sf.pos.y + sf.right.y * latMeters
-        val yb = sb.pos.y + sb.right.y * latMeters
-        return maxOf(yc, (yf + yb) * 0.5f)
+        val yf1 = sf1.pos.y + sf1.right.y * latMeters
+        val yf2 = sf2.pos.y + sf2.right.y * latMeters
+        val yb1 = sb1.pos.y + sb1.right.y * latMeters
+        val yb2 = sb2.pos.y + sb2.right.y * latMeters
+        return maxOf(yc, (yf1 + yb1) * 0.5f, (yf2 + yb2) * 0.5f) + 0.14f
     }
 
     private fun computeBranchPitch(branch: BranchRoute, sDist: Float, latMeters: Float): Float {
-        val sf = track.sampleBranchAtDistance(branch, (sDist + 1.8f).coerceAtMost(branch.totalLength))
-        val sb = track.sampleBranchAtDistance(branch, (sDist - 1.8f).coerceAtLeast(0f))
+        val sf = track.sampleBranchAtDistance(branch, (sDist + 2.0f).coerceAtMost(branch.totalLength))
+        val sb = track.sampleBranchAtDistance(branch, (sDist - 2.0f).coerceAtLeast(0f))
         val yf = sf.pos.y + sf.right.y * latMeters
         val yb = sb.pos.y + sb.right.y * latMeters
-        return kotlin.math.asin(((yf - yb) / 3.6f).coerceIn(-0.62f, 0.62f))
+        return kotlin.math.asin(((yf - yb) / 4.0f).coerceIn(-0.62f, 0.62f))
     }
 
     private fun wrapAngle(a: Float): Float {
@@ -472,10 +480,12 @@ class RaceEngine(
 
     fun step(rawDt: Float) {
         val dt = rawDt.coerceIn(0.001f, 0.05f)
-        if (isPaused) {
+        val isLiveMultiplayer = config.onlineRoomId != null
+        if (isPaused && !isLiveMultiplayer) {
             audio.updateEngine(0f, false, false, false, paused = true)
             return
         }
+        val playerPausedLive = isPaused && isLiveMultiplayer
         worldTime += dt
 
         shakeIntensity = (shakeIntensity - dt * 2.8f).coerceAtLeast(0f)
@@ -651,8 +661,8 @@ class RaceEngine(
             if (r.finished) targetMax *= 0.45f
 
             val accelMult = if (r.nitroTimer > 0f) 1.55f else if (r.slipstreamActive) 1.18f else 1.0f
-            val playerWantsAccel = !r.isPlayer || (!r.finished && (throttleHeld || r.nitroTimer > 0f))
-            val brakeDecel = if (r.isPlayer && playerBrakingInput && abs(r.steeringInput) < 0.22f) 22f else 0f
+            val playerWantsAccel = !r.isPlayer || (!r.finished && !playerPausedLive && (throttleHeld || r.nitroTimer > 0f))
+            val brakeDecel = if (r.isPlayer && !playerPausedLive && playerBrakingInput && abs(r.steeringInput) < 0.22f) 22f else 0f
             if (brakeDecel > 0f) {
                 r.speedMs = (r.speedMs - brakeDecel * dt).coerceAtLeast(0f)
             } else if (!playerWantsAccel) {
