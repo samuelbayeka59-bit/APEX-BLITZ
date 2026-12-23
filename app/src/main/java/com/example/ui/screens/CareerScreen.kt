@@ -108,11 +108,39 @@ fun CareerScreen(
         else -> Color(0xFFFF4D6D)
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-    ) {
+    val showcaseSlides = remember(selectedSector, selectedTier, events, resultsMap) {
+        val base = if (events.isNotEmpty()) events else GameCatalog.careerEvents.take(1)
+        base.mapIndexed { idx, ev ->
+            val unlocked = viewModel.isCareerEventUnlocked(ev.id, resultsMap)
+            val sColor = when (ev.type) {
+                EventType.RACE -> NeonCyan
+                EventType.DESTRUCTION -> PlasmaMagenta
+                EventType.TIME_ATTACK -> NitroAmber
+                EventType.BOSS -> NeonEmerald
+            }
+            FloatingShowcaseSlide(
+                id = "career_slide_${ev.id}",
+                imageRes = RacerNameGenerator.trackDrawableRes(ev.trackId),
+                badge = "S${selectedSector.toString().padStart(2, '0')} • ${idx + 1}/${base.size}",
+                metaTag = ev.chapterName.uppercase(),
+                title = ev.title.uppercase(),
+                subtitle = "${ev.type.label} • ${ev.laps}T • +${ev.rewardCredits} CR",
+                actionLabel = if (unlocked) "GO" else "BLOQUÉ",
+                actionIcon = if (unlocked) Icons.Filled.PlayArrow else Icons.Filled.Lock,
+                accent = sColor,
+                secondaryAccent = if (unlocked) NeonCyan else CarbonBorder,
+                onAction = { if (unlocked) viewModel.launchCareerEvent(ev.id) }
+            )
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        FloatingAmbientBackdrop(accentA = tierAccent, accentB = NitroAmber)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
         // Header with championship stats & tier progress
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -206,43 +234,15 @@ fun CareerScreen(
                 modifier = Modifier.weight(0.80f).fillMaxHeight(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(
+                FloatingShowcaseCard(
+                    slides = showcaseSlides,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(112.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .border(1.dp, tierAccent.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
-                ) {
-                    Image(
-                        painter = painterResource(bannerRes),
-                        contentDescription = stringResource(R.string.cd_track_preview),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Brush.verticalGradient(listOf(ObsidianBg.copy(alpha = 0.25f), ObsidianBg.copy(alpha = 0.94f))))
-                    )
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(10.dp)
-                    ) {
-                        Text(
-                            text = "SECTEUR ${selectedSector.toString().padStart(2, '0')} / 50 • ${GameCatalog.careerTierNames[selectedTier].uppercase()}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = NitroAmber
-                        )
-                        Text(
-                            text = events.firstOrNull()?.chapterName?.uppercase() ?: "",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                        .height(126.dp),
+                    intervalMs = 4200L,
+                    compact = true,
+                    testTagPrefix = "career_spotlight"
+                )
 
                 // 10 Sectors in current Tier (2 per row)
                 LazyColumn(
@@ -419,6 +419,7 @@ fun CareerScreen(
                     }
                 }
             }
+        }
         }
     }
 }

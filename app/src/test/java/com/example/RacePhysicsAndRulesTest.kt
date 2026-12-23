@@ -745,4 +745,28 @@ class RacePhysicsAndRulesTest {
         assertTrue("AEGIS_SHIELD must activate protective dome timer (was ${engine.player.shieldTimer})", engine.player.shieldTimer > 3f)
         assertTrue("AEGIS_SHIELD must consume its slot", engine.slots.isEmpty())
     }
+
+    @Test
+    fun allTracksHaveDiverseShortcutTypesAndDramaticElevation() {
+        assertEquals(
+            "BranchKind should define 6 distinct shortcut/route types",
+            6,
+            com.example.game.BranchKind.entries.size
+        )
+        for (id in TrackId.entries) {
+            val track = TrackGeometry(id)
+            val kinds = track.branches.map { it.kind }.toSet()
+            assertTrue(
+                "Track $id must feature at least 4 distinct shortcut kinds (found ${kinds.size}: $kinds)",
+                kinds.size >= 4
+            )
+            val minY = track.samples.minOf { it.pos.y }
+            val maxY = track.samples.maxOf { it.pos.y }
+            val swing = maxY - minY
+            assertTrue(
+                "Track $id must have dramatic elevation variation >= 18m (found ${swing}m)",
+                swing >= 18f
+            )
+        }
+    }
 }

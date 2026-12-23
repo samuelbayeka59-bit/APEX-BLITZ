@@ -145,11 +145,57 @@ fun MultiplayerScreen(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-    ) {
+    val arenaSlides = remember {
+        listOf(
+            FloatingShowcaseSlide(
+                id = "mp_world",
+                imageRes = com.example.data.RacerNameGenerator.trackDrawableRes(TrackId.NEON_BAY),
+                badge = "MONDE • 10J",
+                metaTag = "MATCHMAKING TEMPS RÉEL",
+                title = "ARÈNE MONDIALE",
+                subtitle = "10 pilotes • Circuits & météo aléatoires",
+                actionLabel = "CHERCHER",
+                actionIcon = Icons.Filled.Bolt,
+                accent = NeonEmerald,
+                secondaryAccent = NeonCyan,
+                onAction = { viewModel.startQuickMatchmaking() }
+            ),
+            FloatingShowcaseSlide(
+                id = "mp_friends",
+                imageRes = com.example.data.RacerNameGenerator.trackDrawableRes(TrackId.SAKURA_PASS),
+                badge = "SALON PRIVÉ",
+                metaTag = "CODES & INVITATIONS LIVE",
+                title = "DÉFI ENTRE AMIS",
+                subtitle = "Créez votre course privée avec vos amis",
+                actionLabel = "AMIS",
+                actionIcon = Icons.Filled.Groups,
+                accent = NitroAmber,
+                secondaryAccent = PlasmaMagenta,
+                onAction = { activeTab = 1 }
+            ),
+            FloatingShowcaseSlide(
+                id = "mp_night",
+                imageRes = com.example.data.RacerNameGenerator.trackDrawableRes(TrackId.SKY_BRIDGE),
+                badge = "VIADUC & NUIT",
+                metaTag = "6 TYPES DE RACCOURCIS",
+                title = "COURSE NOCTURNE",
+                subtitle = "Raccourcis multiples, sauts & tunnels éclairés",
+                actionLabel = "JOUER",
+                actionIcon = Icons.Filled.PlayArrow,
+                accent = PlasmaMagenta,
+                secondaryAccent = NeonCyan,
+                onAction = { viewModel.startQuickMatchmaking() }
+            )
+        )
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        FloatingAmbientBackdrop(accentA = PlasmaMagenta, accentB = NeonCyan)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
         // Header + Mode Tabs
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -225,30 +271,35 @@ fun MultiplayerScreen(
                     modifier = Modifier.weight(1.0f).fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    FloatingShowcaseCard(
+                        slides = arenaSlides,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        intervalMs = 4500L,
+                        testTagPrefix = "mp_spotlight"
+                    )
                     GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = NeonEmerald, accentGlow = NeonCyan) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Filled.Public, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(26.dp))
-                            Column {
-                                Text("COURSE EN LIGNE MONDIALE", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                                Text("10 pilotes • Recherche réelle automatique", style = MaterialTheme.typography.labelSmall, color = NeonEmerald)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("COURSE MONDIALE 10J", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                                Text("Recherche automatique d'adversaires connectés", style = MaterialTheme.typography.labelSmall, color = NeonEmerald)
                             }
+                            Spacer(Modifier.width(8.dp))
+                            NeonActionButton(
+                                text = "Rechercher",
+                                icon = Icons.Filled.Bolt,
+                                accent = NeonEmerald,
+                                secondaryAccent = NeonCyan,
+                                testTag = "world_start_search_button",
+                                onClick = { viewModel.startQuickMatchmaking() },
+                                modifier = Modifier.width(156.dp)
+                            )
                         }
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            "Appuyez sur le bouton ci-dessous pour chercher de vrais adversaires connectés. Si moins de 10 joueurs sont disponibles après 20 secondes, la grille se complète automatiquement.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        NeonActionButton(
-                            text = "Lancer la recherche",
-                            icon = Icons.Filled.Bolt,
-                            accent = NeonEmerald,
-                            secondaryAccent = NeonCyan,
-                            testTag = "world_start_search_button",
-                            onClick = { viewModel.startQuickMatchmaking() },
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
                 }
 
@@ -280,6 +331,7 @@ fun MultiplayerScreen(
                 onNotifyCopied = { viewModel.audioEngine.playUiClick() },
                 modifier = Modifier.weight(1f)
             )
+        }
         }
     }
 

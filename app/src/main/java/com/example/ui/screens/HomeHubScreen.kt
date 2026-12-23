@@ -132,11 +132,70 @@ fun HomeHubScreen(
         label = "hero_glow"
     )
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-    ) {
+    val showcaseSlides = remember(carSpec.id, profile.level, isOnline) {
+        listOf(
+            FloatingShowcaseSlide(
+                id = "quick",
+                imageRes = R.drawable.img_hero_race,
+                badge = "COURSE RAPIDE 3D",
+                metaTag = "10 PILOTES • 10 CIRCUITS • MÉTÉO",
+                title = "APEX BLITZ • CIRCUIT LIBRE",
+                subtitle = "Tunnels, viaducs, off-road, sauts, double voie & coupés",
+                actionLabel = "JOUER",
+                actionIcon = Icons.Filled.PlayArrow,
+                accent = NeonCyan,
+                secondaryAccent = NeonEmerald,
+                onAction = { selectedTrackForLaunch = TrackId.NEON_BAY }
+            ),
+            FloatingShowcaseSlide(
+                id = "career",
+                imageRes = RacerNameGenerator.trackDrawableRes(TrackId.CANYON_RUN),
+                badge = "CHAMPIONNAT",
+                metaTag = "50 SECTEURS • 150 ÉPREUVES",
+                title = "MODE CARRIÈRE PRO",
+                subtitle = "Débloquez 7 circuits exclusifs & battez les Boss",
+                actionLabel = "DÉFIER",
+                actionIcon = Icons.Filled.EmojiEvents,
+                accent = NitroAmber,
+                secondaryAccent = PlasmaMagenta,
+                onAction = { viewModel.navigateTo(AppScreen.CAREER) }
+            ),
+            FloatingShowcaseSlide(
+                id = "online",
+                imageRes = RacerNameGenerator.trackDrawableRes(TrackId.MIDNIGHT_DOCKS),
+                badge = if (isOnline) "SERVEUR LIVE" else "HORS LIGNE",
+                metaTag = "10 JOUEURS • AMIS & CLASSEMENT",
+                title = "ARÈNE MONDIALE",
+                subtitle = "Matchmaking temps réel & courses privées sur invitation",
+                actionLabel = "EN LIGNE",
+                actionIcon = Icons.Filled.Public,
+                accent = PlasmaMagenta,
+                secondaryAccent = NeonCyan,
+                onAction = { viewModel.navigateTo(AppScreen.MULTIPLAYER) }
+            ),
+            FloatingShowcaseSlide(
+                id = "garage",
+                imageRes = R.drawable.img_garage_bay,
+                badge = "SHOWROOM 3D",
+                metaTag = "$carsOwnedCount/${GameCatalog.cars.size} VÉHICULES • ${carSpec.category}",
+                title = carSpec.name.uppercase(),
+                subtitle = "${GameCatalog.topSpeedKmh(stats)} km/h • Peinture, livrées & jantes",
+                actionLabel = "GARAGE",
+                actionIcon = Icons.Filled.DirectionsCar,
+                accent = paintColor,
+                secondaryAccent = NeonCyan,
+                onAction = { viewModel.navigateTo(AppScreen.GARAGE) }
+            )
+        )
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        FloatingAmbientBackdrop(accentA = NeonCyan, accentB = PlasmaMagenta)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
         // Compact Landscape Header with Nexus & Game IDs + Music/SFX Controls
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -260,7 +319,18 @@ fun HomeHubScreen(
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
+        FloatingTickerPill(
+            messages = listOf(
+                "10 circuits pros avec dénivelé, banking et 6 types de raccourcis",
+                "Nouveaux pouvoirs : Réparation, Bouclier Électrique, Cryo, Canon Rail & Mine IEM",
+                "Course rapide : 3 circuits libres immédiats • 7 à débloquer en Carrière",
+                "Mode En Ligne : affrontez 9 pilotes en direct ou invitez vos amis"
+            ),
+            accent = NeonCyan,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
 
         // 2-COLUMN LANDSCAPE BODY
         Row(
@@ -276,77 +346,15 @@ fun HomeHubScreen(
                     .fillMaxHeight(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Box(
+                FloatingShowcaseCard(
+                    slides = showcaseSlides,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .clip(RoundedCornerShape(18.dp))
-                        .border(1.5.dp, NeonCyan.copy(alpha = heroGlowAlpha), RoundedCornerShape(18.dp))
-                        .clickable { selectedTrackForLaunch = TrackId.NEON_BAY }
-                        .testTag("quick_race_hero_card")
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.img_hero_race),
-                        contentDescription = stringResource(R.string.cd_hero_banner),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    0f to Color.Transparent,
-                                    0.38f to ObsidianBg.copy(alpha = 0.45f),
-                                    1f to ObsidianBg.copy(alpha = 0.94f)
-                                )
-                            )
-                    )
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Bottom
-                    ) {
-                        Column {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50.dp))
-                                    .background(PlasmaMagenta.copy(alpha = 0.9f))
-                                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Filled.Bolt, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(12.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("10 PILOTES • CHOIX VOITURE", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = "COURSE RAPIDE 3D",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = TextPrimary
-                            )
-                            Text(
-                                text = "10 Lieux Distincts • 3 Libres • Météo",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = NeonCyan
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .scale(playScale)
-                                .size(50.dp)
-                                .clip(CircleShape)
-                                .background(Brush.linearGradient(listOf(NeonCyan, NeonEmerald)))
-                                .border(2.dp, Color.White.copy(alpha = 0.7f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = ObsidianBg, modifier = Modifier.size(30.dp))
-                        }
-                    }
-                }
+                        .testTag("quick_race_hero_card"),
+                    intervalMs = 4600L,
+                    testTagPrefix = "home_spotlight"
+                )
 
                 // Scrollable 8-Track Strip with Free/Paid badges & dedicated artwork
                 LazyRow(
@@ -380,96 +388,156 @@ fun HomeHubScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().weight(0.92f),
+                    modifier = Modifier.fillMaxWidth().weight(0.95f),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    GlassCard(
+                    Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .testTag("home_career_card"),
-                        borderColor = if (isOnline) NitroAmber else CarbonBorder,
-                        accentGlow = if (isOnline) NitroAmber else null,
-                        onClick = { viewModel.navigateTo(AppScreen.CAREER) }
+                            .clip(RoundedCornerShape(16.dp))
+                            .border(1.5.dp, if (isOnline) NitroAmber else CarbonBorder, RoundedCornerShape(16.dp))
+                            .clickable { viewModel.navigateTo(AppScreen.CAREER) }
+                            .testTag("home_career_card")
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Image(
+                            painter = painterResource(RacerNameGenerator.trackDrawableRes(TrackId.REDLINE_GORGE)),
+                            contentDescription = "Mode Carrière",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(ObsidianBg.copy(alpha = 0.42f), ObsidianBg.copy(alpha = 0.94f))
+                                    )
+                                )
+                        )
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(12.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(26.dp))
-                            if (!isOnline) {
-                                Row(
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(PlasmaMagenta.copy(alpha = 0.22f))
-                                        .padding(horizontal = 5.dp, vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                        .size(32.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(NitroAmber.copy(alpha = 0.24f))
+                                        .border(1.dp, NitroAmber, RoundedCornerShape(9.dp)),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Filled.WifiOff, contentDescription = null, tint = PlasmaMagenta, modifier = Modifier.size(10.dp))
-                                    Text("HORS LIGNE", style = MaterialTheme.typography.labelSmall, color = PlasmaMagenta)
+                                    Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(18.dp))
+                                }
+                                if (!isOnline) {
+                                    Icon(Icons.Filled.WifiOff, contentDescription = "Hors ligne", tint = PlasmaMagenta, modifier = Modifier.size(14.dp))
                                 }
                             }
+                            Column {
+                                Text("CARRIÈRE", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                Text(
+                                    if (isOnline) "50 Secteurs • 150 Épreuves" else "Internet requis",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isOnline) NitroAmber else PlasmaMagenta,
+                                    maxLines = 1
+                                )
+                            }
                         }
-                        Spacer(Modifier.weight(1f))
-                        Text("CARRIÈRE", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                        Text(
-                            if (isOnline) "50 Secteurs • 150 Épreuves" else "Internet requis",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isOnline) TextSecondary else PlasmaMagenta,
-                            maxLines = 1
-                        )
                     }
 
-                    GlassCard(
+                    Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .testTag("home_multiplayer_card"),
-                        borderColor = if (isOnline) PlasmaMagenta else CarbonBorder,
-                        accentGlow = if (isOnline) PlasmaMagenta else null,
-                        onClick = { viewModel.navigateTo(AppScreen.MULTIPLAYER) }
+                            .clip(RoundedCornerShape(16.dp))
+                            .border(1.5.dp, if (isOnline) PlasmaMagenta else CarbonBorder, RoundedCornerShape(16.dp))
+                            .clickable { viewModel.navigateTo(AppScreen.MULTIPLAYER) }
+                            .testTag("home_multiplayer_card")
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Image(
+                            painter = painterResource(RacerNameGenerator.trackDrawableRes(TrackId.SKY_BRIDGE)),
+                            contentDescription = "Mode En Ligne",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(ObsidianBg.copy(alpha = 0.42f), ObsidianBg.copy(alpha = 0.94f))
+                                    )
+                                )
+                        )
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(12.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(Icons.Filled.Public, contentDescription = null, tint = PlasmaMagenta, modifier = Modifier.size(26.dp))
-                            if (!isOnline) {
-                                Row(
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(PlasmaMagenta.copy(alpha = 0.22f))
-                                        .padding(horizontal = 5.dp, vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                        .size(32.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(PlasmaMagenta.copy(alpha = 0.24f))
+                                        .border(1.dp, PlasmaMagenta, RoundedCornerShape(9.dp)),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Filled.WifiOff, contentDescription = null, tint = PlasmaMagenta, modifier = Modifier.size(10.dp))
-                                    Text("HORS LIGNE", style = MaterialTheme.typography.labelSmall, color = PlasmaMagenta)
+                                    Icon(Icons.Filled.Public, contentDescription = null, tint = PlasmaMagenta, modifier = Modifier.size(18.dp))
+                                }
+                                if (!isOnline) {
+                                    Icon(Icons.Filled.WifiOff, contentDescription = "Hors ligne", tint = PlasmaMagenta, modifier = Modifier.size(14.dp))
                                 }
                             }
+                            Column {
+                                Text("EN LIGNE", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                Text(
+                                    if (isOnline) "10 Joueurs Live • Amis" else "Internet requis",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isOnline) NeonCyan else PlasmaMagenta,
+                                    maxLines = 1
+                                )
+                            }
                         }
-                        Spacer(Modifier.weight(1f))
-                        Text("EN LIGNE", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                        Text(
-                            if (isOnline) "10 Joueurs Live" else "Internet requis",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isOnline) TextSecondary else PlasmaMagenta,
-                            maxLines = 1
-                        )
                     }
                 }
 
-                GlassCard(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1.08f)
-                        .testTag("home_garage_card"),
-                    borderColor = paintColor,
-                    onClick = { viewModel.navigateTo(AppScreen.GARAGE) }
+                        .weight(1.05f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .border(1.5.dp, paintColor.copy(alpha = 0.85f), RoundedCornerShape(16.dp))
+                        .clickable { viewModel.navigateTo(AppScreen.GARAGE) }
+                        .testTag("home_garage_card")
                 ) {
+                    Image(
+                        painter = painterResource(R.drawable.img_garage_bay),
+                        contentDescription = "Garage 3D",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(ObsidianBg.copy(alpha = 0.45f), ObsidianBg.copy(alpha = 0.94f))
+                                )
+                            )
+                    )
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(14.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -507,6 +575,8 @@ fun HomeHubScreen(
                 }
             }
         }
+        }
+    }
     }
 
     selectedTrackForLaunch?.let { trackId ->

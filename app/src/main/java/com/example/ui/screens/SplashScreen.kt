@@ -83,14 +83,23 @@ fun SplashScreen(
         listOf(
             "Initialisation du moteur 3D...",
             "Chargement des véhicules haute définition...",
-            "Préparation des 10 lieux & raccourcis...",
+            "Préparation des 10 circuits & 6 types de raccourcis...",
             "Synchronisation des 50 secteurs carrière...",
+            "Calibration physique, relief & éclairage...",
             "Vérification de la connexion..."
         )
     }
+    val previewTracks = remember { com.example.data.TrackId.entries }
+    var previewIdx by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1800L)
+            previewIdx = (previewIdx + 1) % previewTracks.size
+        }
+    }
     val tickerMessages = remember {
         listOf(
-            "Astuce : touchez un bonus pour le ramasser et le recharger",
+            "Astuce : 6 types de raccourcis : tunnel, viaduc, off-road, saut, double voie & coupé",
             "Combat : tir avant droit devant, bouton arrière pour viser derrière",
             "Nouveau : Réparation, Bouclier Électrique, Cryo, Canon Rail & Mine IEM",
             "Avertissement : surveillez votre rétroviseur contre les attaques rivales",
@@ -146,23 +155,24 @@ fun SplashScreen(
     )
 
     LaunchedEffect(Unit) {
-        val minDurationMs = 10_000L
+        val minDurationMs = 15_000L
         val startMs = android.os.SystemClock.elapsedRealtime()
         while (true) {
             val elapsed = android.os.SystemClock.elapsedRealtime() - startMs
             val timeFrac = (elapsed.toFloat() / minDurationMs.toFloat()).coerceIn(0f, 1f)
             stageIdx = when {
-                timeFrac < 0.22f -> 0
-                timeFrac < 0.46f -> 1
-                timeFrac < 0.68f -> 2
-                timeFrac < 0.86f -> 3
-                else -> 4
+                timeFrac < 0.17f -> 0
+                timeFrac < 0.35f -> 1
+                timeFrac < 0.54f -> 2
+                timeFrac < 0.72f -> 3
+                timeFrac < 0.88f -> 4
+                else -> 5
             }
             if (elapsed < minDurationMs) {
-                // Smoothly climb toward 0.92f across the full 10 seconds so it never stalls early or rushes on fast Wi-Fi
-                val capped = (timeFrac * 0.92f).coerceIn(0.03f, 0.92f)
+                // Smoothly climb toward 0.94f across the FULL 15 seconds even when Wi-Fi is fast
+                val capped = (timeFrac * 0.94f).coerceIn(0.03f, 0.94f)
                 targetProgress = capped
-                waitingForNet = if (timeFrac >= 0.86f && !latestOnline) 1 else 0
+                waitingForNet = if (timeFrac >= 0.88f && !latestOnline) 1 else 0
                 delay(120L)
             } else if (!latestOnline) {
                 // Hold firmly at 92% until real internet connectivity is available
@@ -313,6 +323,57 @@ fun SplashScreen(
                         ),
                         color = Color.White
                     )
+                }
+            }
+
+            // Floating cycling circuit preview card (top-right under NFG badge)
+            AnimatedContent(
+                targetState = previewTracks[previewIdx],
+                transitionSpec = { fadeIn(tween(420)) togetherWith fadeOut(tween(320)) },
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(bottom = 86.dp),
+                label = "splash_circuit_preview"
+            ) { tr ->
+                Row(
+                    modifier = Modifier
+                        .width(228.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(ObsidianBg.copy(alpha = 0.78f))
+                        .border(1.dp, NeonCyan.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                        .padding(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Image(
+                        painter = painterResource(com.example.data.RacerNameGenerator.trackDrawableRes(tr)),
+                        contentDescription = tr.label,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(width = 68.dp, height = 46.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(9.dp))
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "CIRCUIT ${previewIdx + 1}/10",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 1.2.sp),
+                            color = NitroAmber,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = tr.label.uppercase(),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = Color.White,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = tr.timeLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                            color = NeonCyan,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
 

@@ -170,17 +170,17 @@ object GlShaders {
                         + uLightColor * spec * 1.35;
                 } else if (isCarPaint) {
                     // Rich deep automotive metallic clearcoat (zero pastel/salmon washout!)
-                    float specBroad = pow(max(dot(n, h), 0.0), 28.0);
-                    float specTight = pow(max(dot(n, h), 0.0), 220.0);
-                    float fresnel = pow(1.0 - ndotv, 3.2);
-                    float ao = mix(0.42, 1.04, smoothstep(-0.24, 0.88, n.y * 0.5 + 0.5));
-                    float sideContrast = mix(0.76, 1.08, abs(n.x) * 0.24 + max(n.y, 0.0) * 0.76);
+                    float specBroad = pow(max(dot(n, h), 0.0), 30.0);
+                    float specTight = pow(max(dot(n, h), 0.0), 240.0);
+                    float fresnel = pow(1.0 - ndotv, 2.8);
+                    float ao = mix(0.40, 1.06, smoothstep(-0.24, 0.88, n.y * 0.5 + 0.5));
+                    float sideContrast = mix(0.74, 1.10, abs(n.x) * 0.24 + max(n.y, 0.0) * 0.76);
                     // Deepen base hue slightly to emulate real multi-layer clearcoat pigment depth
-                    vec3 richBase = pow(max(base, vec3(0.0)), vec3(1.28));
+                    vec3 richBase = pow(max(base, vec3(0.0)), vec3(1.30));
                     vec3 metallicBase = richBase * ao * sideContrast;
-                    vec3 deepTint = metallicBase * (vec3(0.08) + skyTint * 0.58 + uLightColor * diff * 0.96 + uLightColor * diffBack * 0.30);
-                    vec3 clearCoat = mix(richBase * 0.50, uLightColor, 0.72) * (specBroad * 0.22 + specTight * 1.18);
-                    vec3 rimGlow = envRefl * (0.10 + 0.42 * fresnel) * mix(vec3(0.55) + richBase * 0.55, vec3(1.0), 0.45);
+                    vec3 deepTint = metallicBase * (vec3(0.07) + skyTint * 0.58 + uLightColor * diff * 0.98 + uLightColor * diffBack * 0.32);
+                    vec3 clearCoat = mix(richBase * 0.45, uLightColor, 0.78) * (specBroad * 0.25 + specTight * 1.38);
+                    vec3 rimGlow = envRefl * (0.14 + 0.52 * fresnel) * mix(vec3(0.55) + richBase * 0.55, vec3(1.0), 0.48);
                     lit = deepTint + clearCoat + rimGlow;
                 } else if (isWetAsphalt) {
                     // Crisp realistic multi-lane highway asphalt with micro-aggregate & soft longitudinal tire tracks

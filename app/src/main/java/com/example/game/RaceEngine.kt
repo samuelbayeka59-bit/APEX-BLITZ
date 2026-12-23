@@ -867,6 +867,9 @@ class RaceEngine(
                                     BranchKind.UNDERGROUND_TUNNEL -> "SOUS-SOL !"
                                     BranchKind.ELEVATED_BYPASS -> "VIADUC !"
                                     BranchKind.SHORTCUT_CHORD -> "RACCOURCI !"
+                                    BranchKind.CANYON_CUT -> "OFF-ROAD !"
+                                    BranchKind.JUMP_RAMP -> "SAUT EXPRESS !"
+                                    BranchKind.SPLIT_HIGHWAY -> "VOIE EXPRESS !"
                                 }
                                 addFanBonus(label, 160)
                             }

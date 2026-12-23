@@ -108,6 +108,7 @@ fun GarageScreen(
     var selectedCarIdx by remember {
         mutableIntStateOf(GameCatalog.cars.indexOfFirst { it.id == profile.selectedCarId }.coerceAtLeast(0))
     }
+    var infoTab by remember { mutableIntStateOf(0) } // 0 = STATS, 1 = INFOS
 
     val spec = GameCatalog.cars[selectedCarIdx]
     val owned = ownedCars.firstOrNull { it.carModelId == spec.id }
@@ -317,11 +318,62 @@ fun GarageScreen(
                         }
                     }
                 }
-                ShowroomStatBar("Vitesse max", "${GameCatalog.topSpeedKmh(stats)} km/h", stats[0] / 100f, NeonCyan)
-                ShowroomStatBar("Accélération", GameCatalog.zeroToHundredSec(stats), stats[1] / 100f, PlasmaMagenta)
-                ShowroomStatBar("Maniabilité", "${stats[2].roundToInt()} / 100", stats[2] / 100f, NitroAmber)
-                ShowroomStatBar("Blindage", "${stats[3].roundToInt()} / 100", stats[3] / 100f, NeonEmerald)
-                ShowroomStatBar("Nitro", "${stats[4].roundToInt()} / 100", stats[4] / 100f, Color(0xFF38BDF8))
+                // Floating tab toggle inside showroom stat card
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("STATS", "FICHE PRO").forEachIndexed { idx, label ->
+                        val active = infoTab == idx
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .height(32.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(if (active) NeonCyan.copy(alpha = 0.25f) else Color(0xFF0A1622))
+                                .border(1.dp, if (active) NeonCyan else Color.White.copy(alpha = 0.16f), RoundedCornerShape(7.dp))
+                                .clickable { infoTab = idx },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                color = if (active) NeonCyan else TextSecondary
+                            )
+                        }
+                    }
+                }
+                AnimatedContent(
+                    targetState = infoTab,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "garage_info_tab"
+                ) { tab ->
+                    if (tab == 0) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ShowroomStatBar("Vitesse max", "${GameCatalog.topSpeedKmh(stats)} km/h", stats[0] / 100f, NeonCyan)
+                            ShowroomStatBar("Accélération", GameCatalog.zeroToHundredSec(stats), stats[1] / 100f, PlasmaMagenta)
+                            ShowroomStatBar("Maniabilité", "${stats[2].roundToInt()} / 100", stats[2] / 100f, NitroAmber)
+                            ShowroomStatBar("Blindage", "${stats[3].roundToInt()} / 100", stats[3] / 100f, NeonEmerald)
+                            ShowroomStatBar("Nitro", "${stats[4].roundToInt()} / 100", stats[4] / 100f, Color(0xFF38BDF8))
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Style : ${spec.bodyStyle.name.replace('_', ' ')}", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                            Text("Catégorie : ${spec.category} • Indice $perfRating", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                            Text(
+                                text = "Idéale pour : ${if (stats[2] >= 78f) "Cols, virages & raccourcis techniques" else if (stats[0] >= 84f) "Viaducs rapides & autoroutes" else "Combat & double voie"}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = NitroAmber
+                            )
+                            Text(
+                                text = if (isOwned) "Personnalisez la peinture, les jantes et la livrée en bas." else "Prix showroom : ${spec.unlockCost} CR",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                }
             }
 
             // LEFT / RIGHT CAR SWITCHER ARROWS flanking the turntable car (Screenshot 7!)

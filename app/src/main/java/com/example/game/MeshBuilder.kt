@@ -493,12 +493,25 @@ object MeshBuilder {
                 BranchKind.UNDERGROUND_TUNNEL -> floatArrayOf(0.09f, 0.11f, 0.15f)
                 BranchKind.ELEVATED_BYPASS -> floatArrayOf(0.12f, 0.13f, 0.16f)
                 BranchKind.SHORTCUT_CHORD -> floatArrayOf(0.10f, 0.12f, 0.15f)
+                BranchKind.CANYON_CUT -> floatArrayOf(0.46f, 0.30f, 0.18f)
+                BranchKind.JUMP_RAMP -> floatArrayOf(0.14f, 0.20f, 0.28f)
+                BranchKind.SPLIT_HIGHWAY -> floatArrayOf(0.12f, 0.13f, 0.17f)
             }
             val bAccent = when (br.kind) {
                 BranchKind.UNDERGROUND_TUNNEL -> floatArrayOf(0.0f, 0.92f, 1.0f)
                 BranchKind.ELEVATED_BYPASS -> floatArrayOf(1.0f, 0.72f, 0.08f)
                 BranchKind.SHORTCUT_CHORD -> floatArrayOf(0.18f, 1.0f, 0.48f)
+                BranchKind.CANYON_CUT -> floatArrayOf(1.0f, 0.44f, 0.08f)
+                BranchKind.JUMP_RAMP -> floatArrayOf(0.28f, 0.74f, 1.0f)
+                BranchKind.SPLIT_HIGHWAY -> floatArrayOf(0.95f, 0.24f, 0.85f)
             }
+            val bWallCol = when (br.kind) {
+                BranchKind.CANYON_CUT -> floatArrayOf(0.44f, 0.28f, 0.16f)
+                BranchKind.SPLIT_HIGHWAY -> floatArrayOf(0.56f, 0.60f, 0.68f)
+                BranchKind.JUMP_RAMP -> floatArrayOf(0.26f, 0.36f, 0.48f)
+                else -> floatArrayOf(0.30f, 0.32f, 0.36f)
+            }
+            val bRoadEmissive = if (br.kind == BranchKind.CANYON_CUT) -0.10f else -0.36f
             for (k in 0 until bPts.size - 1) {
                 val a = bPts[k]
                 val b = bPts[k + 1]
@@ -506,41 +519,43 @@ object MeshBuilder {
                 val aR = a.pos + a.right * bhw
                 val bL = b.pos - b.right * bhw
                 val bR = b.pos + b.right * bhw
-                acc.quad(aL, aR, bR, bL, bCol[0], bCol[1], bCol[2], 1f, emissive = -0.36f, customNormal = a.up)
+                acc.quad(aL, aR, bR, bL, bCol[0], bCol[1], bCol[2], 1f, emissive = bRoadEmissive, customNormal = a.up)
 
                 // Crisp branch lane centerline dashes + edge neon guidance stripes
                 if (k % 2 == 0) {
+                    val centerW = if (br.kind == BranchKind.JUMP_RAMP) 0.42f else 0.12f
                     acc.quad(
-                        a.pos - a.right * 0.12f + a.up * 0.03f, a.pos + a.right * 0.12f + a.up * 0.03f,
-                        b.pos + b.right * 0.12f + b.up * 0.03f, b.pos - b.right * 0.12f + b.up * 0.03f,
+                        a.pos - a.right * centerW + a.up * 0.03f, a.pos + a.right * centerW + a.up * 0.03f,
+                        b.pos + b.right * centerW + b.up * 0.03f, b.pos - b.right * centerW + b.up * 0.03f,
                         bAccent[0], bAccent[1], bAccent[2], 1f, emissive = 0.85f, customNormal = a.up
                     )
                 }
-                val edgeStripe = 0.24f
+                val edgeStripe = if (br.kind == BranchKind.JUMP_RAMP) 0.34f else 0.24f
                 acc.quad(aL + a.up * 0.04f, aL + a.right * edgeStripe + a.up * 0.04f, bL + b.right * edgeStripe + b.up * 0.04f, bL + b.up * 0.04f, bAccent[0], bAccent[1], bAccent[2], 1f, 0.90f, a.up)
                 acc.quad(aR - a.right * edgeStripe + a.up * 0.04f, aR + a.up * 0.04f, bR + b.up * 0.04f, bR - b.right * edgeStripe + b.up * 0.04f, bAccent[0], bAccent[1], bAccent[2], 1f, 0.90f, a.up)
 
-                // Solid side jersey barriers on the branch (keep entry & exit inner side open for smooth merge!)
+                // Solid side jersey barriers / gravel berms / steel guardrails (keep entry & exit inner side open for smooth merge!)
                 val bFrac = k.toFloat() / (bPts.size - 1).coerceAtLeast(1)
                 val openInner = (bFrac < 0.14f || bFrac > 0.86f)
-                val wallH = 1.05f
+                val wallH = if (br.kind == BranchKind.CANYON_CUT) 0.72f else if (br.kind == BranchKind.SPLIT_HIGHWAY) 0.92f else 1.05f
                 val drawLeft = !(openInner && br.sideSign > 0)
                 val drawRight = !(openInner && br.sideSign < 0)
                 if (drawLeft) {
-                    acc.quad(aL, aL + a.up * wallH, bL + b.up * wallH, bL, 0.30f, 0.32f, 0.36f, 1f, -1.25f, a.right)
+                    acc.quad(aL, aL + a.up * wallH, bL + b.up * wallH, bL, bWallCol[0], bWallCol[1], bWallCol[2], 1f, -1.25f, a.right)
                 }
                 if (drawRight) {
-                    acc.quad(aR, bR, bR + b.up * wallH, aR + a.up * wallH, 0.30f, 0.32f, 0.36f, 1f, -1.25f, a.right * -1f)
+                    acc.quad(aR, bR, bR + b.up * wallH, aR + a.up * wallH, bWallCol[0], bWallCol[1], bWallCol[2], 1f, -1.25f, a.right * -1f)
                 }
 
-                // Elevated bypass deck underside + piers descending to terrain
-                if (br.kind == BranchKind.ELEVATED_BYPASS && bFrac in 0.10f..0.90f) {
-                    val dH = 1.35f
-                    acc.quad(aL - a.up * dH, aL, bL, bL - b.up * dH, 0.22f, 0.24f, 0.28f, 1f, -1.25f, a.right * -1f)
-                    acc.quad(aR, aR - a.up * dH, bR - b.up * dH, bR, 0.22f, 0.24f, 0.28f, 1f, -1.25f, a.right)
-                    acc.quad(aR - a.up * dH, aL - a.up * dH, bL - b.up * dH, bR - b.up * dH, 0.14f, 0.16f, 0.20f, 1f, -1.25f, a.up * -1f)
+                // Elevated bypass / jump ramp deck underside + piers descending to terrain
+                if ((br.kind == BranchKind.ELEVATED_BYPASS || br.kind == BranchKind.JUMP_RAMP) && bFrac in 0.10f..0.90f) {
+                    val dH = if (br.kind == BranchKind.JUMP_RAMP) 1.05f else 1.35f
+                    val underCol = if (br.kind == BranchKind.JUMP_RAMP) floatArrayOf(0.18f, 0.28f, 0.42f) else floatArrayOf(0.22f, 0.24f, 0.28f)
+                    acc.quad(aL - a.up * dH, aL, bL, bL - b.up * dH, underCol[0], underCol[1], underCol[2], 1f, -1.25f, a.right * -1f)
+                    acc.quad(aR, aR - a.up * dH, bR - b.up * dH, bR, underCol[0], underCol[1], underCol[2], 1f, -1.25f, a.right)
+                    acc.quad(aR - a.up * dH, aL - a.up * dH, bL - b.up * dH, bR - b.up * dH, underCol[0] * 0.65f, underCol[1] * 0.65f, underCol[2] * 0.72f, 1f, -1.25f, a.up * -1f)
                     if (k % 5 == 0) {
-                        addOrientedBox(acc, a.pos - a.up * 8.5f, a.right, a.forward, 2.0f, 14.5f, 2.0f, floatArrayOf(0.24f, 0.26f, 0.30f), -1.25f)
+                        addOrientedBox(acc, a.pos - a.up * 8.5f, a.right, a.forward, 2.0f, 14.5f, 2.0f, underCol, -1.25f)
                     }
                 }
             }
@@ -1451,55 +1466,57 @@ object MeshBuilder {
         }
 
         // 15 silky longitudinal cross-section rings from rear diffuser (-hl) to low front nose (+hl)
-        val rearArchBulge = if (isF1) 1.15f else 1.05f
-        val frontArchBulge = if (isF1) 0.72f else 1.00f
-        val waistPinch = if (isF1) 0.85f else if (isSuv) 0.99f else 0.90f
+        val rearArchBulge = if (isF1) 1.16f else if (isSuv) 1.03f else 1.09f
+        val frontArchBulge = if (isF1) 0.72f else if (isSuv) 1.01f else 1.03f
+        val waistPinch = if (isF1) 0.83f else if (isSuv) 0.98f else 0.87f
         val bodyRings = listOf(
-            // Rear bumper / tail taper
-            carRing(-hl, hw * 0.82f, baseY + 0.14f, baseY + bodyH * 0.54f, topY - 0.06f, topY - 0.04f, 0.92f, 0.02f),
-            carRing(-hl * 0.92f, hw * 0.92f, baseY + 0.07f, baseY + bodyH * 0.53f, topY - 0.02f, topY + 0.01f, 0.91f, 0.03f),
-            carRing(-hl * 0.82f, hw * 0.99f, baseY + 0.03f, baseY + bodyH * 0.52f, topY + 0.02f, topY + 0.05f, 0.90f, 0.04f),
-            // Rear muscular haunches over rear wheel arch
-            carRing(-wl.wheelZ - 0.36f, hw * rearArchBulge, baseY, baseY + bodyH * 0.55f, topY + 0.05f, topY + 0.09f, 0.90f, 0.05f),
-            carRing(-wl.wheelZ, hw * (rearArchBulge * 1.02f), baseY, baseY + bodyH * 0.55f, topY + 0.06f, topY + 0.10f, 0.89f, 0.06f),
-            carRing(-wl.wheelZ + 0.32f, hw * rearArchBulge, baseY, baseY + bodyH * 0.52f, topY + 0.04f, topY + 0.08f, 0.89f, 0.05f),
-            // Sculpted waisted doors between axles
-            carRing(-0.48f, hw * waistPinch, baseY - 0.01f, baseY + bodyH * 0.46f, topY, topY + 0.06f, 0.88f, 0.03f),
-            carRing(0.0f, hw * waistPinch, baseY - 0.01f, baseY + bodyH * 0.46f, topY - 0.01f, topY + 0.05f, 0.88f, 0.03f),
-            carRing(0.45f, hw * waistPinch, baseY - 0.01f, baseY + bodyH * 0.47f, topY - 0.01f, topY + 0.04f, 0.88f, 0.03f),
-            // Front sculpted fenders over front wheel arch
-            carRing(wl.wheelZ - 0.32f, hw * frontArchBulge, baseY, baseY + bodyH * 0.50f, topY, topY + 0.03f, 0.89f, 0.03f),
-            carRing(wl.wheelZ, hw * (frontArchBulge * 1.01f), baseY, baseY + bodyH * 0.49f, topY - 0.02f, topY, 0.88f, 0.03f),
-            carRing(wl.wheelZ + 0.34f, hw * frontArchBulge, baseY, baseY + bodyH * 0.45f, topY - 0.07f, topY - 0.06f, 0.88f, 0.02f),
-            // Sloped aerodynamic hood & sleek front splitter nose
-            carRing(hl * 0.78f, hw * 0.90f, baseY, baseY + bodyH * 0.38f, topY - 0.14f, topY - 0.15f, 0.88f, 0.02f),
-            carRing(hl * 0.93f, hw * 0.79f, baseY, baseY + bodyH * 0.28f, baseY + bodyH * 0.52f, baseY + bodyH * 0.48f, 0.86f, 0.01f),
-            carRing(hl, hw * 0.66f, baseY + 0.02f, baseY + bodyH * 0.16f, baseY + bodyH * 0.32f, baseY + bodyH * 0.28f, 0.84f, 0.0f)
+            // Rear bumper / tapered diffuser tail
+            carRing(-hl, hw * 0.78f, baseY + 0.15f, baseY + bodyH * 0.52f, topY - 0.07f, topY - 0.05f, 0.90f, 0.02f),
+            carRing(-hl * 0.92f, hw * 0.90f, baseY + 0.07f, baseY + bodyH * 0.53f, topY - 0.02f, topY + 0.01f, 0.89f, 0.03f),
+            carRing(-hl * 0.82f, hw * 1.00f, baseY + 0.03f, baseY + bodyH * 0.53f, topY + 0.02f, topY + 0.05f, 0.89f, 0.04f),
+            // Muscular wide rear haunches over rear wheel arch
+            carRing(-wl.wheelZ - 0.36f, hw * rearArchBulge, baseY, baseY + bodyH * 0.56f, topY + 0.05f, topY + 0.08f, 0.88f, 0.05f),
+            carRing(-wl.wheelZ, hw * (rearArchBulge * 1.025f), baseY, baseY + bodyH * 0.56f, topY + 0.06f, topY + 0.09f, 0.87f, 0.06f),
+            carRing(-wl.wheelZ + 0.32f, hw * rearArchBulge, baseY, baseY + bodyH * 0.52f, topY + 0.04f, topY + 0.07f, 0.87f, 0.05f),
+            // Sculpted coke-bottle waisted doors between axles
+            carRing(-0.48f, hw * waistPinch, baseY - 0.01f, baseY + bodyH * 0.45f, topY - 0.01f, topY + 0.05f, 0.86f, 0.03f),
+            carRing(0.0f, hw * waistPinch, baseY - 0.01f, baseY + bodyH * 0.45f, topY - 0.02f, topY + 0.04f, 0.86f, 0.03f),
+            carRing(0.45f, hw * waistPinch, baseY - 0.01f, baseY + bodyH * 0.46f, topY - 0.02f, topY + 0.03f, 0.86f, 0.03f),
+            // Sculpted front fenders over front wheel arch
+            carRing(wl.wheelZ - 0.32f, hw * frontArchBulge, baseY, baseY + bodyH * 0.50f, topY, topY + 0.03f, 0.87f, 0.03f),
+            carRing(wl.wheelZ, hw * (frontArchBulge * 1.015f), baseY, baseY + bodyH * 0.49f, topY - 0.02f, topY, 0.87f, 0.03f),
+            carRing(wl.wheelZ + 0.34f, hw * frontArchBulge, baseY, baseY + bodyH * 0.44f, topY - 0.08f, topY - 0.07f, 0.87f, 0.02f),
+            // Low aggressive aerodynamic hood & tapered splitter nose
+            carRing(hl * 0.78f, hw * 0.88f, baseY, baseY + bodyH * 0.36f, topY - 0.16f, topY - 0.17f, 0.86f, 0.02f),
+            carRing(hl * 0.93f, hw * 0.76f, baseY, baseY + bodyH * 0.25f, baseY + bodyH * 0.48f, baseY + bodyH * 0.44f, 0.84f, 0.01f),
+            carRing(hl, hw * 0.62f, baseY + 0.02f, baseY + bodyH * 0.14f, baseY + bodyH * 0.28f, baseY + bodyH * 0.24f, 0.82f, 0.0f)
         )
         loftClosedProfile(acc, bodyRings, p, emissive = -0.72f)
 
-        // Smooth curved wraparound glass canopy / windshield / fastback rear glass
-        val cabRearZ = if (isSuv) -hl * 0.86f else if (isHatch) -hl * 0.82f else if (isF1) -0.58f else -hl * 0.66f
-        val cabFrontZ = if (isF1) 0.45f else if (isSuv) hl * 0.34f else hl * 0.26f
-        val cabW = if (isF1) hw * 0.68f else hw * 0.82f
-        val roofY = topY + cabinH
+        // Smooth sleek fastback wraparound glass canopy
+        val sleekCabinH = if (isSuv || isHatch) cabinH * 0.96f else cabinH * 0.88f
+        val cabRearZ = if (isSuv) -hl * 0.86f else if (isHatch) -hl * 0.82f else if (isF1) -0.58f else -hl * 0.70f
+        val cabFrontZ = if (isF1) 0.45f else if (isSuv) hl * 0.34f else hl * 0.28f
+        val cabW = if (isF1) hw * 0.66f else hw * 0.80f
+        val roofY = topY + sleekCabinH
         val glassRings = listOf(
-            carRing(cabRearZ, cabW * 0.76f, topY - 0.02f, topY + 0.04f, topY + 0.07f, topY + 0.08f, 0.90f, 0.02f),
-            carRing(cabRearZ * 0.72f, cabW * 0.90f, topY - 0.02f, topY + cabinH * 0.45f, roofY - 0.08f, roofY - 0.04f, 0.84f, 0.05f),
-            carRing(-0.22f, cabW * 0.95f, topY - 0.02f, topY + cabinH * 0.52f, roofY - 0.03f, roofY, 0.82f, 0.06f),
-            carRing(0.18f, cabW * 0.92f, topY - 0.02f, topY + cabinH * 0.50f, roofY - 0.04f, roofY - 0.01f, 0.82f, 0.06f),
-            carRing(cabFrontZ * 0.65f, cabW * 0.84f, topY - 0.03f, topY + cabinH * 0.32f, topY + cabinH * 0.52f, topY + cabinH * 0.54f, 0.86f, 0.04f),
-            carRing(cabFrontZ, cabW * 0.74f, topY - 0.05f, topY - 0.01f, topY + 0.02f, topY + 0.03f, 0.92f, 0.02f)
+            carRing(cabRearZ, cabW * 0.72f, topY - 0.02f, topY + 0.03f, topY + 0.06f, topY + 0.07f, 0.88f, 0.02f),
+            carRing(cabRearZ * 0.70f, cabW * 0.88f, topY - 0.02f, topY + sleekCabinH * 0.44f, roofY - 0.09f, roofY - 0.05f, 0.83f, 0.04f),
+            carRing(-0.20f, cabW * 0.94f, topY - 0.02f, topY + sleekCabinH * 0.52f, roofY - 0.03f, roofY, 0.81f, 0.05f),
+            carRing(0.18f, cabW * 0.91f, topY - 0.02f, topY + sleekCabinH * 0.50f, roofY - 0.04f, roofY - 0.01f, 0.81f, 0.05f),
+            carRing(cabFrontZ * 0.66f, cabW * 0.82f, topY - 0.03f, topY + sleekCabinH * 0.30f, topY + sleekCabinH * 0.48f, topY + sleekCabinH * 0.50f, 0.84f, 0.03f),
+            carRing(cabFrontZ, cabW * 0.70f, topY - 0.05f, topY - 0.01f, topY + 0.02f, topY + 0.03f, 0.90f, 0.02f)
         )
         loftClosedProfile(acc, glassRings, glass, emissive = -0.92f)
 
-        // Painted roof arch cap (gives real A/B/C pillars look instead of glass bubble!)
+        // Integrated fastback painted roof cap (blends smoothly down into rear deck & A-pillars!)
         if (!isF1) {
             val roofRings = listOf(
-                carRing(cabRearZ * 0.62f, cabW * 0.64f, roofY - 0.05f, roofY - 0.02f, roofY, roofY + 0.02f, 0.92f, 0.03f),
-                carRing(-0.18f, cabW * 0.72f, roofY - 0.02f, roofY + 0.01f, roofY + 0.03f, roofY + 0.05f, 0.90f, 0.03f),
-                carRing(0.18f, cabW * 0.68f, roofY - 0.03f, roofY, roofY + 0.02f, roofY + 0.04f, 0.90f, 0.03f),
-                carRing(cabFrontZ * 0.32f, cabW * 0.62f, roofY - 0.06f, roofY - 0.03f, roofY - 0.01f, roofY + 0.01f, 0.92f, 0.02f)
+                carRing(cabRearZ * 0.78f, cabW * 0.62f, topY + sleekCabinH * 0.48f, topY + sleekCabinH * 0.58f, topY + sleekCabinH * 0.68f, topY + sleekCabinH * 0.72f, 0.90f, 0.03f),
+                carRing(cabRearZ * 0.54f, cabW * 0.70f, roofY - 0.07f, roofY - 0.04f, roofY - 0.01f, roofY + 0.01f, 0.89f, 0.03f),
+                carRing(-0.18f, cabW * 0.74f, roofY - 0.04f, roofY - 0.01f, roofY + 0.015f, roofY + 0.035f, 0.88f, 0.03f),
+                carRing(0.18f, cabW * 0.70f, roofY - 0.045f, roofY - 0.015f, roofY + 0.01f, roofY + 0.025f, 0.88f, 0.03f),
+                carRing(cabFrontZ * 0.36f, cabW * 0.60f, roofY - 0.09f, roofY - 0.06f, roofY - 0.035f, roofY - 0.02f, 0.90f, 0.02f)
             )
             loftClosedProfile(acc, roofRings, p, emissive = -0.72f)
         } else {
@@ -1562,17 +1579,21 @@ object MeshBuilder {
             acc.box(fx * hw * 1.72f, baseY + 0.12f, -hl * 0.99f, 0.032f, 0.20f, 0.24f, carbon[0], carbon[1], carbon[2], 1f, -0.40f)
         }
 
-        // Sleek low-profile swan-neck carbon GT / F1 rear wing with slim pylons & compact dark carbon endplates
+        // Slim twin-pylon swan-neck carbon GT / F1 rear wing with razor-thin swept endplates
         if (!isSuv) {
-            val hWing = (wingH * 0.72f).coerceAtLeast(0.18f)
+            val hWing = (wingH * 0.68f).coerceAtLeast(0.17f)
             val wingY = topY + hWing
-            val wingZ = -hl * 0.86f
-            val wingW = if (isF1) width * 0.88f else width * 0.94f
-            acc.box(-wingW * 0.22f, topY + hWing * 0.48f, wingZ, 0.042f, hWing, 0.16f, carbon[0], carbon[1], carbon[2], 1f, -0.45f)
-            acc.box(wingW * 0.22f, topY + hWing * 0.48f, wingZ, 0.042f, hWing, 0.16f, carbon[0], carbon[1], carbon[2], 1f, -0.45f)
-            acc.box(0f, wingY, wingZ, wingW, 0.042f, 0.30f, carbon[0], carbon[1], carbon[2], 1f, -0.70f)
-            acc.box(-wingW * 0.49f, wingY - 0.01f, wingZ, 0.030f, 0.17f, 0.32f, carbon[0], carbon[1], carbon[2], 1f, -0.58f)
-            acc.box(wingW * 0.49f, wingY - 0.01f, wingZ, 0.030f, 0.17f, 0.32f, carbon[0], carbon[1], carbon[2], 1f, -0.58f)
+            val wingZ = -hl * 0.87f
+            val wingW = if (isF1) width * 0.88f else width * 0.96f
+            // Slimmer swan-neck upright pylons
+            acc.box(-wingW * 0.20f, topY + hWing * 0.46f, wingZ + 0.03f, 0.028f, hWing, 0.11f, carbon[0], carbon[1], carbon[2], 1f, -0.52f)
+            acc.box(wingW * 0.20f, topY + hWing * 0.46f, wingZ + 0.03f, 0.028f, hWing, 0.11f, carbon[0], carbon[1], carbon[2], 1f, -0.52f)
+            // Thin top crossbar & sleek aerodynamic foil blade
+            acc.box(0f, wingY, wingZ, wingW, 0.032f, 0.28f, carbon[0], carbon[1], carbon[2], 1f, -0.75f)
+            acc.box(0f, wingY + 0.012f, wingZ - 0.08f, wingW * 0.98f, 0.022f, 0.07f, accent[0] * 0.65f, accent[1] * 0.65f, accent[2] * 0.65f, 1f, -0.60f)
+            // Compact swept carbon endplates
+            acc.box(-wingW * 0.49f, wingY - 0.01f, wingZ - 0.01f, 0.022f, 0.14f, 0.30f, carbon[0], carbon[1], carbon[2], 1f, -0.62f)
+            acc.box(wingW * 0.49f, wingY - 0.01f, wingZ - 0.01f, 0.022f, 0.14f, 0.30f, carbon[0], carbon[1], carbon[2], 1f, -0.62f)
         }
 
         // Recessed razor-sharp multi-element LED headlight blades + ice-blue DRL eyebrows (+Z front)
@@ -1582,36 +1603,39 @@ object MeshBuilder {
             acc.box(sx * hw * 0.60f, baseY + bodyH * 0.54f, hl * 0.955f, 0.34f, 0.025f, 0.04f, 0.48f, 0.88f, 1.0f, 1f, 1f)
         }
 
-        // Iconic sculpted multi-element red LED taillights (-Z rear, matching screenshots!)
+        // Iconic recessed multi-element glowing red LED taillights (-Z rear, matching pro screenshots!)
+        acc.box(0f, topY - 0.11f, -hl * 0.975f, hw * 1.62f, 0.19f, 0.05f, dark[0], dark[1], dark[2], 1f, -0.88f)
         if (style == BodyStyle.MUSCLE_BEAST) {
-            // Mustang-style triple vertical red taillight bars on dark glossy tail panel
-            acc.box(0f, topY - 0.12f, -hl * 0.98f, hw * 1.62f, 0.22f, 0.05f, dark[0], dark[1], dark[2], 1f, -0.88f)
+            // Mustang-style triple vertical red taillight blades with bright inner LED cores
             for (sx in listOf(-1f, 1f)) {
-                for (bx in listOf(0.46f, 0.59f, 0.72f)) {
-                    acc.box(sx * hw * bx, topY - 0.12f, -hl * 1.00f, 0.055f, 0.17f, 0.045f, 1.0f, 0.08f, 0.10f, 1f, 1f)
+                for (bx in listOf(0.45f, 0.58f, 0.71f)) {
+                    acc.box(sx * hw * bx, topY - 0.11f, -hl * 0.995f, 0.052f, 0.15f, 0.04f, 1.0f, 0.06f, 0.10f, 1f, 1f)
+                    acc.box(sx * hw * bx, topY - 0.11f, -hl * 1.005f, 0.024f, 0.11f, 0.028f, 1.0f, 0.42f, 0.24f, 1f, 1f)
                 }
             }
         } else if (style == BodyStyle.COUPE_GT || style == BodyStyle.DRIFT_COUPE) {
-            // Dual wide recessed horizontal red taillight housings
-            acc.box(-hw * 0.56f, topY - 0.10f, -hl * 0.99f, 0.46f, 0.11f, 0.05f, 1.0f, 0.08f, 0.12f, 1f, 1f)
-            acc.box(hw * 0.56f, topY - 0.10f, -hl * 0.99f, 0.46f, 0.11f, 0.05f, 1.0f, 0.08f, 0.12f, 1f, 1f)
-            acc.box(-hw * 0.56f, topY - 0.10f, -hl * 1.00f, 0.30f, 0.04f, 0.045f, 1.0f, 0.46f, 0.28f, 1f, 1f)
-            acc.box(hw * 0.56f, topY - 0.10f, -hl * 1.00f, 0.30f, 0.04f, 0.045f, 1.0f, 0.46f, 0.28f, 1f, 1f)
+            // Dual recessed twin-halo horizontal LED taillight housings
+            for (sx in listOf(-1f, 1f)) {
+                acc.box(sx * hw * 0.56f, topY - 0.11f, -hl * 0.992f, 0.44f, 0.105f, 0.042f, 1.0f, 0.06f, 0.10f, 1f, 1f)
+                acc.box(sx * hw * 0.56f, topY - 0.11f, -hl * 1.004f, 0.30f, 0.042f, 0.032f, 1.0f, 0.48f, 0.24f, 1f, 1f)
+            }
         } else {
-            // Hypercar full-width blazing red LED taillight blade
-            acc.box(0f, topY - 0.08f, -hl * 0.99f, hw * 1.70f, 0.075f, 0.05f, 1.0f, 0.08f, 0.12f, 1f, 1f)
+            // Hypercar full-width blazing red LED taillight blade with twin bright corner cores
+            acc.box(0f, topY - 0.095f, -hl * 0.992f, hw * 1.66f, 0.060f, 0.042f, 1.0f, 0.05f, 0.10f, 1f, 1f)
+            acc.box(-hw * 0.54f, topY - 0.095f, -hl * 1.004f, 0.28f, 0.034f, 0.028f, 1.0f, 0.48f, 0.24f, 1f, 1f)
+            acc.box(hw * 0.54f, topY - 0.095f, -hl * 1.004f, 0.28f, 0.034f, 0.028f, 1.0f, 0.48f, 0.24f, 1f, 1f)
         }
 
         // Crisp white metallic rear license plate in dark frame (adds instant realism!)
         acc.box(0f, baseY + bodyH * 0.36f, -hl * 0.995f, 0.44f, 0.16f, 0.03f, dark[0], dark[1], dark[2], 1f, 0f)
         acc.box(0f, baseY + bodyH * 0.36f, -hl * 1.008f, 0.39f, 0.125f, 0.025f, 0.92f, 0.94f, 0.97f, 1f, 0.18f)
 
-        // Quad recessed dark-titanium exhaust tips tucked cleanly inside the rear diffuser
-        val tipMetal = floatArrayOf(0.28f, 0.30f, 0.34f)
-        val innerBore = floatArrayOf(0.03f, 0.03f, 0.04f)
-        for (ex in listOf(-hw * 0.44f, -hw * 0.27f, hw * 0.27f, hw * 0.44f)) {
-            acc.cylinderZ(ex, baseY + 0.14f, -hl * 0.945f, 0.052f, 0.056f, 0.12f, 10, tipMetal[0], tipMetal[1], tipMetal[2], 1f, -0.45f)
-            acc.cylinderZ(ex, baseY + 0.14f, -hl * 0.985f, 0.040f, 0.040f, 0.05f, 10, innerBore[0], innerBore[1], innerBore[2], 1f, 0f)
+        // Slimmer tucked quad chrome/titanium exhaust tips nested cleanly inside rear diffuser fins
+        val tipMetal = floatArrayOf(0.58f, 0.62f, 0.68f)
+        val innerBore = floatArrayOf(0.025f, 0.025f, 0.032f)
+        for (ex in listOf(-hw * 0.43f, -hw * 0.29f, hw * 0.29f, hw * 0.43f)) {
+            acc.cylinderZ(ex, baseY + 0.13f, -hl * 0.948f, 0.044f, 0.046f, 0.09f, 10, tipMetal[0], tipMetal[1], tipMetal[2], 1f, -0.58f)
+            acc.cylinderZ(ex, baseY + 0.13f, -hl * 0.980f, 0.033f, 0.033f, 0.04f, 10, innerBore[0], innerBore[1], innerBore[2], 1f, 0f)
         }
 
         // Optional static wheels only if explicitly requested
