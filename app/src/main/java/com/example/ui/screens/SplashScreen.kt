@@ -262,77 +262,94 @@ fun SplashScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 24.dp, vertical = 12.dp)
         ) {
-            // Top bar: small NFG logo on left, Version pill centered, bold NFG wordmark on right
+            // Top bar: large crisp Nexus Forge Games logo on left, Version pill centered, bold large NFG badge on right
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
-                Image(
-                    painter = painterResource(R.drawable.logo_nfg),
-                    contentDescription = "Nexus Forge Games",
-                    contentScale = ContentScale.Fit,
+                Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color.White.copy(alpha = 0.06f))
-                        .border(1.dp, NeonCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                        .padding(3.dp)
-                )
+                        .size(104.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0xF5FFFFFF), Color(0xE6E8F2FF))
+                            )
+                        )
+                        .border(2.dp, NeonCyan.copy(alpha = 0.85f), RoundedCornerShape(18.dp))
+                        .padding(6.dp)
+                        .testTag("splash_nfg_logo"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.logo_nfg),
+                        contentDescription = "Nexus Forge Games",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 Row(
                     modifier = Modifier
+                        .padding(top = 6.dp)
                         .clip(RoundedCornerShape(50.dp))
-                        .background(ObsidianBg.copy(alpha = 0.62f))
-                        .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50.dp))
-                        .padding(horizontal = 12.dp, vertical = 3.dp),
+                        .background(ObsidianBg.copy(alpha = 0.72f))
+                        .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(50.dp))
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(6.dp)
+                            .size(7.dp)
                             .clip(CircleShape)
                             .background(NeonEmerald.copy(alpha = glowPulse))
                     )
                     Text(
                         text = "VERSION $versionLabel",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             letterSpacing = 1.6.sp,
                             fontWeight = FontWeight.SemiBold
                         ),
-                        color = Color.White.copy(alpha = 0.86f)
+                        color = Color.White.copy(alpha = 0.92f)
                     )
                 }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(ObsidianBg.copy(alpha = 0.62f))
-                        .border(1.dp, NitroAmber.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xE00C1628), Color(0xE01A2844))
+                            )
+                        )
+                        .border(2.dp, NitroAmber.copy(alpha = 0.88f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 20.dp, vertical = 10.dp)
+                        .testTag("splash_nfg_wordmark"),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "NFG",
-                        style = MaterialTheme.typography.titleMedium.copy(
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontSize = 34.sp,
                             fontWeight = FontWeight.Black,
                             fontStyle = FontStyle.Italic,
-                            letterSpacing = 2.6.sp
+                            letterSpacing = 4.sp
                         ),
                         color = Color.White
                     )
                 }
             }
 
-            // Floating cycling circuit preview card (top-right under NFG badge)
+            // Floating cycling circuit preview card (right side under large NFG badge)
             AnimatedContent(
                 targetState = previewTracks[previewIdx],
                 transitionSpec = { fadeIn(tween(420)) togetherWith fadeOut(tween(320)) },
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(bottom = 86.dp),
+                    .padding(bottom = 36.dp),
                 label = "splash_circuit_preview"
             ) { tr ->
                 Row(

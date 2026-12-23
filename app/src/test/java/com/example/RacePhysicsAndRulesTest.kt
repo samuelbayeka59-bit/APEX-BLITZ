@@ -769,4 +769,138 @@ class RacePhysicsAndRulesTest {
             )
         }
     }
+
+    @Test
+    fun rankingAcrossBranchMatchesMainRoadAndNoFalseThreatForRivalsAhead() {
+        val track = TrackGeometry(TrackId.SKY_BRIDGE)
+        val carSpec = GameCatalog.cars.first()
+        val ownedCar = OwnedCar(
+            carModelId = carSpec.id,
+            paintHex = "#14264A",
+            rimHex = "#E2E8F0",
+            underglowHex = "#FFFFFF",
+            liveryIndex = 0
+        )
+        val config = RaceConfig(
+            trackId = TrackId.SKY_BRIDGE,
+            laps = 2,
+            carSpec = carSpec,
+            ownedCar = ownedCar,
+            playerName = "TestDriver",
+            isFriendlyRace = false,
+            totalRacersCount = 3,
+            requiresInternet = false
+        )
+        val engine = RaceEngine(config, track, AudioEngine().apply { isMuted = true }, "player_uid_1")
+        engine.raceStarted = true
+        engine.countdownTimer = 0f
+
+        val branch = track.branches.first()
+        val rivals = engine.racers.filter { !it.isPlayer }
+        val rivalAhead = rivals[0]
+        val otherRival = rivals.getOrNull(1)
+
+        // Place player cleanly at branch entry mouth with an intentionally inflated totalDistance check guard
+        val entryMain = track.samples[branch.entryIdx + 1]
+        val flatRight = com.example.game.Vec3(entryMain.right.x, 0f, entryMain.right.z).normalized()
+        val flatFwd = com.example.game.Vec3(entryMain.forward.x, 0f, entryMain.forward.z).normalized()
+        val mouthPos = entryMain.pos + flatRight * (branch.sideSign * (track.roadHalfWidth - 0.6f))
+        engine.player.worldX = mouthPos.x
+        engine.player.worldY = mouthPos.y
+        engine.player.worldZ = mouthPos.z
+        engine.player.lastTrackS = entryMain.s
+        engine.player.totalDistance = entryMain.s
+        engine.player.headingRad = kotlin.math.atan2(flatFwd.x, flatFwd.z)
+        engine.player.velX = flatFwd.x * 16f
+        engine.player.velZ = flatFwd.z * 16f
+        engine.player.speedMs = 16f
+
+        // Place armed rival visibly 30m AHEAD of the player's actual entry position on the main road
+        val aheadS = (entryMain.s + 30f) % track.totalLength
+        val aheadSample = track.sampleAtDistance(aheadS)
+        rivalAhead.worldX = aheadSample.pos.x
+        rivalAhead.worldY = aheadSample.pos.y
+        rivalAhead.worldZ = aheadSample.pos.z
+        rivalAhead.lastTrackS = aheadS
+        rivalAhead.totalDistance = aheadS
+        rivalAhead.lateral = 0f
+        rivalAhead.aiSlots.add(com.example.game.PowerUpSlot(com.example.data.PowerUpType.PLASMA_LANCE, 1))
+        rivalAhead.aiAttackCooldown = 10f
+
+        // Place second rival far behind so only rivalAhead is ahead
+        if (otherRival != null) {
+            val behindS = (branch.entryS - 180f + track.totalLength) % track.totalLength
+            val behindSample = track.sampleAtDistance(behindS)
+            otherRival.worldX = behindSample.pos.x
+            otherRival.worldY = behindSample.pos.y
+            otherRival.worldZ = behindSample.pos.z
+            otherRival.lastTrackS = behindS
+            otherRival.totalDistance = behindS
+            otherRival.aiAttackCooldown = 10f
+        }
+
+        engine.step(1f / 30f)
+        assertEquals("Player entering mouth should attach to branch", branch.id, engine.player.activeBranchId)
+        assertTrue(
+            "Player at branch entry MUST stay ranked behind rival visibly ahead on main road (pos=${engine.computePosition(engine.player)}, playerDist=${engine.player.totalDistance}, rivalDist=${rivalAhead.totalDistance})",
+            engine.computePosition(engine.player) >= 2
+        )
+        assertFalse(
+            "DANGER warning MUST NOT fire for an armed rival visibly ahead of the player",
+            engine.snapshot().incomingThreat
+        )
+
+        // Move player to middle of branch, keep rival genuinely 30m ahead of that midpoint's real corridor position
+        val midSample = branch.samples[branch.samples.size / 2]
+        val midMainS = (branch.entryS + 0.5f * branch.mainSpanDist) % track.totalLength
+        val midProjS = track.projectOntoTrack(midSample.pos.x, midSample.pos.z, midMainS).s
+        val midAheadS = (midProjS + 30f) % track.totalLength
+        val midAheadPt = track.sampleAtDistance(midAheadS)
+        rivalAhead.worldX = midAheadPt.pos.x
+        rivalAhead.worldY = midAheadPt.pos.y
+        rivalAhead.worldZ = midAheadPt.pos.z
+        rivalAhead.lastTrackS = midAheadS
+        rivalAhead.totalDistance = midAheadS
+
+        engine.player.worldX = midSample.pos.x
+        engine.player.worldZ = midSample.pos.z
+        engine.player.branchS = midSample.s
+        engine.player.velX = midSample.forward.x * 14f
+        engine.player.velZ = midSample.forward.z * 14f
+        engine.player.speedMs = 14f
+
+        engine.step(1f / 30f)
+        assertTrue(
+            "Player mid-branch MUST stay ranked behind rival visibly ahead (pos=${engine.computePosition(engine.player)}, playerDist=${engine.player.totalDistance}, rivalDist=${rivalAhead.totalDistance})",
+            engine.computePosition(engine.player) >= 2
+        )
+
+        // Place rival strictly ahead past exit and confirm merge exit stays synchronized
+        val exitAheadS = (branch.exitS + 20f) % track.totalLength
+        val exitAheadPt = track.sampleAtDistance(exitAheadS)
+        rivalAhead.worldX = exitAheadPt.pos.x
+        rivalAhead.worldY = exitAheadPt.pos.y
+        rivalAhead.worldZ = exitAheadPt.pos.z
+        rivalAhead.lastTrackS = exitAheadS
+        rivalAhead.totalDistance = exitAheadS
+
+        val exitSample = branch.samples[branch.samples.size - 2]
+        engine.player.worldX = exitSample.pos.x
+        engine.player.worldZ = exitSample.pos.z
+        engine.player.branchS = exitSample.s
+        engine.player.velX = exitSample.forward.x * 15f
+        engine.player.velZ = exitSample.forward.z * 15f
+        engine.player.speedMs = 15f
+
+        engine.step(1f / 30f)
+        assertEquals("Player exiting branch should return to main circuit (-1)", -1, engine.player.activeBranchId)
+        assertTrue(
+            "Player after exiting branch MUST still rank behind rival ahead (pos=${engine.computePosition(engine.player)})",
+            engine.computePosition(engine.player) >= 2
+        )
+        assertFalse(
+            "DANGER warning MUST NOT fire after branch exit when rival is ahead",
+            engine.snapshot().incomingThreat
+        )
+    }
 }

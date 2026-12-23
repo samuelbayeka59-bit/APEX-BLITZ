@@ -278,9 +278,9 @@ class TrackGeometry(val trackId: TrackId) {
         waterLevelY = when (trackId) {
             TrackId.SKY_BRIDGE -> minY - 14f
             TrackId.STORM_COAST -> minY - 11f
-            TrackId.MIDNIGHT_DOCKS -> minY - 9f
-            TrackId.EMERALD_JUNGLE -> minY - 12f
-            else -> minY - 18f
+            TrackId.MIDNIGHT_DOCKS -> minY - 12f
+            TrackId.EMERALD_JUNGLE -> minY - 14f
+            else -> minY - 28f
         }
 
         // Minimap normalized points (0..1)
@@ -342,74 +342,74 @@ class TrackGeometry(val trackId: TrackId) {
     /** Each track gets 5 DISTINCT diverging shortcut types (tunnels, viaducts, off-road cuts, jump ramps, split highways & chords!). */
     private fun buildBranchSpecs(id: TrackId, count: Int): List<BranchSpec> = when (id) {
         TrackId.NEON_BAY -> listOf(
-            BranchSpec("ALLÉE NÉON", (count * 0.03f).toInt(), (count * 0.12f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 46f, 0f),
-            BranchSpec("VIADUC PLAZA", (count * 0.19f).toInt(), (count * 0.29f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 44f, 11.5f),
-            BranchSpec("MÉTRO SOUS-SOL", (count * 0.37f).toInt(), (count * 0.50f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 34f, -10.5f),
-            BranchSpec("SAUT MARINA", (count * 0.57f).toInt(), (count * 0.68f).toInt(), 1, BranchKind.JUMP_RAMP, 48f, 13.5f),
-            BranchSpec("VOIE EXPRESS", (count * 0.76f).toInt(), (count * 0.87f).toInt(), 1, BranchKind.SPLIT_HIGHWAY, 52f, 2.5f)
+            BranchSpec("ALLÉE CÔTIÈRE", (count * 0.08f).toInt(), (count * 0.17f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 46f, 0f),
+            BranchSpec("VIADUC PLAZA", (count * 0.22f).toInt(), (count * 0.32f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 44f, 11.5f),
+            BranchSpec("TUNNEL SOUS-SOL", (count * 0.39f).toInt(), (count * 0.52f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 34f, -10.5f),
+            BranchSpec("RAMPE MARINA", (count * 0.59f).toInt(), (count * 0.70f).toInt(), 1, BranchKind.JUMP_RAMP, 48f, 13.5f),
+            BranchSpec("VOIE EXPRESS", (count * 0.77f).toInt(), (count * 0.88f).toInt(), 1, BranchKind.SPLIT_HIGHWAY, 52f, 2.5f)
         )
         TrackId.CANYON_RUN -> listOf(
-            BranchSpec("PISTE ROUGE", (count * 0.03f).toInt(), (count * 0.13f).toInt(), -1, BranchKind.CANYON_CUT, 50f, -2.0f),
-            BranchSpec("RAVIN ROUGE", (count * 0.21f).toInt(), (count * 0.31f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 44f, 10.5f),
-            BranchSpec("TUNNEL GRÈS", (count * 0.40f).toInt(), (count * 0.53f).toInt(), 1, BranchKind.UNDERGROUND_TUNNEL, 38f, -10.0f),
-            BranchSpec("SAUT FALAISE", (count * 0.60f).toInt(), (count * 0.71f).toInt(), -1, BranchKind.JUMP_RAMP, 46f, 14.0f),
-            BranchSpec("CANYON EXPRESS", (count * 0.78f).toInt(), (count * 0.89f).toInt(), 1, BranchKind.SPLIT_HIGHWAY, 54f, 1.5f)
+            BranchSpec("PISTE ROUGE", (count * 0.08f).toInt(), (count * 0.17f).toInt(), -1, BranchKind.CANYON_CUT, 50f, -2.0f),
+            BranchSpec("RAVIN ROUGE", (count * 0.23f).toInt(), (count * 0.33f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 44f, 10.5f),
+            BranchSpec("TUNNEL GRÈS", (count * 0.41f).toInt(), (count * 0.54f).toInt(), 1, BranchKind.UNDERGROUND_TUNNEL, 38f, -10.0f),
+            BranchSpec("RAMPE FALAISE", (count * 0.61f).toInt(), (count * 0.72f).toInt(), -1, BranchKind.JUMP_RAMP, 46f, 14.0f),
+            BranchSpec("CANYON EXPRESS", (count * 0.79f).toInt(), (count * 0.90f).toInt(), 1, BranchKind.SPLIT_HIGHWAY, 54f, 1.5f)
         )
         TrackId.MIDNIGHT_DOCKS -> listOf(
-            BranchSpec("QUAI EST", (count * 0.03f).toInt(), (count * 0.13f).toInt(), -1, BranchKind.SHORTCUT_CHORD, 48f, 0f),
-            BranchSpec("ARCHE NORD", (count * 0.20f).toInt(), (count * 0.30f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 44f, 12.0f),
-            BranchSpec("GALERIE PORT", (count * 0.39f).toInt(), (count * 0.52f).toInt(), 1, BranchKind.UNDERGROUND_TUNNEL, 34f, -10.2f),
-            BranchSpec("DÉTOUR GRAVIER", (count * 0.59f).toInt(), (count * 0.70f).toInt(), -1, BranchKind.CANYON_CUT, 50f, -1.5f),
+            BranchSpec("QUAI EST", (count * 0.08f).toInt(), (count * 0.17f).toInt(), -1, BranchKind.SHORTCUT_CHORD, 48f, 0f),
+            BranchSpec("ARCHE NORD", (count * 0.23f).toInt(), (count * 0.33f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 44f, 12.0f),
+            BranchSpec("GALERIE PORT", (count * 0.41f).toInt(), (count * 0.54f).toInt(), 1, BranchKind.UNDERGROUND_TUNNEL, 34f, -10.2f),
+            BranchSpec("DÉTOUR GRAVIER", (count * 0.60f).toInt(), (count * 0.71f).toInt(), -1, BranchKind.CANYON_CUT, 50f, -1.5f),
             BranchSpec("RAMPE CRÉPUSCULE", (count * 0.79f).toInt(), (count * 0.90f).toInt(), -1, BranchKind.JUMP_RAMP, 46f, 13.0f)
         )
         TrackId.REDLINE_GORGE -> listOf(
-            BranchSpec("PISTE SAPINS", (count * 0.03f).toInt(), (count * 0.12f).toInt(), 1, BranchKind.CANYON_CUT, 52f, 1.5f),
-            BranchSpec("CRÊTE GLACÉE", (count * 0.20f).toInt(), (count * 0.30f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 46f, 11.5f),
-            BranchSpec("GALERIE ALPINE", (count * 0.38f).toInt(), (count * 0.51f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 36f, -10.5f),
-            BranchSpec("SAUT GLACIER", (count * 0.58f).toInt(), (count * 0.68f).toInt(), 1, BranchKind.JUMP_RAMP, 50f, 14.5f),
-            BranchSpec("COL DOUBLE", (count * 0.76f).toInt(), (count * 0.87f).toInt(), 1, BranchKind.SPLIT_HIGHWAY, 48f, 3.0f)
+            BranchSpec("PISTE SAPINS", (count * 0.08f).toInt(), (count * 0.17f).toInt(), 1, BranchKind.CANYON_CUT, 52f, 1.5f),
+            BranchSpec("CRÊTE GLACÉE", (count * 0.23f).toInt(), (count * 0.33f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 46f, 11.5f),
+            BranchSpec("GALERIE ALPINE", (count * 0.40f).toInt(), (count * 0.53f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 36f, -10.5f),
+            BranchSpec("SAUT GLACIER", (count * 0.60f).toInt(), (count * 0.70f).toInt(), 1, BranchKind.JUMP_RAMP, 50f, 14.5f),
+            BranchSpec("COL DOUBLE", (count * 0.77f).toInt(), (count * 0.88f).toInt(), 1, BranchKind.SPLIT_HIGHWAY, 48f, 3.0f)
         )
         TrackId.METRO_TUNNEL -> listOf(
-            BranchSpec("VOIE MÉTRO B", (count * 0.03f).toInt(), (count * 0.14f).toInt(), 1, BranchKind.UNDERGROUND_TUNNEL, 38f, -10.5f),
-            BranchSpec("SORTIE SURFACE", (count * 0.22f).toInt(), (count * 0.34f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 44f, 12.0f),
-            BranchSpec("CORRIDOR CENTRAL", (count * 0.42f).toInt(), (count * 0.54f).toInt(), 1, BranchKind.SPLIT_HIGHWAY, 46f, -1.0f),
-            BranchSpec("COUPE GRAVIER", (count * 0.61f).toInt(), (count * 0.73f).toInt(), 1, BranchKind.CANYON_CUT, 44f, -2.5f),
+            BranchSpec("VOIE MÉTRO B", (count * 0.08f).toInt(), (count * 0.18f).toInt(), 1, BranchKind.UNDERGROUND_TUNNEL, 38f, -10.5f),
+            BranchSpec("SORTIE SURFACE", (count * 0.24f).toInt(), (count * 0.35f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 44f, 12.0f),
+            BranchSpec("CORRIDOR CENTRAL", (count * 0.43f).toInt(), (count * 0.55f).toInt(), 1, BranchKind.SPLIT_HIGHWAY, 46f, -1.0f),
+            BranchSpec("COUPE GRAVIER", (count * 0.62f).toInt(), (count * 0.73f).toInt(), 1, BranchKind.CANYON_CUT, 44f, -2.5f),
             BranchSpec("RAMPE GARE", (count * 0.80f).toInt(), (count * 0.90f).toInt(), -1, BranchKind.JUMP_RAMP, 44f, 13.0f)
         )
         TrackId.SKY_BRIDGE -> listOf(
-            BranchSpec("RAMPE BAIE", (count * 0.03f).toInt(), (count * 0.12f).toInt(), 1, BranchKind.SPLIT_HIGHWAY, 46f, 1.5f),
-            BranchSpec("PONT HAUT", (count * 0.19f).toInt(), (count * 0.31f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 48f, 13.2f),
-            BranchSpec("TUNNEL IMMERGÉ", (count * 0.39f).toInt(), (count * 0.53f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 34f, -10.5f),
-            BranchSpec("SAUT OCÉAN", (count * 0.61f).toInt(), (count * 0.72f).toInt(), 1, BranchKind.JUMP_RAMP, 50f, 14.5f),
+            BranchSpec("RAMPE BAIE", (count * 0.08f).toInt(), (count * 0.17f).toInt(), 1, BranchKind.SPLIT_HIGHWAY, 46f, 1.5f),
+            BranchSpec("PONT HAUT", (count * 0.23f).toInt(), (count * 0.34f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 48f, 13.2f),
+            BranchSpec("TUNNEL IMMERGÉ", (count * 0.41f).toInt(), (count * 0.54f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 34f, -10.5f),
+            BranchSpec("SAUT OCÉAN", (count * 0.62f).toInt(), (count * 0.73f).toInt(), 1, BranchKind.JUMP_RAMP, 50f, 14.5f),
             BranchSpec("COUPE PORT", (count * 0.80f).toInt(), (count * 0.91f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 44f, 0.5f)
         )
         TrackId.SOLAR_DESERT -> listOf(
-            BranchSpec("DUNES OFF-ROAD", (count * 0.03f).toInt(), (count * 0.13f).toInt(), 1, BranchKind.CANYON_CUT, 56f, 0f),
-            BranchSpec("VIADUC MESA", (count * 0.21f).toInt(), (count * 0.32f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 46f, 11.8f),
-            BranchSpec("SOUS-SOL BASE", (count * 0.41f).toInt(), (count * 0.54f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 36f, -10.2f),
-            BranchSpec("LIGNE MIRAGE", (count * 0.61f).toInt(), (count * 0.72f).toInt(), 1, BranchKind.SPLIT_HIGHWAY, 54f, 1.0f),
-            BranchSpec("SAUT SOLEIL", (count * 0.79f).toInt(), (count * 0.90f).toInt(), 1, BranchKind.JUMP_RAMP, 50f, 13.5f)
+            BranchSpec("DUNES OFF-ROAD", (count * 0.08f).toInt(), (count * 0.17f).toInt(), 1, BranchKind.CANYON_CUT, 56f, 0f),
+            BranchSpec("VIADUC MESA", (count * 0.24f).toInt(), (count * 0.34f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 46f, 11.8f),
+            BranchSpec("SOUS-SOL BASE", (count * 0.42f).toInt(), (count * 0.55f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 36f, -10.2f),
+            BranchSpec("LIGNE MIRAGE", (count * 0.62f).toInt(), (count * 0.73f).toInt(), 1, BranchKind.SPLIT_HIGHWAY, 54f, 1.0f),
+            BranchSpec("SAUT SOLEIL", (count * 0.80f).toInt(), (count * 0.90f).toInt(), 1, BranchKind.JUMP_RAMP, 50f, 13.5f)
         )
         TrackId.STORM_COAST -> listOf(
-            BranchSpec("DIGUE CÔTIÈRE", (count * 0.03f).toInt(), (count * 0.13f).toInt(), -1, BranchKind.CANYON_CUT, 48f, -1.5f),
-            BranchSpec("CRÊTE TEMPÊTE", (count * 0.20f).toInt(), (count * 0.31f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 46f, 12.0f),
-            BranchSpec("TUNNEL FALAISE", (count * 0.39f).toInt(), (count * 0.52f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 34f, -10.2f),
-            BranchSpec("CORNICHE MARINE", (count * 0.59f).toInt(), (count * 0.69f).toInt(), 1, BranchKind.SPLIT_HIGHWAY, 50f, 0.5f),
-            BranchSpec("SAUT PHARE", (count * 0.77f).toInt(), (count * 0.88f).toInt(), 1, BranchKind.JUMP_RAMP, 46f, 13.8f)
+            BranchSpec("DIGUE CÔTIÈRE", (count * 0.08f).toInt(), (count * 0.17f).toInt(), -1, BranchKind.CANYON_CUT, 48f, -1.5f),
+            BranchSpec("CRÊTE TEMPÊTE", (count * 0.23f).toInt(), (count * 0.33f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 46f, 12.0f),
+            BranchSpec("TUNNEL FALAISE", (count * 0.41f).toInt(), (count * 0.53f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 34f, -10.2f),
+            BranchSpec("CORNICHE MARINE", (count * 0.60f).toInt(), (count * 0.70f).toInt(), 1, BranchKind.SPLIT_HIGHWAY, 50f, 0.5f),
+            BranchSpec("SAUT PHARE", (count * 0.78f).toInt(), (count * 0.89f).toInt(), 1, BranchKind.JUMP_RAMP, 46f, 13.8f)
         )
         TrackId.SAKURA_PASS -> listOf(
-            BranchSpec("ALLÉE CERISIERS", (count * 0.03f).toInt(), (count * 0.13f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 48f, 0.5f),
-            BranchSpec("BELVÉDÈRE TORII", (count * 0.20f).toInt(), (count * 0.30f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 44f, 11.6f),
-            BranchSpec("SANCTUAIRE SOUS-SOL", (count * 0.39f).toInt(), (count * 0.52f).toInt(), 1, BranchKind.UNDERGROUND_TUNNEL, 36f, -10.4f),
-            BranchSpec("CHEMIN BAMBOUS", (count * 0.59f).toInt(), (count * 0.70f).toInt(), -1, BranchKind.CANYON_CUT, 50f, 0.2f),
-            BranchSpec("SAUT FUJI", (count * 0.77f).toInt(), (count * 0.88f).toInt(), 1, BranchKind.JUMP_RAMP, 46f, 13.2f)
+            BranchSpec("ALLÉE CERISIERS", (count * 0.08f).toInt(), (count * 0.17f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 48f, 0.5f),
+            BranchSpec("BELVÉDÈRE TORII", (count * 0.23f).toInt(), (count * 0.33f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 44f, 11.6f),
+            BranchSpec("SANCTUAIRE SOUS-SOL", (count * 0.41f).toInt(), (count * 0.53f).toInt(), 1, BranchKind.UNDERGROUND_TUNNEL, 36f, -10.4f),
+            BranchSpec("CHEMIN BAMBOUS", (count * 0.60f).toInt(), (count * 0.71f).toInt(), -1, BranchKind.CANYON_CUT, 50f, 0.2f),
+            BranchSpec("SAUT FUJI", (count * 0.78f).toInt(), (count * 0.89f).toInt(), 1, BranchKind.JUMP_RAMP, 46f, 13.2f)
         )
         TrackId.EMERALD_JUNGLE -> listOf(
-            BranchSpec("SENTIER BAMBOU", (count * 0.03f).toInt(), (count * 0.13f).toInt(), -1, BranchKind.CANYON_CUT, 50f, -1.2f),
-            BranchSpec("ARCHE MOUSSEUSE", (count * 0.20f).toInt(), (count * 0.31f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 48f, 12.2f),
-            BranchSpec("GROTTE CASCADE", (count * 0.39f).toInt(), (count * 0.52f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 38f, -10.6f),
-            BranchSpec("AUTOROUTE TEMPLE", (count * 0.59f).toInt(), (count * 0.70f).toInt(), 1, BranchKind.SPLIT_HIGHWAY, 52f, 1.0f),
-            BranchSpec("SAUT CANOPÉE", (count * 0.77f).toInt(), (count * 0.88f).toInt(), 1, BranchKind.JUMP_RAMP, 48f, 14.0f)
+            BranchSpec("SENTIER BAMBOU", (count * 0.08f).toInt(), (count * 0.17f).toInt(), -1, BranchKind.CANYON_CUT, 50f, -1.2f),
+            BranchSpec("ARCHE MOUSSEUSE", (count * 0.23f).toInt(), (count * 0.33f).toInt(), 1, BranchKind.ELEVATED_BYPASS, 48f, 12.2f),
+            BranchSpec("GROTTE CASCADE", (count * 0.41f).toInt(), (count * 0.53f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 38f, -10.6f),
+            BranchSpec("AUTOROUTE TEMPLE", (count * 0.60f).toInt(), (count * 0.71f).toInt(), 1, BranchKind.SPLIT_HIGHWAY, 52f, 1.0f),
+            BranchSpec("SAUT CANOPÉE", (count * 0.78f).toInt(), (count * 0.89f).toInt(), 1, BranchKind.JUMP_RAMP, 48f, 14.0f)
         )
     }
 
@@ -1007,12 +1007,12 @@ class TrackGeometry(val trackId: TrackId) {
             val bStart = br.samples[1]
             val bEnd = br.samples[(br.samples.size - 2).coerceAtLeast(1)]
             val bAccent = when (br.kind) {
-                BranchKind.UNDERGROUND_TUNNEL -> floatArrayOf(0.0f, 0.92f, 1.0f)  // bright cyan subterranean portal
-                BranchKind.ELEVATED_BYPASS -> floatArrayOf(1.0f, 0.72f, 0.08f)    // golden viaduct ramp
-                BranchKind.SHORTCUT_CHORD -> floatArrayOf(0.18f, 1.0f, 0.48f)     // crisp emerald shortcut fork
-                BranchKind.CANYON_CUT -> floatArrayOf(1.0f, 0.44f, 0.08f)         // dusty orange off-road cut
-                BranchKind.JUMP_RAMP -> floatArrayOf(0.28f, 0.74f, 1.0f)          // sky-blue arched launch ramp
-                BranchKind.SPLIT_HIGHWAY -> floatArrayOf(0.95f, 0.24f, 0.85f)     // magenta parallel highway
+                BranchKind.UNDERGROUND_TUNNEL -> floatArrayOf(0.86f, 0.92f, 0.98f) // crisp tunnel white-blue
+                BranchKind.ELEVATED_BYPASS -> floatArrayOf(0.95f, 0.74f, 0.22f)    // realistic highway amber
+                BranchKind.SHORTCUT_CHORD -> floatArrayOf(0.24f, 0.76f, 0.44f)     // highway green exit sign
+                BranchKind.CANYON_CUT -> floatArrayOf(0.90f, 0.56f, 0.22f)         // desert dusty amber
+                BranchKind.JUMP_RAMP -> floatArrayOf(0.94f, 0.68f, 0.18f)          // motorsport warning gold
+                BranchKind.SPLIT_HIGHWAY -> floatArrayOf(0.88f, 0.90f, 0.94f)      // crisp white expressway
             }
             val portalH = if (br.kind == BranchKind.UNDERGROUND_TUNNEL) 7.4f else 6.8f
             list.add(

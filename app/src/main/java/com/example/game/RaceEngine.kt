@@ -785,13 +785,11 @@ class RaceEngine(
 
             if (activeBranch != null) {
                 val bp = track.projectOntoBranch(activeBranch, r.worldX, r.worldZ)
-                val maxStep = (r.speedMs * dt * 1.18f + 0.5f).coerceAtLeast(0.5f)
-                val dsBr = (bp.s - r.branchS).coerceIn(-maxStep * 0.6f, maxStep)
                 r.branchS = bp.s
-                // Progress along main lap scales cleanly with the span this branch bypasses (clamped against teleports!)
-                val mainDelta = (dsBr / activeBranch.totalLength.coerceAtLeast(1f)) * activeBranch.mainSpanDist
-                r.totalDistance += mainDelta.coerceIn(-maxStep, maxStep * 1.25f)
-                r.lastTrackS = modDist(activeBranch.entryS + (bp.s / activeBranch.totalLength.coerceAtLeast(1f)) * activeBranch.mainSpanDist)
+                // Anchor totalDistance strictly to the exact projected track progress along this branch corridor (zero jump or drift!)
+                val branchMainS = branchMainProgressS(activeBranch, bp.s, r.worldX, r.worldZ)
+                r.totalDistance = syncTotalDistToTrackS(r.totalDistance, branchMainS)
+                r.lastTrackS = branchMainS
                 val clampedLatB = bp.lateralMeters.coerceIn(-activeBranch.roadHalfWidth + 1.15f, activeBranch.roadHalfWidth - 1.15f)
                 r.worldY = computeBranchSurfaceY(activeBranch, bp.s, clampedLatB)
                 r.worldPitchRad = computeBranchPitch(activeBranch, bp.s, clampedLatB)
@@ -823,12 +821,14 @@ class RaceEngine(
                     }
                 }
 
-                // Exit merge back onto main road!
+                // Exit merge back onto main road anchored to actual projected world position!
                 if (bp.s >= activeBranch.totalLength - 18f) {
                     r.activeBranchId = -1
                     r.branchS = 0f
                     r.aiWantsBranchId = -1
-                    r.lastTrackS = activeBranch.exitS
+                    val mergeProj = track.projectOntoTrack(r.worldX, r.worldZ, activeBranch.exitS)
+                    r.lastTrackS = mergeProj.s
+                    r.totalDistance = syncTotalDistToTrackS(r.totalDistance, mergeProj.s)
                     r.prevMainLatSign = activeBranch.sideSign.toFloat()
                     if (r.isPlayer) addFanBonus("RETOUR ROUTE", 60)
                 }
@@ -838,7 +838,8 @@ class RaceEngine(
                 var ds = proj.s - r.lastTrackS
                 if (ds < -track.totalLength * 0.5f) ds += track.totalLength
                 if (ds > track.totalLength * 0.5f) ds -= track.totalLength
-                r.totalDistance += ds
+                // Guard against start-line negative jitter resetting lap counts
+                r.totalDistance = (r.totalDistance + ds).coerceAtLeast(0f)
                 r.lastTrackS = proj.s
                 val effHalfW = track.roadHalfWidth * cos(proj.sample.bank).coerceAtLeast(0.75f)
                 val clampedLatM = proj.lateralMeters.coerceIn(-effHalfW, effHalfW)
@@ -861,6 +862,10 @@ class RaceEngine(
                         if (bp.s < matchBranch.totalLength * 0.45f) {
                             r.activeBranchId = matchBranch.id
                             r.branchS = bp.s
+                            // Sync totalDistance seamlessly at entry using projected main corridor so ranking NEVER jumps ahead!
+                            val branchMainS = branchMainProgressS(matchBranch, bp.s, r.worldX, r.worldZ)
+                            r.totalDistance = syncTotalDistToTrackS(r.totalDistance, branchMainS)
+                            r.lastTrackS = branchMainS
                             r.worldY = computeBranchSurfaceY(matchBranch, bp.s, bp.lateralMeters.coerceIn(-matchBranch.roadHalfWidth + 1.15f, matchBranch.roadHalfWidth - 1.15f))
                             if (r.isPlayer) {
                                 val label = when (matchBranch.kind) {
@@ -1485,21 +1490,40 @@ class RaceEngine(
             findStrictlyAlignedTarget(source, forward = true, maxDist = 160f, maxLatDiff = 0.48f)
         }
 
+    private fun branchMainProgressS(branch: BranchRoute, branchS: Float, worldX: Float, worldZ: Float): Float {
+        val frac = (branchS / branch.totalLength.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        val estMainS = modDist(branch.entryS - 18f + frac * (branch.mainSpanDist + 36f))
+        return track.projectOntoTrack(worldX, worldZ, estMainS).s
+    }
+
+    private fun syncTotalDistToTrackS(currentTotalDist: Float, targetTrackS: Float): Float {
+        val len = track.totalLength.coerceAtLeast(1f)
+        val curMod = modDist(currentTotalDist)
+        var delta = targetTrackS - curMod
+        if (delta < -len * 0.5f) delta += len
+        if (delta > len * 0.5f) delta -= len
+        return (currentTotalDist + delta).coerceAtLeast(0f)
+    }
+
     fun computePosition(target: RacerEntity): Int = synchronized(stateLock) {
         1 + racers.count { other ->
             if (other.id == target.id) false
             else if (target.finished && other.finished) {
                 other.finishTimeMs in 1 until target.finishTimeMs
             } else {
-                other.totalDistance > target.totalDistance + 0.35f
+                // Use exact synchronized progress distance (with tight 0.15m tie threshold so a car visually ahead ALWAYS ranks ahead!)
+                other.totalDistance > target.totalDistance + 0.15f
             }
         }
     }
 
     fun snapshot(): RaceHudSnapshot = synchronized(stateLock) {
-        val threat = mines.any { it.ownerId != player.id && it.totalDist > player.totalDistance && it.totalDist - player.totalDistance < 48f } ||
-            projectiles.any { it.ownerId != player.id && abs(it.totalDist - player.totalDistance) < 62f } ||
-            racers.any { !it.isPlayer && !it.finished && it.wreckTimer <= 0f && it.aiSlots.isNotEmpty() && (player.totalDistance - it.totalDistance) in 2f..52f }
+        val threat = mines.any { it.ownerId != player.id && it.totalDist > player.totalDistance + 2f && it.totalDist - player.totalDistance < 44f } ||
+            projectiles.any { it.ownerId != player.id && abs(it.totalDist - player.totalDistance) < 52f && abs(it.lateral - player.lateral) < 0.55f } ||
+            racers.any {
+                !it.isPlayer && !it.finished && it.wreckTimer <= 0f && it.aiSlots.isNotEmpty() &&
+                    (player.totalDistance - it.totalDistance) in 6f..42f && abs(it.lateral - player.lateral) < 0.45f
+            }
         val minimap = racers.map { r ->
             val ratio = (modDist(r.totalDistance) / track.totalLength)
             val idx = (ratio * (track.minimapPoints.size - 1)).toInt().coerceIn(0, track.minimapPoints.lastIndex)

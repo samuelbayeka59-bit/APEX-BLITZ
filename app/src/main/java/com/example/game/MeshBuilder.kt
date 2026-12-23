@@ -337,43 +337,69 @@ object MeshBuilder {
                 )
             }
 
-            // Start / Finish checkered grid line
+            // Crisp realistic Start / Finish checkered strip (thin 2-row racing grid, zero blinding blocks!)
             if (i == 0) {
-                val cells = 12
+                val cells = 16
                 val cw = (hw * 2f) / cells
-                for (c in 0 until cells) {
-                    val x0 = -hw + c * cw
-                    val x1 = x0 + cw
-                    val white = c % 2 == 0
-                    val cr = if (white) 0.92f else 0.08f
-                    val cg = if (white) 0.92f else 0.08f
-                    val cb = if (white) 0.95f else 0.10f
-                    acc.quad(
-                        a.pos + a.right * x0 + a.up * 0.04f,
-                        a.pos + a.right * x1 + a.up * 0.04f,
-                        b.pos + b.right * x1 + b.up * 0.04f,
-                        b.pos + b.right * x0 + b.up * 0.04f,
-                        cr, cg, cb, 1f, emissive = if (white) 0.12f else 0f, customNormal = a.up
-                    )
+                val midPos = (a.pos + b.pos) * 0.5f
+                val midRight = (a.right + b.right).normalized()
+                val midFwd = (b.pos - a.pos).normalized()
+                val rowDepth = 0.72f
+                for (row in 0..1) {
+                    val f0 = row * rowDepth
+                    val f1 = f0 + rowDepth
+                    for (c in 0 until cells) {
+                        val x0 = -hw + c * cw
+                        val x1 = x0 + cw
+                        val white = (c + row) % 2 == 0
+                        val cr = if (white) 0.86f else 0.10f
+                        val cg = if (white) 0.87f else 0.11f
+                        val cb = if (white) 0.89f else 0.12f
+                        acc.quad(
+                            a.pos + a.right * x0 + midFwd * f0 + a.up * 0.035f,
+                            a.pos + a.right * x1 + midFwd * f0 + a.up * 0.035f,
+                            a.pos + midRight * x1 + midFwd * f1 + a.up * 0.035f,
+                            a.pos + midRight * x0 + midFwd * f1 + a.up * 0.035f,
+                            cr, cg, cb, 1f, emissive = 0.02f, customNormal = a.up
+                        )
+                    }
                 }
+                // Crisp white start box line just behind checkered strip
+                acc.quad(
+                    midPos - midRight * (hw - 0.5f) - midFwd * 0.4f + a.up * 0.03f,
+                    midPos + midRight * (hw - 0.5f) - midFwd * 0.4f + a.up * 0.03f,
+                    midPos + midRight * (hw - 0.5f) - midFwd * 0.12f + a.up * 0.03f,
+                    midPos - midRight * (hw - 0.5f) - midFwd * 0.12f + a.up * 0.03f,
+                    0.88f, 0.89f, 0.91f, 1f, emissive = 0.03f, customNormal = a.up
+                )
             }
 
-            // Realistic concrete jersey barrier + steel W-beam guardrail + apex red/white racing curbs!
-            val railH = if (a.onBridge) 1.28f else 0.96f
+            // Realistic galvanized steel W-beam highway guardrail + concrete base + posts (matches ref screenshots!)
+            val railH = if (a.onBridge) 1.24f else 0.94f
             val curbW = 0.78f
             val isCorner = kotlin.math.abs(a.curvature) > 0.22f
             val stripeWhite = (i % 2 == 0)
 
-            // Concrete barriers (open on shortcut bypass side or dramatic cliffside ravine!)
+            // Guardrails (open ONLY at shortcut exit mouth or cliffside ravine)
             val openLeft = (a.shortcutSide == -1) || (a.ravineSide == -1)
             val openRight = (a.shortcutSide == 1) || (a.ravineSide == 1)
             if (!openLeft) {
-                acc.quad(aL, aL + a.up * railH, bL + b.up * railH, bL, concrete[0], concrete[1], concrete[2], 1f, 0f, a.right)
-                acc.quad(aL - a.right * 0.35f + a.up * railH, aL + a.up * railH, bL + b.up * railH, bL - b.right * 0.35f + b.up * railH, steelPost[0], steelPost[1], steelPost[2], 1f, -0.2f, a.up)
+                // Concrete lower plinth
+                acc.quad(aL, aL + a.up * 0.36f, bL + b.up * 0.36f, bL, concrete[0], concrete[1], concrete[2], 1f, -1.25f, a.right)
+                // Upper galvanized steel W-beam rail
+                acc.quad(aL + a.up * 0.46f, aL + a.up * railH, bL + b.up * railH, bL + b.up * 0.46f, steelPost[0], steelPost[1], steelPost[2], 1f, -1.04f, a.right)
+                acc.quad(aL - a.right * 0.26f + a.up * railH, aL + a.up * railH, bL + b.up * railH, bL - b.right * 0.26f + b.up * railH, steelPost[0] * 1.08f, steelPost[1] * 1.08f, steelPost[2] * 1.08f, 1f, -1.04f, a.up)
+                if (i % 2 == 0) {
+                    addOrientedBox(acc, aL - a.right * 0.14f + a.up * (railH * 0.5f), a.right, a.forward, 0.16f, railH, 0.18f, floatArrayOf(0.32f, 0.34f, 0.38f), -1.04f)
+                }
             }
             if (!openRight) {
-                acc.quad(aR, bR, bR + b.up * railH, aR + a.up * railH, concrete[0], concrete[1], concrete[2], 1f, 0f, a.right * -1f)
-                acc.quad(aR + a.up * railH, aR + a.right * 0.35f + a.up * railH, bR + b.right * 0.35f + b.up * railH, bR + b.up * railH, steelPost[0], steelPost[1], steelPost[2], 1f, -0.2f, a.up)
+                acc.quad(aR, bR, bR + b.up * 0.36f, aR + a.up * 0.36f, concrete[0], concrete[1], concrete[2], 1f, -1.25f, a.right * -1f)
+                acc.quad(aR + a.up * 0.46f, bR + b.up * 0.46f, bR + b.up * railH, aR + a.up * railH, steelPost[0], steelPost[1], steelPost[2], 1f, -1.04f, a.right * -1f)
+                acc.quad(aR + a.up * railH, aR + a.right * 0.26f + a.up * railH, bR + b.right * 0.26f + b.up * railH, bR + b.up * railH, steelPost[0] * 1.08f, steelPost[1] * 1.08f, steelPost[2] * 1.08f, 1f, -1.04f, a.up)
+                if (i % 2 == 0) {
+                    addOrientedBox(acc, aR + a.right * 0.14f + a.up * (railH * 0.5f), a.right, a.forward, 0.16f, railH, 0.18f, floatArrayOf(0.32f, 0.34f, 0.38f), -1.04f)
+                }
             }
 
             // Raised double-road median divider splitting the highway into twin carriageways (matches solid collision!)
@@ -397,18 +423,17 @@ object MeshBuilder {
                 }
             }
 
-            // Glowing directional fork threshold markers ONLY at real BranchRoute entry/exit mouths
-            if (a.shortcutSide != 0) {
+            // Realistic dashed white/amber highway exit striping at fork mouths (ZERO blinding cyan/green blocks!)
+            if (a.shortcutSide != 0 && i % 2 == 0) {
                 val sSign = a.shortcutSide.toFloat()
-                val seamCol = if (i % 2 == 0) floatArrayOf(0.0f, 0.95f, 1.0f) else floatArrayOf(0.18f, 1.0f, 0.50f)
-                val seamIn = sSign * (hw - 0.35f)
-                val seamOut = sSign * (hw + 0.35f)
+                val seamIn = sSign * (hw - 0.50f)
+                val seamOut = sSign * (hw - 0.14f)
                 acc.quad(
-                    a.pos + a.right * seamIn + a.up * 0.04f,
-                    a.pos + a.right * seamOut + a.up * 0.04f,
-                    b.pos + b.right * seamOut + b.up * 0.04f,
-                    b.pos + b.right * seamIn + b.up * 0.04f,
-                    seamCol[0], seamCol[1], seamCol[2], 1f, emissive = 0.96f, customNormal = a.up
+                    a.pos + a.right * seamIn + a.up * 0.03f,
+                    a.pos + a.right * seamOut + a.up * 0.03f,
+                    b.pos + b.right * seamOut + b.up * 0.03f,
+                    b.pos + b.right * seamIn + b.up * 0.03f,
+                    0.92f, 0.74f, 0.24f, 1f, emissive = 0.08f, customNormal = a.up
                 )
             }
 
@@ -462,26 +487,28 @@ object MeshBuilder {
                 acc.quad(aR, aR - a.up * deckDepth, bR - b.up * deckDepth, bR, 0.18f, 0.21f, 0.26f, 1f, -1.04f, a.right)
                 acc.quad(aR - a.up * deckDepth, aL - a.up * deckDepth, bL - b.up * deckDepth, bR - b.up * deckDepth, 0.12f, 0.14f, 0.19f, 1f, -1.04f, a.up * -1f)
             } else if (!a.inTunnel) {
-                // Wider urban concrete sidewalk & outer terrain apron (skip covering mouth where branch forks away!)
+                // Continuous ground/shoulder skirt (NEVER skip apron near branch mouths — eliminates sky-blue gaps!)
                 val swW = 3.8f
-                val apronW = 34f
+                val apronW = 72f
                 val swCol = floatArrayOf(0.24f, 0.25f, 0.28f)
+                val leftDrop = if (a.shortcutSide == -1) -0.55f else -0.35f
+                val rightDrop = if (a.shortcutSide == 1) -0.55f else -0.35f
                 if (a.shortcutSide != -1) {
-                    acc.quad(aL - a.right * swW + a.up * 0.12f, aL + a.up * 0.12f, bL + a.up * 0.12f, bL - b.right * swW + a.up * 0.12f, swCol[0], swCol[1], swCol[2], 1f, -1.25f, customNormal = a.up)
-                    acc.quad(
-                        aL - a.right * (swW + apronW) - a.up * 0.35f, aL - a.right * swW - a.up * 0.35f,
-                        bL - b.right * swW - b.up * 0.35f, bL - b.right * (swW + apronW) - b.up * 0.35f,
-                        apronCol[0], apronCol[1], apronCol[2], 1f, -1.28f, customNormal = a.up
-                    )
+                    acc.quad(aL - a.right * swW + a.up * 0.12f, aL + a.up * 0.12f, bL + b.up * 0.12f, bL - b.right * swW + a.up * 0.12f, swCol[0], swCol[1], swCol[2], 1f, -1.25f, customNormal = a.up)
                 }
+                acc.quad(
+                    aL - a.right * (swW + apronW) + a.up * leftDrop, aL - a.right * (if (a.shortcutSide == -1) 0f else swW) + a.up * leftDrop,
+                    bL - b.right * (if (a.shortcutSide == -1) 0f else swW) + b.up * leftDrop, bL - b.right * (swW + apronW) + b.up * leftDrop,
+                    apronCol[0], apronCol[1], apronCol[2], 1f, -1.28f, customNormal = a.up
+                )
                 if (a.shortcutSide != 1) {
-                    acc.quad(aR + a.up * 0.12f, aR + a.right * swW + a.up * 0.12f, bR + b.right * swW + a.up * 0.12f, bR + a.up * 0.12f, swCol[0], swCol[1], swCol[2], 1f, -1.25f, customNormal = a.up)
-                    acc.quad(
-                        aR + a.right * swW - a.up * 0.35f, aR + a.right * (swW + apronW) - a.up * 0.35f,
-                        bR + b.right * (swW + apronW) - b.up * 0.35f, bR + b.right * swW - b.up * 0.35f,
-                        apronCol[0], apronCol[1], apronCol[2], 1f, -1.28f, customNormal = a.up
-                    )
+                    acc.quad(aR + a.up * 0.12f, aR + a.right * swW + a.up * 0.12f, bR + b.right * swW + b.up * 0.12f, bR + a.up * 0.12f, swCol[0], swCol[1], swCol[2], 1f, -1.25f, customNormal = a.up)
                 }
+                acc.quad(
+                    aR + a.right * (if (a.shortcutSide == 1) 0f else swW) + a.up * rightDrop, aR + a.right * (swW + apronW) + a.up * rightDrop,
+                    bR + b.right * (swW + apronW) + b.up * rightDrop, bR + b.right * (if (a.shortcutSide == 1) 0f else swW) + b.up * rightDrop,
+                    apronCol[0], apronCol[1], apronCol[2], 1f, -1.28f, customNormal = a.up
+                )
             }
         }
 
@@ -490,28 +517,30 @@ object MeshBuilder {
             val bPts = br.samples
             val bhw = br.roadHalfWidth
             val bCol = when (br.kind) {
-                BranchKind.UNDERGROUND_TUNNEL -> floatArrayOf(0.09f, 0.11f, 0.15f)
-                BranchKind.ELEVATED_BYPASS -> floatArrayOf(0.12f, 0.13f, 0.16f)
-                BranchKind.SHORTCUT_CHORD -> floatArrayOf(0.10f, 0.12f, 0.15f)
-                BranchKind.CANYON_CUT -> floatArrayOf(0.46f, 0.30f, 0.18f)
-                BranchKind.JUMP_RAMP -> floatArrayOf(0.14f, 0.20f, 0.28f)
-                BranchKind.SPLIT_HIGHWAY -> floatArrayOf(0.12f, 0.13f, 0.17f)
+                BranchKind.UNDERGROUND_TUNNEL -> floatArrayOf(0.16f, 0.17f, 0.19f)
+                BranchKind.ELEVATED_BYPASS -> floatArrayOf(0.21f, 0.22f, 0.24f)
+                BranchKind.SHORTCUT_CHORD -> floatArrayOf(0.19f, 0.20f, 0.22f)
+                BranchKind.CANYON_CUT -> floatArrayOf(0.54f, 0.34f, 0.21f)
+                BranchKind.JUMP_RAMP -> floatArrayOf(0.22f, 0.24f, 0.27f)
+                BranchKind.SPLIT_HIGHWAY -> floatArrayOf(0.18f, 0.19f, 0.21f)
             }
-            val bAccent = when (br.kind) {
-                BranchKind.UNDERGROUND_TUNNEL -> floatArrayOf(0.0f, 0.92f, 1.0f)
-                BranchKind.ELEVATED_BYPASS -> floatArrayOf(1.0f, 0.72f, 0.08f)
-                BranchKind.SHORTCUT_CHORD -> floatArrayOf(0.18f, 1.0f, 0.48f)
-                BranchKind.CANYON_CUT -> floatArrayOf(1.0f, 0.44f, 0.08f)
-                BranchKind.JUMP_RAMP -> floatArrayOf(0.28f, 0.74f, 1.0f)
-                BranchKind.SPLIT_HIGHWAY -> floatArrayOf(0.95f, 0.24f, 0.85f)
+            val bCenterCol = when (br.kind) {
+                BranchKind.CANYON_CUT -> floatArrayOf(0.76f, 0.56f, 0.34f)
+                BranchKind.SPLIT_HIGHWAY, BranchKind.ELEVATED_BYPASS -> floatArrayOf(0.84f, 0.66f, 0.22f)
+                BranchKind.JUMP_RAMP -> floatArrayOf(0.90f, 0.68f, 0.18f)
+                else -> floatArrayOf(0.82f, 0.84f, 0.86f)
+            }
+            val bEdgeCol = when (br.kind) {
+                BranchKind.CANYON_CUT -> floatArrayOf(0.66f, 0.44f, 0.26f)
+                else -> floatArrayOf(0.82f, 0.84f, 0.86f)
             }
             val bWallCol = when (br.kind) {
-                BranchKind.CANYON_CUT -> floatArrayOf(0.44f, 0.28f, 0.16f)
-                BranchKind.SPLIT_HIGHWAY -> floatArrayOf(0.56f, 0.60f, 0.68f)
-                BranchKind.JUMP_RAMP -> floatArrayOf(0.26f, 0.36f, 0.48f)
-                else -> floatArrayOf(0.30f, 0.32f, 0.36f)
+                BranchKind.CANYON_CUT -> floatArrayOf(0.48f, 0.30f, 0.18f)
+                BranchKind.SPLIT_HIGHWAY, BranchKind.ELEVATED_BYPASS -> floatArrayOf(0.54f, 0.58f, 0.64f)
+                BranchKind.JUMP_RAMP -> floatArrayOf(0.46f, 0.50f, 0.56f)
+                else -> floatArrayOf(0.48f, 0.50f, 0.54f)
             }
-            val bRoadEmissive = if (br.kind == BranchKind.CANYON_CUT) -0.10f else -0.36f
+            val bRoadEmissive = if (br.kind == BranchKind.CANYON_CUT) -1.28f else -0.32f
             for (k in 0 until bPts.size - 1) {
                 val a = bPts[k]
                 val b = bPts[k + 1]
@@ -521,36 +550,44 @@ object MeshBuilder {
                 val bR = b.pos + b.right * bhw
                 acc.quad(aL, aR, bR, bL, bCol[0], bCol[1], bCol[2], 1f, emissive = bRoadEmissive, customNormal = a.up)
 
-                // Crisp branch lane centerline dashes + edge neon guidance stripes
+                // Realistic asphalt shoulder lines + centerline dashes (NO glowing neon cartoon edges!)
                 if (k % 2 == 0) {
-                    val centerW = if (br.kind == BranchKind.JUMP_RAMP) 0.42f else 0.12f
+                    val centerW = if (br.kind == BranchKind.JUMP_RAMP) 0.24f else 0.09f
                     acc.quad(
-                        a.pos - a.right * centerW + a.up * 0.03f, a.pos + a.right * centerW + a.up * 0.03f,
-                        b.pos + b.right * centerW + b.up * 0.03f, b.pos - b.right * centerW + b.up * 0.03f,
-                        bAccent[0], bAccent[1], bAccent[2], 1f, emissive = 0.85f, customNormal = a.up
+                        a.pos - a.right * centerW + a.up * 0.025f, a.pos + a.right * centerW + a.up * 0.025f,
+                        b.pos + b.right * centerW + b.up * 0.025f, b.pos - b.right * centerW + b.up * 0.025f,
+                        bCenterCol[0], bCenterCol[1], bCenterCol[2], 1f, emissive = 0.04f, customNormal = a.up
                     )
                 }
-                val edgeStripe = if (br.kind == BranchKind.JUMP_RAMP) 0.34f else 0.24f
-                acc.quad(aL + a.up * 0.04f, aL + a.right * edgeStripe + a.up * 0.04f, bL + b.right * edgeStripe + b.up * 0.04f, bL + b.up * 0.04f, bAccent[0], bAccent[1], bAccent[2], 1f, 0.90f, a.up)
-                acc.quad(aR - a.right * edgeStripe + a.up * 0.04f, aR + a.up * 0.04f, bR + b.up * 0.04f, bR - b.right * edgeStripe + b.up * 0.04f, bAccent[0], bAccent[1], bAccent[2], 1f, 0.90f, a.up)
+                val edgeStripe = 0.16f
+                acc.quad(aL + a.right * 0.26f + a.up * 0.025f, aL + a.right * (0.26f + edgeStripe) + a.up * 0.025f, bL + b.right * (0.26f + edgeStripe) + b.up * 0.025f, bL + b.right * 0.26f + b.up * 0.025f, bEdgeCol[0], bEdgeCol[1], bEdgeCol[2], 1f, 0.04f, a.up)
+                acc.quad(aR - a.right * (0.26f + edgeStripe) + a.up * 0.025f, aR - a.right * 0.26f + a.up * 0.025f, bR - b.right * 0.26f + b.up * 0.025f, bR - b.right * (0.26f + edgeStripe) + b.up * 0.025f, bEdgeCol[0], bEdgeCol[1], bEdgeCol[2], 1f, 0.04f, a.up)
 
-                // Solid side jersey barriers / gravel berms / steel guardrails (keep entry & exit inner side open for smooth merge!)
+                // Continuous earthy embankment under ground-level branches so there is ZERO floating seam or void!
                 val bFrac = k.toFloat() / (bPts.size - 1).coerceAtLeast(1)
+                if (br.kind != BranchKind.ELEVATED_BYPASS && br.kind != BranchKind.UNDERGROUND_TUNNEL && br.kind != BranchKind.JUMP_RAMP) {
+                    val skirtW = 14f
+                    acc.quad(aL - a.right * skirtW - a.up * 0.35f, aL - a.up * 0.15f, bL - b.up * 0.15f, bL - b.right * skirtW - b.up * 0.35f, apronCol[0], apronCol[1], apronCol[2], 1f, -1.28f, a.up)
+                    acc.quad(aR - a.up * 0.15f, aR + a.right * skirtW - a.up * 0.35f, bR + b.right * skirtW - b.up * 0.35f, bR - b.up * 0.15f, apronCol[0], apronCol[1], apronCol[2], 1f, -1.28f, a.up)
+                }
+
+                // Galvanized steel guardrails / earthen berms (keep entry & exit inner side open for smooth merge!)
                 val openInner = (bFrac < 0.14f || bFrac > 0.86f)
-                val wallH = if (br.kind == BranchKind.CANYON_CUT) 0.72f else if (br.kind == BranchKind.SPLIT_HIGHWAY) 0.92f else 1.05f
+                val wallH = if (br.kind == BranchKind.CANYON_CUT) 0.68f else 0.94f
+                val wallEmissive = if (br.kind == BranchKind.CANYON_CUT) -1.28f else -1.04f
                 val drawLeft = !(openInner && br.sideSign > 0)
                 val drawRight = !(openInner && br.sideSign < 0)
                 if (drawLeft) {
-                    acc.quad(aL, aL + a.up * wallH, bL + b.up * wallH, bL, bWallCol[0], bWallCol[1], bWallCol[2], 1f, -1.25f, a.right)
+                    acc.quad(aL, aL + a.up * wallH, bL + b.up * wallH, bL, bWallCol[0], bWallCol[1], bWallCol[2], 1f, wallEmissive, a.right)
                 }
                 if (drawRight) {
-                    acc.quad(aR, bR, bR + b.up * wallH, aR + a.up * wallH, bWallCol[0], bWallCol[1], bWallCol[2], 1f, -1.25f, a.right * -1f)
+                    acc.quad(aR, bR, bR + b.up * wallH, aR + a.up * wallH, bWallCol[0], bWallCol[1], bWallCol[2], 1f, wallEmissive, a.right * -1f)
                 }
 
                 // Elevated bypass / jump ramp deck underside + piers descending to terrain
                 if ((br.kind == BranchKind.ELEVATED_BYPASS || br.kind == BranchKind.JUMP_RAMP) && bFrac in 0.10f..0.90f) {
                     val dH = if (br.kind == BranchKind.JUMP_RAMP) 1.05f else 1.35f
-                    val underCol = if (br.kind == BranchKind.JUMP_RAMP) floatArrayOf(0.18f, 0.28f, 0.42f) else floatArrayOf(0.22f, 0.24f, 0.28f)
+                    val underCol = floatArrayOf(0.28f, 0.30f, 0.34f)
                     acc.quad(aL - a.up * dH, aL, bL, bL - b.up * dH, underCol[0], underCol[1], underCol[2], 1f, -1.25f, a.right * -1f)
                     acc.quad(aR, aR - a.up * dH, bR - b.up * dH, bR, underCol[0], underCol[1], underCol[2], 1f, -1.25f, a.right)
                     acc.quad(aR - a.up * dH, aL - a.up * dH, bL - b.up * dH, bR - b.up * dH, underCol[0] * 0.65f, underCol[1] * 0.65f, underCol[2] * 0.72f, 1f, -1.25f, a.up * -1f)
@@ -818,22 +855,36 @@ object MeshBuilder {
             }
         }
 
-        // --- OCEAN / WATER PLANE UNDER BRIDGES ---
-        if (track.trackId.hasBridge) {
-            val wy = track.waterLevelY
-            val wCol = when (track.trackId) {
-                TrackId.SKY_BRIDGE -> floatArrayOf(0.06f, 0.32f, 0.58f)
-                TrackId.SOLAR_DESERT -> floatArrayOf(0.10f, 0.42f, 0.56f)
-                TrackId.STORM_COAST -> floatArrayOf(0.06f, 0.14f, 0.24f)
-                else -> floatArrayOf(0.04f, 0.12f, 0.26f)
+        // --- OCEAN WATER FOR COASTAL/BRIDGE TRACKS OR NATURAL BIOME GROUND FOR LAND TRACKS ---
+        val isOceanTrack = track.trackId == TrackId.SKY_BRIDGE ||
+            track.trackId == TrackId.STORM_COAST ||
+            track.trackId == TrackId.MIDNIGHT_DOCKS ||
+            track.trackId == TrackId.EMERALD_JUNGLE
+        val floorY = track.waterLevelY
+        val floorCol = if (isOceanTrack) {
+            when (track.trackId) {
+                TrackId.SKY_BRIDGE -> floatArrayOf(0.08f, 0.28f, 0.48f)
+                TrackId.STORM_COAST -> floatArrayOf(0.06f, 0.14f, 0.22f)
+                TrackId.EMERALD_JUNGLE -> floatArrayOf(0.09f, 0.24f, 0.18f)
+                else -> floatArrayOf(0.06f, 0.13f, 0.24f)
             }
-            val span = 6500f
-            acc.quad(
-                Vec3(-span, wy, -span), Vec3(span, wy, -span),
-                Vec3(span, wy, span), Vec3(-span, wy, span),
-                wCol[0], wCol[1], wCol[2], 0.94f, emissive = -0.42f, customNormal = Vec3(0f, 1f, 0f)
-            )
+        } else {
+            when (track.trackId) {
+                TrackId.SOLAR_DESERT -> floatArrayOf(0.64f, 0.44f, 0.29f)   // warm golden desert basin
+                TrackId.CANYON_RUN -> floatArrayOf(0.56f, 0.34f, 0.22f)     // red-rock canyon floor
+                TrackId.REDLINE_GORGE -> floatArrayOf(0.76f, 0.81f, 0.88f)  // alpine snowfield
+                TrackId.SAKURA_PASS -> floatArrayOf(0.28f, 0.27f, 0.24f)    // misty mountain valley
+                TrackId.METRO_TUNNEL -> floatArrayOf(0.16f, 0.17f, 0.20f)   // urban foundation
+                else -> floatArrayOf(0.19f, 0.25f, 0.20f)                   // coastal park/hills
+            }
         }
+        val span = 6500f
+        acc.quad(
+            Vec3(-span, floorY, -span), Vec3(span, floorY, -span),
+            Vec3(span, floorY, span), Vec3(-span, floorY, span),
+            floorCol[0], floorCol[1], floorCol[2], if (isOceanTrack) 0.94f else 1f,
+            emissive = if (isOceanTrack) -0.42f else -1.28f, customNormal = Vec3(0f, 1f, 0f)
+        )
 
         return acc.build()
     }
@@ -1038,15 +1089,16 @@ object MeshBuilder {
                     addOrientedBox(acc, base + Vec3(0f, prop.height * 0.28f, 0f), right, forward, prop.width + 0.20f, 0.65f, prop.depth * 0.38f, prop.accentRgb, 0.48f)
                 }
                 17 -> {
-                    // Clean Highway EXIT / Fork Portal Arch framing EVERY real diverging BranchRoute!
+                    // Realistic dark-steel highway EXIT / Fork Gantry Sign framing EVERY diverging BranchRoute!
                     val half = prop.width * 0.5f
                     val h = prop.height
-                    addOrientedBox(acc, base - right * half + Vec3(0f, h * 0.5f, 0f), right, forward, 0.85f, h, 0.95f, floatArrayOf(0.58f, 0.62f, 0.68f), -1.04f)
-                    addOrientedBox(acc, base + right * half + Vec3(0f, h * 0.5f, 0f), right, forward, 0.85f, h, 0.95f, floatArrayOf(0.58f, 0.62f, 0.68f), -1.04f)
-                    addOrientedBox(acc, base + Vec3(0f, h, 0f), right, forward, prop.width + 1.4f, 1.85f, prop.depth, floatArrayOf(0.08f, 0.44f, 0.28f), -0.1f)
-                    addOrientedBox(acc, base + Vec3(0f, h + 0.06f, 0f), right, forward, prop.width * 0.88f, 0.85f, prop.depth + 0.14f, prop.accentRgb, 0.92f)
-                    addOrientedBox(acc, base - right * half + Vec3(0f, h * 0.5f, 0f), right, forward, 0.28f, h * 0.82f, 1.08f, prop.accentRgb, 0.95f)
-                    addOrientedBox(acc, base + right * half + Vec3(0f, h * 0.5f, 0f), right, forward, 0.28f, h * 0.82f, 1.08f, prop.accentRgb, 0.95f)
+                    val steelG = floatArrayOf(0.30f, 0.33f, 0.38f)
+                    addOrientedBox(acc, base - right * half + Vec3(0f, h * 0.5f, 0f), right, forward, 0.65f, h, 0.72f, steelG, -1.04f)
+                    addOrientedBox(acc, base + right * half + Vec3(0f, h * 0.5f, 0f), right, forward, 0.65f, h, 0.72f, steelG, -1.04f)
+                    addOrientedBox(acc, base + Vec3(0f, h, 0f), right, forward, prop.width + 1.1f, 1.65f, prop.depth * 0.78f, floatArrayOf(0.10f, 0.28f, 0.20f), -0.15f)
+                    // Clean slim overhead accent strip (matches authentic highway signage, zero neon box glare!)
+                    addOrientedBox(acc, base + Vec3(0f, h - 0.56f, 0f), right, forward, prop.width * 0.90f, 0.26f, prop.depth * 0.84f, prop.accentRgb, 0.28f)
+                    addOrientedBox(acc, base + Vec3(0f, h + 0.16f, 0f), right, forward, prop.width * 0.72f, 0.42f, prop.depth * 0.84f, floatArrayOf(0.90f, 0.92f, 0.94f), 0.12f)
                 }
                 18 -> {
                     // Sleek modern white Wind Turbine tower + rotor blades

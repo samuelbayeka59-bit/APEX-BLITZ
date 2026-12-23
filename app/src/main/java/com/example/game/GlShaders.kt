@@ -183,20 +183,26 @@ object GlShaders {
                     vec3 rimGlow = envRefl * (0.14 + 0.52 * fresnel) * mix(vec3(0.55) + richBase * 0.55, vec3(1.0), 0.48);
                     lit = deepTint + clearCoat + rimGlow;
                 } else if (isWetAsphalt) {
-                    // Crisp realistic multi-lane highway asphalt with micro-aggregate & soft longitudinal tire tracks
-                    float grain = (hash21(floor(vWorldPos.xz * 2.8)) - 0.5) * 0.075;
-                    float fine = (hash21(floor(vWorldPos.xz * 9.0)) - 0.5) * 0.04;
-                    float sheen = smoothstep(0.42, 0.86, sin(vWorldPos.x * 0.09) * cos(vWorldPos.z * 0.07) * 0.5 + 0.5);
-                    float wetStrength = clamp((-vEmissive - 0.22) * 3.0, 0.16, 0.78);
-                    float gloss = mix(0.14, 0.52 * wetStrength, sheen);
-                    float specBroad = pow(max(dot(n, h), 0.0), 20.0);
-                    float specTight = pow(max(dot(n, h), 0.0), 76.0);
-                    float fresnel = pow(1.0 - ndotv, 3.0);
-                    float lampPool = pow(max(cos(vWorldPos.z * 0.09 + vWorldPos.x * 0.05), 0.0), 8.0) * 0.16 * (1.0 - isDay * 0.82);
-                    vec3 roadBase = clamp(base + grain + fine, 0.05, 0.92);
-                    lit = roadBase * (skyTint * 0.96 + uLightColor * diff * 0.98 + uLightColor * diffBack * 0.36 + vec3(0.96, 0.96, 1.0) * lampPool)
-                        + uLightColor * (specBroad * 0.14 + specTight * 0.34) * gloss
-                        + envRefl * fresnel * 0.24 * gloss;
+                    // Crisp realistic multi-lane highway asphalt with stone micro-aggregate & weathered tire-wear tracks
+                    float grain = (hash21(floor(vWorldPos.xz * 3.6)) - 0.5) * 0.085;
+                    float fine = (hash21(floor(vWorldPos.xz * 12.5)) - 0.5) * 0.052;
+                    float grit = (hash21(floor(vWorldPos.xz * 26.0)) - 0.5) * 0.025;
+                    float laneBand = sin(vWorldPos.x * 0.52 + cos(vWorldPos.z * 0.04) * 0.8);
+                    float tireTrack = smoothstep(0.35, 0.92, abs(laneBand)) * 0.055;
+                    float sheen = smoothstep(0.38, 0.84, sin(vWorldPos.x * 0.085) * cos(vWorldPos.z * 0.065) * 0.5 + 0.5);
+                    float wetStrength = clamp((-vEmissive - 0.22) * 3.0, 0.14, 0.72);
+                    float gloss = mix(0.11, 0.46 * wetStrength, sheen) * (1.0 - tireTrack * 2.2);
+                    float specBroad = pow(max(dot(n, h), 0.0), 18.0);
+                    float specTight = pow(max(dot(n, h), 0.0), 72.0);
+                    float fresnel = pow(1.0 - ndotv, 3.2);
+                    float lampPool = pow(max(cos(vWorldPos.z * 0.09 + vWorldPos.x * 0.05), 0.0), 8.0) * 0.14 * (1.0 - isDay * 0.84);
+                    // Keep white/amber lane markings crisp while weathering dark asphalt surfaces
+                    float baseLum = dot(base, vec3(0.299, 0.587, 0.114));
+                    float isMarking = smoothstep(0.46, 0.62, baseLum);
+                    vec3 roadSurface = clamp(base + (grain + fine + grit - tireTrack) * (1.0 - isMarking * 0.78), 0.05, 0.94);
+                    lit = roadSurface * (skyTint * 0.94 + uLightColor * diff * 0.96 + uLightColor * diffBack * 0.34 + vec3(0.96, 0.96, 1.0) * lampPool)
+                        + uLightColor * (specBroad * 0.12 + specTight * 0.30) * gloss
+                        + envRefl * fresnel * 0.20 * gloss;
                 } else {
                     float specBroad = pow(max(dot(n, h), 0.0), 22.0);
                     float creviceAo = mix(0.64, 1.0, smoothstep(-0.25, 0.85, n.y * 0.5 + 0.5));
