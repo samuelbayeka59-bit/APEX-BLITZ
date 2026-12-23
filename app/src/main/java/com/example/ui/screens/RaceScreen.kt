@@ -32,10 +32,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -64,6 +66,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -82,6 +85,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
@@ -1268,20 +1272,25 @@ fun RaceScreen(
             }
         }
 
-        // PRO MOTORSPORT PODIUM, ANIMATED 3-STAR BREAKDOWN & FULL STANDINGS TABLE
+        // CINEMATIC SLOW-MO FINISH CELEBRATION -> SEQUENTIAL 3-STAR REVEAL -> PRO FIN DE COURSE OVERLAY
         if (hud.finished && hud.outcome != null) {
             val out = hud.outcome!!
             val win = out.position == 1 && !out.forfeitedOffline
             val ev = config.eventDef
             val starFlags = remember(out, ev) {
-                if (ev != null) ev.evaluateStarFlags(out) else null
+                if (ev != null) ev.evaluateStarFlags(out)
+                else Triple(out.position <= 3, out.position <= 2, out.position == 1)
             }
+            val earnedCount = listOf(starFlags.first, starFlags.second, starFlags.third).count { it }
+            var skipCinematic by remember(out) { mutableStateOf(false) }
+            val showMenu = out.forfeitedOffline || skipCinematic || hud.finishCinematicTime >= 3.65f
             var revealedStars by remember(out) { mutableIntStateOf(0) }
             LaunchedEffect(out, starFlags) {
-                if (starFlags != null) {
+                if (!out.forfeitedOffline) {
                     val flags = listOf(starFlags.first, starFlags.second, starFlags.third)
+                    val delays = listOf(650L, 760L, 760L)
                     for (i in flags.indices) {
-                        kotlinx.coroutines.delay(340L)
+                        kotlinx.coroutines.delay(delays[i])
                         if (flags[i]) {
                             revealedStars = i + 1
                             viewModel.audioEngine.playStarEarned(i)
@@ -1295,207 +1304,332 @@ fun RaceScreen(
                 out.position <= 3 -> NeonEmerald
                 else -> NeonCyan
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(ObsidianBg.copy(alpha = 0.88f), Color(0xF0050A14))
-                        )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth(0.84f)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(Brush.verticalGradient(listOf(Color(0xF2121F34), Color(0xF40A1220))))
-                        .border(2.dp, accent.copy(alpha = 0.88f), RoundedCornerShape(22.dp))
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // Hero Rank Banner
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(accent.copy(alpha = 0.22f))
-                                    .border(1.5.dp, accent, RoundedCornerShape(14.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (out.forfeitedOffline) Icons.Filled.WifiOff else Icons.Filled.EmojiEvents,
-                                    contentDescription = null,
-                                    tint = accent,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-                            Column {
-                                Text(
-                                    text = when {
-                                        out.forfeitedOffline -> "FORFAIT HORS LIGNE"
-                                        win -> "VICTOIRE • P1 !"
-                                        out.position <= 3 -> "PODIUM • P${out.position}"
-                                        else -> "P${out.position} • ${out.position}e PLACE"
-                                    },
-                                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = accent
-                                )
-                                Text(
-                                    text = "${config.trackId.label} • Temps : ${formatRaceTime(out.raceTimeMs)} • Dérapage : ${out.driftScore} pts • K.O. : ${out.takedowns}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            HeaderStatPill("Crédits", "+${out.creditsEarned}", NitroAmber)
-                            HeaderStatPill("Fans", "+${out.fansEarned}", PlasmaMagenta)
-                            HeaderStatPill("XP", "+${out.xpEarned}", NeonEmerald)
-                        }
-                    }
 
-                    // Career 3-Star Conditions Breakdown with staggered animated gold star reveal
-                    if (ev != null && starFlags != null) {
-                        val conditions = listOf(
-                            Triple(0, ev.star1Label, starFlags.first),
-                            Triple(1, ev.star2Label, starFlags.second),
-                            Triple(2, ev.star3Label, starFlags.third)
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            if (!showMenu) {
+                // Phase 1: Full unobstructed 3D swooping front camera + popping golden stars at top!
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable { skipCinematic = true }
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .padding(top = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // Sleek top finish ribbon
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(Color(0xD90A1424), accent.copy(alpha = 0.28f), Color(0xD90A1424))
+                                    )
+                                )
+                                .border(1.5.dp, accent.copy(alpha = 0.90f), RoundedCornerShape(16.dp))
+                                .padding(horizontal = 24.dp, vertical = 6.dp)
                         ) {
-                            conditions.forEach { (idx, label, earned) ->
+                            Text(
+                                text = when {
+                                    win -> "VICTOIRE • P1 !"
+                                    out.position <= 3 -> "PODIUM • P${out.position}"
+                                    else -> "ARRIVÉE • P${out.position}"
+                                },
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontWeight = FontWeight.Black,
+                                    fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                                    letterSpacing = 1.4.sp
+                                ),
+                                color = accent
+                            )
+                        }
+
+                        // Sequential animated 3 golden stars popping in one-by-one!
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val flags = listOf(starFlags.first, starFlags.second, starFlags.third)
+                            flags.forEachIndexed { idx, earned ->
                                 val lit = earned && revealedStars > idx
-                                Row(
+                                val starScale by androidx.compose.animation.core.animateFloatAsState(
+                                    targetValue = if (lit) 1.0f else 0.72f,
+                                    animationSpec = androidx.compose.animation.core.spring(
+                                        dampingRatio = 0.42f,
+                                        stiffness = 380f
+                                    ),
+                                    label = "finishStar$idx"
+                                )
+                                val sizeDp = if (idx == 1) 46.dp else 38.dp
+                                Box(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (lit) NitroAmber.copy(alpha = 0.20f) else ObsidianBg.copy(alpha = 0.65f))
-                                        .border(1.dp, if (lit) NitroAmber else CarbonBorder, RoundedCornerShape(10.dp))
-                                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        .size(sizeDp)
+                                        .graphicsLayer(scaleX = starScale, scaleY = starScale)
+                                        .clip(CircleShape)
+                                        .background(if (lit) NitroAmber.copy(alpha = 0.28f) else Color(0x990A1220))
+                                        .border(
+                                            width = if (lit) 2.dp else 1.dp,
+                                            color = if (lit) NitroAmber else Color.White.copy(alpha = 0.25f),
+                                            shape = CircleShape
+                                        ),
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Star,
-                                        contentDescription = null,
-                                        tint = if (lit) NitroAmber else Color.White.copy(alpha = 0.20f),
-                                        modifier = Modifier.size(16.dp)
+                                        contentDescription = "Étoile ${idx + 1}",
+                                        tint = if (lit) NitroAmber else Color.White.copy(alpha = 0.22f),
+                                        modifier = Modifier.size(if (idx == 1) 30.dp else 24.dp)
                                     )
+                                }
+                            }
+                        }
+                    }
+
+                    // Subtle tap-to-skip pill at bottom center
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(bottom = 14.dp)
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xAA08101E))
+                            .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(50))
+                            .padding(horizontal = 18.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = "Toucher pour passer",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.88f)
+                        )
+                    }
+                }
+            } else {
+                // Phase 2: Sleek glassmorphic Fin de Course overlay framing the heroic car orbit behind
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0xA6050B16), Color(0xCC060C18))
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth(0.84f)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(Brush.verticalGradient(listOf(Color(0xE813223A), Color(0xEE09111E))))
+                            .border(2.dp, accent.copy(alpha = 0.90f), RoundedCornerShape(24.dp))
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // Hero Rank Banner + Gold Stars badge
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(50.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(accent.copy(alpha = 0.24f))
+                                        .border(1.5.dp, accent, RoundedCornerShape(14.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (out.forfeitedOffline) Icons.Filled.WifiOff else Icons.Filled.EmojiEvents,
+                                        contentDescription = null,
+                                        tint = accent,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                                Column {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = when {
+                                                out.forfeitedOffline -> "FORFAIT HORS LIGNE"
+                                                win -> "VICTOIRE • P1 !"
+                                                out.position <= 3 -> "PODIUM • P${out.position}"
+                                                else -> "FIN DE COURSE • P${out.position}"
+                                            },
+                                            style = MaterialTheme.typography.headlineMedium.copy(
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
+                                            ),
+                                            color = accent
+                                        )
+                                        if (!out.forfeitedOffline) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                repeat(3) { i ->
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Star,
+                                                        contentDescription = null,
+                                                        tint = if (i < earnedCount) NitroAmber else Color.White.copy(alpha = 0.20f),
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                     Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                        color = if (lit) Color.White else TextSecondary,
+                                        text = "${config.trackId.label} • Temps : ${formatRaceTime(out.raceTimeMs)} • Dérapage : ${out.driftScore} pts • K.O. : ${out.takedowns}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                HeaderStatPill("Crédits", "+${out.creditsEarned}", NitroAmber)
+                                HeaderStatPill("Fans", "+${out.fansEarned}", PlasmaMagenta)
+                                HeaderStatPill("XP", "+${out.xpEarned}", NeonEmerald)
+                            }
                         }
-                    }
 
-                    // Full Scrollable Standings Table
-                    if (out.standings.isNotEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 60.dp, max = 140.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(ObsidianBg.copy(alpha = 0.72f))
-                                .border(1.dp, CarbonBorder, RoundedCornerShape(12.dp))
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                items(out.standings, key = { "${it.position}_${it.name}" }) { row ->
-                                    val rowColor = when (row.position) {
-                                        1 -> NitroAmber
-                                        2 -> TextPrimary
-                                        3 -> PlasmaMagenta
-                                        else -> TextSecondary
-                                    }
+                        // Career 3-Star Conditions Breakdown
+                        if (ev != null) {
+                            val conditions = listOf(
+                                Triple(0, ev.star1Label, starFlags.first),
+                                Triple(1, ev.star2Label, starFlags.second),
+                                Triple(2, ev.star3Label, starFlags.third)
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                conditions.forEach { (_, label, earned) ->
                                     Row(
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(
-                                                if (row.isPlayer) NeonCyan.copy(alpha = 0.22f)
-                                                else Color.Transparent
-                                            )
-                                            .border(
-                                                if (row.isPlayer) 1.dp else 0.dp,
-                                                if (row.isPlayer) NeonCyan.copy(alpha = 0.7f) else Color.Transparent,
-                                                RoundedCornerShape(6.dp)
-                                            )
-                                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (earned) NitroAmber.copy(alpha = 0.20f) else ObsidianBg.copy(alpha = 0.65f))
+                                            .border(1.dp, if (earned) NitroAmber else CarbonBorder, RoundedCornerShape(10.dp))
+                                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
-                                        Text(
-                                            text = "P${row.position}",
-                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                            color = rowColor,
-                                            modifier = Modifier.width(34.dp)
+                                        Icon(
+                                            imageVector = Icons.Filled.Star,
+                                            contentDescription = null,
+                                            tint = if (earned) NitroAmber else Color.White.copy(alpha = 0.20f),
+                                            modifier = Modifier.size(16.dp)
                                         )
                                         Text(
-                                            text = row.name,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (row.isPlayer) Color.White else TextPrimary,
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                            color = if (earned) Color.White else TextSecondary,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1.0f)
-                                        )
-                                        Text(
-                                            text = row.carName,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = NeonCyan,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(0.95f)
-                                        )
-                                        Text(
-                                            text = if (row.position == 1) formatRaceTime(row.timeMs)
-                                            else "+${formatGapMs(row.gapMs)}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (row.position == 1) NitroAmber else TextSecondary,
-                                            textAlign = TextAlign.End,
-                                            modifier = Modifier.width(68.dp)
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
                             }
                         }
-                    }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        if (config.onlineRoomId == null && config.eventDef == null) {
+                        // Full Scrollable Standings Table
+                        if (out.standings.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 60.dp, max = 140.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(ObsidianBg.copy(alpha = 0.72f))
+                                    .border(1.dp, CarbonBorder, RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    items(out.standings, key = { "${it.position}_${it.name}" }) { row ->
+                                        val rowColor = when (row.position) {
+                                            1 -> NitroAmber
+                                            2 -> TextPrimary
+                                            3 -> PlasmaMagenta
+                                            else -> TextSecondary
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(
+                                                    if (row.isPlayer) NeonCyan.copy(alpha = 0.22f)
+                                                    else Color.Transparent
+                                                )
+                                                .border(
+                                                    if (row.isPlayer) 1.dp else 0.dp,
+                                                    if (row.isPlayer) NeonCyan.copy(alpha = 0.7f) else Color.Transparent,
+                                                    RoundedCornerShape(6.dp)
+                                                )
+                                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "P${row.position}",
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                color = rowColor,
+                                                modifier = Modifier.width(34.dp)
+                                            )
+                                            Text(
+                                                text = row.name,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = if (row.isPlayer) Color.White else TextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1.0f)
+                                            )
+                                            Text(
+                                                text = row.carName,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = NeonCyan,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(0.95f)
+                                            )
+                                            Text(
+                                                text = if (row.position == 1) formatRaceTime(row.timeMs)
+                                                else "+${formatGapMs(row.gapMs)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (row.position == 1) NitroAmber else TextSecondary,
+                                                textAlign = TextAlign.End,
+                                                modifier = Modifier.width(68.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            if (config.onlineRoomId == null && config.eventDef == null) {
+                                NeonActionButton(
+                                    text = "Rejouer",
+                                    icon = Icons.Filled.Refresh,
+                                    accent = NeonCyan,
+                                    secondaryAccent = PlasmaMagenta,
+                                    testTag = "finish_restart_button",
+                                    onClick = { viewModel.launchQuickRace(config.trackId, config.weatherOverride) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                             NeonActionButton(
-                                text = "Recommencer",
-                                icon = Icons.Filled.Refresh,
-                                accent = NeonCyan,
-                                secondaryAccent = PlasmaMagenta,
-                                testTag = "finish_restart_button",
-                                onClick = { viewModel.launchQuickRace(config.trackId, config.weatherOverride) },
+                                text = "Continuer",
+                                icon = Icons.Filled.PlayArrow,
+                                accent = NeonEmerald,
+                                secondaryAccent = NeonCyan,
+                                testTag = "finish_continue_button",
+                                onClick = { viewModel.quitRace() },
                                 modifier = Modifier.weight(1f)
                             )
                         }
-                        NeonActionButton(
-                            text = "Continuer",
-                            icon = Icons.Filled.PlayArrow,
-                            accent = NeonEmerald,
-                            secondaryAccent = NeonCyan,
-                            testTag = "finish_continue_button",
-                            onClick = { viewModel.quitRace() },
-                            modifier = Modifier.weight(1f)
-                        )
                     }
                 }
             }

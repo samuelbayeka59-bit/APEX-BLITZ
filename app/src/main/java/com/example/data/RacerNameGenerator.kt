@@ -129,5 +129,10 @@ object RacerNameGenerator {
         TrackId.STORM_COAST -> R.drawable.img_track_storm_coast
         TrackId.SAKURA_PASS -> R.drawable.img_track_sakura_pass_1797928142180
         TrackId.EMERALD_JUNGLE -> R.drawable.img_track_emerald_jungle_1797928142637
+        TrackId.HIGHWAY_SIERRA -> R.drawable.img_track_solar_desert
+        TrackId.ALPINE_SNOW -> R.drawable.img_track_redline_gorge
+        TrackId.REDWOOD_FOREST -> R.drawable.img_track_emerald_jungle_1797928142637
+        TrackId.CONTAINER_PORT -> R.drawable.img_track_midnight_docks
+        TrackId.SUNSET_SUBURBS -> R.drawable.img_track_neon_bay
     }
 }

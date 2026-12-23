@@ -2,6 +2,12 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -27,14 +33,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -87,8 +97,30 @@ fun CareerScreen(
     val resultsMap = ((resultsState as? UiState.Success)?.data ?: emptyList<CareerResult>())
         .associateBy { it.eventId }
 
-    var selectedTier by remember { mutableIntStateOf(0) } // 0..4 (each has 10 sectors)
-    var selectedSector by remember { mutableIntStateOf(1) } // 1..50
+    val resultsLoaded = resultsState !is UiState.Loading
+    val nextEvent = remember(resultsMap) {
+        GameCatalog.careerEvents.firstOrNull { (resultsMap[it.id]?.stars ?: 0L) < 1L }
+    }
+    val nextSector = nextEvent?.chapter ?: 1
+    val nextTier = (nextSector - 1) / 10
+
+    var selectedTier by remember { mutableIntStateOf(nextTier) } // 0..4 (each has 10 sectors)
+    var selectedSector by remember { mutableIntStateOf(nextSector) } // 1..50
+
+    LaunchedEffect(nextEvent?.id, resultsState is UiState.Success) {
+        if (resultsState is UiState.Success && nextEvent != null) {
+            selectedSector = nextEvent.chapter
+            selectedTier = (nextEvent.chapter - 1) / 10
+        }
+    }
+
+    val nextTransition = rememberInfiniteTransition(label = "career_next_glow")
+    val glowPulse by nextTransition.animateFloat(
+        initialValue = 0.52f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "career_glow_pulse"
+    )
 
     val sectorsInTier = remember(selectedTier) {
         val start = selectedTier * 10 + 1
@@ -108,10 +140,13 @@ fun CareerScreen(
         else -> Color(0xFFFF4D6D)
     }
 
-    val showcaseSlides = remember(selectedSector, selectedTier, events, resultsMap) {
-        val base = if (events.isNotEmpty()) events else GameCatalog.careerEvents.take(1)
+    val showcaseSlides = remember(selectedSector, selectedTier, events, resultsMap, nextEvent?.id, resultsLoaded) {
+        val raw = if (events.isNotEmpty()) events else GameCatalog.careerEvents.take(1)
+        val base = raw.sortedByDescending { resultsLoaded && it.id == nextEvent?.id }
         base.mapIndexed { idx, ev ->
             val unlocked = viewModel.isCareerEventUnlocked(ev.id, resultsMap)
+            val completed = (resultsMap[ev.id]?.stars ?: 0L) >= 1L
+            val isNext = resultsLoaded && unlocked && !completed && ev.id == nextEvent?.id
             val sColor = when (ev.type) {
                 EventType.RACE -> NeonCyan
                 EventType.DESTRUCTION -> PlasmaMagenta
@@ -121,14 +156,23 @@ fun CareerScreen(
             FloatingShowcaseSlide(
                 id = "career_slide_${ev.id}",
                 imageRes = RacerNameGenerator.trackDrawableRes(ev.trackId),
-                badge = "S${selectedSector.toString().padStart(2, '0')} • ${idx + 1}/${base.size}",
+                badge = if (isNext) "SUIVANT • S${selectedSector.toString().padStart(2, '0')}" else "S${selectedSector.toString().padStart(2, '0')} • ${idx + 1}/${base.size}",
                 metaTag = ev.chapterName.uppercase(),
                 title = ev.title.uppercase(),
                 subtitle = "${ev.type.label} • ${ev.laps}T • +${ev.rewardCredits} CR",
-                actionLabel = if (unlocked) "GO" else "BLOQUÉ",
-                actionIcon = if (unlocked) Icons.Filled.PlayArrow else Icons.Filled.Lock,
-                accent = sColor,
-                secondaryAccent = if (unlocked) NeonCyan else CarbonBorder,
+                actionLabel = when {
+                    !unlocked -> "BLOQUÉ"
+                    isNext -> "JOUER"
+                    completed -> "REJOUER"
+                    else -> "GO"
+                },
+                actionIcon = when {
+                    !unlocked -> Icons.Filled.Lock
+                    completed -> Icons.Filled.Replay
+                    else -> Icons.Filled.PlayArrow
+                },
+                accent = if (isNext) sColor else if (completed) NeonEmerald.copy(alpha = 0.5f) else CarbonBorder,
+                secondaryAccent = if (isNext) NeonCyan else CarbonElevated,
                 onAction = { if (unlocked) viewModel.launchCareerEvent(ev.id) }
             )
         }
@@ -195,6 +239,7 @@ fun CareerScreen(
         ) {
             items(GameCatalog.careerTierNames.indices.toList()) { tIdx ->
                 val active = tIdx == selectedTier
+                val isNextTierTab = resultsLoaded && nextEvent != null && tIdx == nextTier
                 val tColor = when (tIdx) {
                     0 -> NeonCyan; 1 -> NeonEmerald; 2 -> NitroAmber; 3 -> PlasmaMagenta; else -> Color(0xFFFF4D6D)
                 }
@@ -202,23 +247,47 @@ fun CareerScreen(
                     modifier = Modifier
                         .height(48.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (active) tColor.copy(alpha = 0.24f) else CarbonElevated.copy(alpha = 0.85f))
-                        .border(if (active) 1.5.dp else 1.dp, if (active) tColor else CarbonBorder, RoundedCornerShape(10.dp))
+                        .background(
+                            when {
+                                isNextTierTab -> tColor.copy(alpha = if (active) 0.28f else 0.14f + 0.08f * glowPulse)
+                                active -> CarbonElevated
+                                else -> CarbonElevated.copy(alpha = 0.72f)
+                            }
+                        )
+                        .border(
+                            if (isNextTierTab || active) 1.5.dp else 1.dp,
+                            when {
+                                isNextTierTab -> tColor.copy(alpha = glowPulse)
+                                active -> Color.White.copy(alpha = 0.45f)
+                                else -> CarbonBorder
+                            },
+                            RoundedCornerShape(10.dp)
+                        )
                         .clickable {
                             viewModel.audioEngine.playUiClick()
                             selectedTier = tIdx
-                            selectedSector = tIdx * 10 + 1
+                            selectedSector = if (tIdx == nextTier && nextEvent != null) nextEvent.chapter else tIdx * 10 + 1
                         }
                         .padding(horizontal = 12.dp)
                         .testTag("career_tier_$tIdx"),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "${tIdx + 1}. ${GameCatalog.careerTierNames[tIdx].uppercase()}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (active) FontWeight.Bold else FontWeight.Medium),
-                        color = if (active) Color.White else TextSecondary,
-                        maxLines = 1
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        if (isNextTierTab) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(tColor.copy(alpha = glowPulse))
+                            )
+                        }
+                        Text(
+                            text = "${tIdx + 1}. ${GameCatalog.careerTierNames[tIdx].uppercase()}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (active || isNextTierTab) FontWeight.Bold else FontWeight.Medium),
+                            color = if (active || isNextTierTab) Color.White else TextSecondary,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -259,14 +328,44 @@ fun CareerScreen(
                                 val secStars = secEvents.sumOf { resultsMap[it.id]?.stars ?: 0L }
                                 val secFirstEvent = secEvents.firstOrNull()
                                 val secUnlocked = secFirstEvent != null && viewModel.isCareerEventUnlocked(secFirstEvent.id, resultsMap)
+                                val isNextSector = resultsLoaded && nextEvent != null && sec == nextEvent.chapter
+                                val isCompletedSector = secEvents.isNotEmpty() && secEvents.all { (resultsMap[it.id]?.stars ?: 0L) >= 1L }
                                 val active = sec == selectedSector
                                 Row(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
+                                        .then(
+                                            if (isNextSector) {
+                                                Modifier.shadow(
+                                                    elevation = (4f + 6f * glowPulse).dp,
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    ambientColor = tierAccent,
+                                                    spotColor = tierAccent
+                                                )
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(if (active) tierAccent.copy(alpha = 0.28f) else CarbonElevated.copy(alpha = 0.85f))
-                                        .border(if (active) 1.5.dp else 1.dp, if (active) tierAccent else CarbonBorder, RoundedCornerShape(10.dp))
+                                        .background(
+                                            when {
+                                                isNextSector -> tierAccent.copy(alpha = 0.22f + 0.14f * glowPulse)
+                                                active -> CarbonElevated
+                                                isCompletedSector -> ObsidianBg.copy(alpha = 0.85f)
+                                                else -> CarbonElevated.copy(alpha = 0.72f)
+                                            }
+                                        )
+                                        .border(
+                                            if (isNextSector || active) 1.5.dp else 1.dp,
+                                            when {
+                                                isNextSector -> tierAccent.copy(alpha = glowPulse)
+                                                active -> Color.White.copy(alpha = 0.45f)
+                                                isCompletedSector -> NeonEmerald.copy(alpha = 0.30f)
+                                                else -> CarbonBorder
+                                            },
+                                            RoundedCornerShape(10.dp)
+                                        )
                                         .clickable {
                                             viewModel.audioEngine.playUiClick()
                                             selectedSector = sec
@@ -277,13 +376,25 @@ fun CareerScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        if (!secUnlocked) {
-                                            Icon(Icons.Filled.Lock, contentDescription = null, tint = TextMuted, modifier = Modifier.size(12.dp))
+                                        when {
+                                            isNextSector -> Box(
+                                                modifier = Modifier
+                                                    .size(7.dp)
+                                                    .clip(CircleShape)
+                                                    .background(tierAccent.copy(alpha = glowPulse))
+                                            )
+                                            isCompletedSector -> Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = NeonEmerald, modifier = Modifier.size(12.dp))
+                                            !secUnlocked -> Icon(Icons.Filled.Lock, contentDescription = null, tint = TextMuted, modifier = Modifier.size(12.dp))
                                         }
                                         Text(
                                             text = "S${sec.toString().padStart(2, '0')}",
                                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = if (active) Color.White else if (secUnlocked) TextPrimary else TextMuted,
+                                            color = when {
+                                                isNextSector || active -> Color.White
+                                                isCompletedSector -> TextSecondary
+                                                secUnlocked -> TextPrimary
+                                                else -> TextMuted
+                                            },
                                             maxLines = 1
                                         )
                                     }
@@ -321,6 +432,8 @@ fun CareerScreen(
                     items(events, key = { it.id }) { ev ->
                         val unlocked = viewModel.isCareerEventUnlocked(ev.id, resultsMap)
                         val result = resultsMap[ev.id]
+                        val completed = (result?.stars ?: 0L) >= 1L
+                        val isNextEvent = resultsLoaded && unlocked && !completed && ev.id == nextEvent?.id
                         val typeColor = when (ev.type) {
                             EventType.RACE -> NeonCyan
                             EventType.DESTRUCTION -> PlasmaMagenta
@@ -330,9 +443,26 @@ fun CareerScreen(
                         GlassCard(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .then(
+                                    if (isNextEvent) {
+                                        Modifier.shadow(
+                                            elevation = (6f + 8f * glowPulse).dp,
+                                            shape = RoundedCornerShape(16.dp),
+                                            ambientColor = typeColor,
+                                            spotColor = typeColor
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                                 .testTag("career_event_${ev.id}"),
-                            borderColor = if (unlocked) typeColor else CarbonBorder,
-                            accentGlow = if (unlocked && ev.type == EventType.BOSS) typeColor else null
+                            borderColor = when {
+                                isNextEvent -> typeColor.copy(alpha = 0.72f + 0.28f * glowPulse)
+                                completed -> NeonEmerald.copy(alpha = 0.28f)
+                                unlocked -> typeColor.copy(alpha = 0.40f)
+                                else -> CarbonBorder
+                            },
+                            accentGlow = if (isNextEvent) typeColor else null
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -351,19 +481,63 @@ fun CareerScreen(
                                         modifier = Modifier
                                             .size(width = 66.dp, height = 52.dp)
                                             .clip(RoundedCornerShape(8.dp))
-                                            .border(1.dp, if (unlocked) typeColor.copy(alpha = 0.65f) else CarbonBorder, RoundedCornerShape(8.dp))
+                                            .border(
+                                                1.dp,
+                                                when {
+                                                    isNextEvent -> typeColor.copy(alpha = glowPulse)
+                                                    completed -> NeonEmerald.copy(alpha = 0.35f)
+                                                    unlocked -> typeColor.copy(alpha = 0.35f)
+                                                    else -> CarbonBorder
+                                                },
+                                                RoundedCornerShape(8.dp)
+                                            )
                                     )
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Box(
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(5.dp))
-                                                    .background(typeColor.copy(alpha = 0.22f))
+                                                    .background(typeColor.copy(alpha = if (isNextEvent) 0.28f else 0.14f))
                                                     .padding(horizontal = 6.dp, vertical = 1.dp)
                                             ) {
-                                                Text(ev.type.label.uppercase(), style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold), color = typeColor)
+                                                Text(
+                                                    ev.type.label.uppercase(),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                                    color = if (completed) typeColor.copy(alpha = 0.72f) else typeColor
+                                                )
                                             }
-                                            Text("${ev.laps}T • +${ev.rewardCredits} CR", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = NitroAmber)
+                                            if (isNextEvent) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(5.dp))
+                                                        .background(typeColor.copy(alpha = 0.26f + 0.20f * glowPulse))
+                                                        .border(1.dp, typeColor.copy(alpha = glowPulse), RoundedCornerShape(5.dp))
+                                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                                ) {
+                                                    Text(
+                                                        "SUIVANT",
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.ExtraBold),
+                                                        color = Color.White
+                                                    )
+                                                }
+                                            } else if (completed) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(5.dp))
+                                                        .background(NeonEmerald.copy(alpha = 0.12f))
+                                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                                ) {
+                                                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = NeonEmerald, modifier = Modifier.size(9.dp))
+                                                    Text(
+                                                        "TERMINÉ",
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold),
+                                                        color = NeonEmerald
+                                                    )
+                                                }
+                                            }
+                                            Text("${ev.laps}T • +${ev.rewardCredits} CR", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = if (completed) TextSecondary else NitroAmber)
                                             Spacer(Modifier.weight(1f))
                                             repeat(3) { idx ->
                                                 Icon(
@@ -377,7 +551,12 @@ fun CareerScreen(
                                         Text(
                                             ev.title,
                                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = if (unlocked) TextPrimary else TextMuted,
+                                            color = when {
+                                                isNextEvent -> Color.White
+                                                completed -> TextSecondary
+                                                unlocked -> TextPrimary
+                                                else -> TextMuted
+                                            },
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -390,28 +569,81 @@ fun CareerScreen(
                                     }
                                 }
                                 Spacer(Modifier.width(8.dp))
-                                if (unlocked) {
-                                    NeonActionButton(
-                                        text = if (result != null) "Rejouer" else "Jouer",
-                                        icon = Icons.Filled.PlayArrow,
-                                        accent = typeColor,
-                                        secondaryAccent = NeonCyan,
-                                        testTag = "launch_event_${ev.id}",
-                                        onClick = { viewModel.launchCareerEvent(ev.id) },
-                                        modifier = Modifier.width(116.dp)
-                                    )
-                                } else {
-                                    Row(
-                                        modifier = Modifier
-                                            .height(48.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(ObsidianBg.copy(alpha = 0.72f))
-                                            .padding(horizontal = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(Icons.Filled.Lock, contentDescription = null, tint = TextMuted, modifier = Modifier.size(14.dp))
-                                        Text("Épreuve préc.", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                                when {
+                                    isNextEvent -> {
+                                        Box(
+                                            modifier = Modifier
+                                                .shadow(
+                                                    elevation = (8f + 10f * glowPulse).dp,
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    ambientColor = typeColor,
+                                                    spotColor = NeonCyan
+                                                )
+                                                .border(
+                                                    width = 2.dp,
+                                                    brush = Brush.horizontalGradient(
+                                                        listOf(
+                                                            Color.White.copy(alpha = 0.4f + 0.55f * glowPulse),
+                                                            typeColor.copy(alpha = glowPulse),
+                                                            NeonCyan.copy(alpha = glowPulse)
+                                                        )
+                                                    ),
+                                                    shape = RoundedCornerShape(14.dp)
+                                                )
+                                        ) {
+                                            NeonActionButton(
+                                                text = "Jouer",
+                                                icon = Icons.Filled.PlayArrow,
+                                                accent = typeColor,
+                                                secondaryAccent = NeonCyan,
+                                                testTag = "launch_event_${ev.id}",
+                                                onClick = { viewModel.launchCareerEvent(ev.id) },
+                                                modifier = Modifier.width(116.dp)
+                                            )
+                                        }
+                                    }
+                                    unlocked -> {
+                                        // Completed (or secondary unlocked): calm flat outlined button so only the next level glows!
+                                        Row(
+                                            modifier = Modifier
+                                                .width(116.dp)
+                                                .height(48.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(CarbonElevated.copy(alpha = 0.78f))
+                                                .border(1.dp, if (completed) NeonEmerald.copy(alpha = 0.35f) else CarbonBorder, RoundedCornerShape(12.dp))
+                                                .clickable { viewModel.launchCareerEvent(ev.id) }
+                                                .testTag("launch_event_${ev.id}"),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = if (completed) Icons.Filled.Replay else Icons.Filled.PlayArrow,
+                                                contentDescription = null,
+                                                tint = if (completed) TextSecondary else TextPrimary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(
+                                                text = if (completed) "Rejouer" else "Jouer",
+                                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                                                color = if (completed) TextSecondary else TextPrimary,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                    else -> {
+                                        Row(
+                                            modifier = Modifier
+                                                .height(48.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(ObsidianBg.copy(alpha = 0.72f))
+                                                .padding(horizontal = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(Icons.Filled.Lock, contentDescription = null, tint = TextMuted, modifier = Modifier.size(14.dp))
+                                            Text("Épreuve préc.", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                                        }
                                     }
                                 }
                             }

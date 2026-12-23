@@ -71,7 +71,9 @@ class Race3DRenderer(
     private var tPos = 0; private var tUV = 0; private var tMVP = 0
     private var tTex = 0; private var tAlpha = 0; private var tGlow = 0
     private var texQuadBuf: FloatBuffer? = null
-    private var nfgTexId = 0
+    private var nfgApexTexId = 0
+    private var nfgAtelierTexId = 0
+    private var nfgStudioTexId = 0
     private var plateTexId = 0
     private val billboardProps by lazy { track?.scenery?.filter { it.kind == 10 } ?: emptyList() }
 
@@ -179,8 +181,34 @@ class Race3DRenderer(
             position(0)
         }
 
-        // Upload NFG studio billboard texture & procedural "APEX BLITZ" rear license plate texture
-        nfgTexId = createNfgBillboardTexture()
+        // Upload 3 crisp high-contrast NFG / Apex Blitz / Atelier des merveilles billboard textures & rear license plate
+        nfgApexTexId = createBrandBillboardTexture(
+            line1 = "APEX BLITZ",
+            line2 = "NEXUS FORGE GAMES",
+            bgColor = Color.rgb(8, 16, 32),
+            borderColor = Color.rgb(0, 229, 255),
+            accentColor = Color.rgb(255, 196, 46),
+            line1Size = 50f
+        )
+        nfgAtelierTexId = createBrandBillboardTexture(
+            line1 = "ATELIER DES",
+            line2 = "MERVEILLES",
+            bgColor = Color.rgb(10, 22, 42),
+            borderColor = Color.rgb(255, 200, 62),
+            accentColor = Color.rgb(255, 232, 168),
+            line1Size = 42f,
+            line2BoldLarge = true,
+            logoResId = R.drawable.logo_atelier,
+            useLightBadge = false
+        )
+        nfgStudioTexId = createBrandBillboardTexture(
+            line1 = "NFG STUDIO",
+            line2 = "NEXUS FORGE GAMES",
+            bgColor = Color.rgb(12, 18, 28),
+            borderColor = Color.rgb(255, 118, 42),
+            accentColor = Color.rgb(255, 222, 150),
+            line1Size = 48f
+        )
         plateTexId = createLicensePlateTexture()
 
         // Prebuild all 10 distinct 3D power-up emblem meshes!
@@ -233,22 +261,22 @@ class Race3DRenderer(
         if (autoSpin) turntableYawDeg = (turntableYawDeg + dt * 15f) % 360f
         val aspect = viewportW.toFloat() / viewportH.toFloat()
         Matrix.perspectiveM(projMatrix, 0, 36f, aspect, 0.2f, 120f)
-        // Dramatic showroom framing: slightly offset right so floating left glass stats card never covers the car!
-        val camBob = sin(timeSec * 0.55f) * 0.08f
-        val camPos = Vec3(-1.18f, 1.54f + camBob, 5.85f)
-        Matrix.setLookAtM(viewMatrix, 0, camPos.x, camPos.y, camPos.z, -0.35f, 0.72f, 0f, 0f, 1f, 0f)
+        // Dramatic showroom framing: closer 3/4 heroic view so car fills the bright hangar like reference screenshot!
+        val camBob = sin(timeSec * 0.55f) * 0.06f
+        val camPos = Vec3(-1.05f, 1.44f + camBob, 5.25f)
+        Matrix.setLookAtM(viewMatrix, 0, camPos.x, camPos.y, camPos.z, -0.25f, 0.72f, 0f, 0f, 1f, 0f)
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
-        GLES20.glClearColor(0.80f, 0.84f, 0.90f, 1f)
+        GLES20.glClearColor(0.84f, 0.87f, 0.92f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glUseProgram(litProgram)
         // Bright sunlit hangar key light tuned for rich deep clearcoat reflections
         GLES20.glUniform3f(uCamPos, camPos.x, camPos.y, camPos.z)
         GLES20.glUniform3fv(uLightDir, 1, floatArrayOf(0.42f, 0.88f, 0.44f), 0)
-        GLES20.glUniform3fv(uLightColor, 1, floatArrayOf(1.0f, 0.99f, 0.96f), 0)
-        GLES20.glUniform3fv(uAmbient, 1, floatArrayOf(0.68f, 0.72f, 0.78f), 0)
-        GLES20.glUniform3fv(uFogColor, 1, floatArrayOf(0.80f, 0.84f, 0.90f), 0)
-        GLES20.glUniform1f(uFogDensity, 0.0055f)
+        GLES20.glUniform3fv(uLightColor, 1, floatArrayOf(1.0f, 0.99f, 0.97f), 0)
+        GLES20.glUniform3fv(uAmbient, 1, floatArrayOf(0.74f, 0.77f, 0.82f), 0)
+        GLES20.glUniform3fv(uFogColor, 1, floatArrayOf(0.84f, 0.87f, 0.92f), 0)
+        GLES20.glUniform1f(uFogDensity, 0.0045f)
         GLES20.glUniform1f(uTime, timeSec)
 
         // Draw upgraded AAA motorsport hangar showroom
@@ -263,6 +291,7 @@ class Race3DRenderer(
         Matrix.setIdentityM(modelMatrix, 0)
         Matrix.translateM(modelMatrix, 0, 0f, 0.05f, 0f)
         Matrix.rotateM(modelMatrix, 0, turntableYawDeg, 0f, 1f, 0f)
+        Matrix.scaleM(modelMatrix, 0, 1.08f, 1.08f, 1.08f)
         drawMesh(mesh, modelMatrix)
         drawCarWheels(spec.bodyStyle, owned.rimHex, modelMatrix, spinRad = 0f, steerDeg = -14f)
     }
@@ -307,19 +336,50 @@ class Race3DRenderer(
         val pRight = Vec3(-cos(p.headingRad), 0f, sin(p.headingRad))
         val upVec = Vec3(0f, 1f, 0f)
 
-        // Closer cinematic NFS-style chase camera tracking the car's TRUE world heading!
+        val inUndergroundBranch = (pActiveBranch?.kind == BranchKind.UNDERGROUND_TUNNEL)
+        val inAnyTunnel = pSample.inTunnel || inUndergroundBranch
+
+        // Closer cinematic NFS-style chase camera (OR swooping front finish-line cinematic!)
         val aspect = viewportW.toFloat() / viewportH.toFloat()
         val speedNorm = (p.speedMs / 75f).coerceIn(0f, 1.35f)
         val baseFov = if (aspect < 1f) 60f else 52f
-        val fov = baseFov + speedNorm * 8f + (if (p.nitroTimer > 0f) 8f else 0f)
+        val fov = if (p.finished) {
+            if (aspect < 1f) 46f else 40f
+        } else {
+            baseFov + speedNorm * 8f + (if (p.nitroTimer > 0f) 8f else 0f)
+        }
         Matrix.perspectiveM(projMatrix, 0, fov, aspect, 0.35f, 960f)
 
-        val camDistBack = (if (pSample.inTunnel) 5.55f else 6.20f) + (if (p.nitroTimer > 0f) 0.80f else 0f)
-        val camHeight = (if (pSample.inTunnel) 2.18f else 2.45f) + (if (aspect < 1f) 0.35f else 0f)
-        val desiredCam = pPos - pFwd * camDistBack + upVec * camHeight + pRight * (-p.steeringInput * 0.42f)
-        val desiredLook = pPos + pFwd * 16f + upVec * 0.96f + pRight * (p.steeringInput * 0.35f)
+        val desiredCam: Vec3
+        val desiredLook: Vec3
+        val lerp: Float
+        if (p.finished) {
+            val ct = engine.finishCinematicTime
+            // Swoop from rear (PI rad) -> side -> heroic low front 3/4 view showing front bumper, windshield & driver!
+            val angle = if (ct < 1.35f) {
+                val u = (ct / 1.35f).coerceIn(0f, 1f)
+                val smooth = u * u * (3f - 2f * u)
+                PI.toFloat() * (1f - 0.56f * smooth)
+            } else if (ct < 3.55f) {
+                val u = ((ct - 1.35f) / 2.20f).coerceIn(0f, 1f)
+                val smooth = u * u * (3f - 2f * u)
+                PI.toFloat() * 0.44f - (PI.toFloat() * 0.62f * smooth)
+            } else {
+                -0.36f + sin((ct - 3.55f) * 0.55f) * 0.28f
+            }
+            val orbitDist = if (ct < 1.35f) 6.4f else 5.2f
+            val orbitH = if (ct < 1.35f) 2.15f else 1.56f
+            desiredCam = pPos + pFwd * (cos(angle) * orbitDist) + pRight * (sin(angle) * orbitDist) + upVec * orbitH
+            desiredLook = pPos + pFwd * 0.35f + upVec * 1.12f
+            lerp = 0.24f
+        } else {
+            val camDistBack = (if (inAnyTunnel) 4.65f else 6.10f) + (if (p.nitroTimer > 0f) 0.72f else 0f)
+            val camHeight = (if (inAnyTunnel) 1.72f else 2.38f) + (if (aspect < 1f) 0.30f else 0f)
+            desiredCam = pPos - pFwd * camDistBack + upVec * camHeight + pRight * (-p.steeringInput * 0.42f)
+            desiredLook = pPos + pFwd * 16f + upVec * (if (inAnyTunnel) 0.88f else 0.96f) + pRight * (p.steeringInput * 0.35f)
+            lerp = if (inAnyTunnel) 0.38f else 0.20f
+        }
 
-        val lerp = 0.20f
         if ((smoothCamPos - desiredCam).length() > 40f) {
             smoothCamPos = desiredCam
             smoothLookAt = desiredLook
@@ -327,13 +387,14 @@ class Race3DRenderer(
             smoothCamPos = smoothCamPos * (1f - lerp) + desiredCam * lerp
             smoothLookAt = smoothLookAt * (1f - lerp) + desiredLook * lerp
         }
-        // Prevent chase camera from ever dipping beneath the asphalt over hill crests or ramps
-        val minCamY = pPos.y + 1.38f
-        if (smoothCamPos.y < minCamY) {
-            smoothCamPos = Vec3(smoothCamPos.x, minCamY, smoothCamPos.z)
+        // Prevent chase camera from ever dipping beneath asphalt OR rising above tunnel ceiling/roof slab!
+        val minCamY = pPos.y + 1.25f
+        val maxCamY = if (inAnyTunnel && !p.finished) pPos.y + 4.8f else Float.MAX_VALUE
+        if (smoothCamPos.y < minCamY || smoothCamPos.y > maxCamY) {
+            smoothCamPos = Vec3(smoothCamPos.x, smoothCamPos.y.coerceIn(minCamY, maxCamY), smoothCamPos.z)
         }
 
-        val shake = engine.shakeIntensity * 0.45f
+        val shake = if (p.finished) 0f else engine.shakeIntensity * 0.45f
         val sx = if (shake > 0.01f) (Random.nextFloat() - 0.5f) * shake else 0f
         val sy = if (shake > 0.01f) (Random.nextFloat() - 0.5f) * shake else 0f
 
@@ -346,7 +407,7 @@ class Race3DRenderer(
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
         // Full-screen main camera pass
-        drawWorldScene(engine, track, smoothCamPos, pFwd, pRight, pSample, collectHudOverlays = true, showRainDrops = true)
+        drawWorldScene(engine, track, smoothCamPos, pFwd, pRight, pSample, collectHudOverlays = !p.finished, showRainDrops = !inAnyTunnel)
 
         // LIVE REAR-VIEW MIRROR PASS (top center scissored viewport with true optical X-mirror!)
         if (!engine.isPaused && !engine.player.finished && viewportW > 64 && viewportH > 64) {
@@ -544,7 +605,7 @@ class Race3DRenderer(
             Matrix.rotateM(modelMatrix, 0, yawDeg + driftVisualDeg + wreckYawSpin, 0f, 1f, 0f)
             Matrix.rotateM(modelMatrix, 0, -bankDeg + rollDeg + wreckRollDeg, 0f, 0f, 1f)
             Matrix.rotateM(modelMatrix, 0, pitchDeg + wreckPitchDeg, 1f, 0f, 0f)
-            Matrix.scaleM(modelMatrix, 0, 1.12f, 1.12f, 1.12f)
+            Matrix.scaleM(modelMatrix, 0, 1.18f, 1.18f, 1.18f)
 
             val carTransform = modelMatrix.copyOf()
             if (isWreck) {
@@ -652,7 +713,7 @@ class Race3DRenderer(
         // 3D Rain streaks & alpine falling snowflakes (Screenshot 5!)
         if (showRainDrops && !pSample.inTunnel && cube != null) {
             val showRain = if (weather == TimeOfDayWeather.AUTO) track.trackId.hasRain else weather.isRain
-            val showSnow = (track.trackId == TrackId.REDLINE_GORGE && !weather.isRain)
+            val showSnow = ((track.trackId == TrackId.REDLINE_GORGE || track.trackId == TrackId.ALPINE_SNOW) && !weather.isRain)
             if (showSnow) {
                 for (i in 0 until 72) {
                     val seed = i * 19.7f
@@ -819,15 +880,20 @@ class Race3DRenderer(
             TimeOfDayWeather.STORM -> Triple(floatArrayOf(0.04f, 0.07f, 0.14f), floatArrayOf(0.14f, 0.20f, 0.30f), floatArrayOf(0.45f, 0.72f, 1.0f))
             TimeOfDayWeather.AUTO -> when (trackId) {
                 TrackId.NEON_BAY -> Triple(floatArrayOf(0.06f, 0.42f, 0.94f), floatArrayOf(0.66f, 0.88f, 1.0f), floatArrayOf(1.0f, 0.96f, 0.86f))       // Crisp sunny coastal blue (Screenshot 1!)
-                TrackId.CANYON_RUN -> Triple(floatArrayOf(0.18f, 0.48f, 0.88f), floatArrayOf(0.84f, 0.74f, 0.66f), floatArrayOf(1.0f, 0.82f, 0.56f))     // Sunlit red-rock canyon (Screenshots 3 & 4!)
+                TrackId.HIGHWAY_SIERRA -> Triple(floatArrayOf(0.09f, 0.46f, 0.96f), floatArrayOf(0.72f, 0.88f, 1.0f), floatArrayOf(1.0f, 0.96f, 0.82f)) // Bright sunny Sierra highway (215747!)
+                TrackId.CANYON_RUN -> Triple(floatArrayOf(0.18f, 0.48f, 0.88f), floatArrayOf(0.84f, 0.74f, 0.66f), floatArrayOf(1.0f, 0.82f, 0.56f))     // Sunlit red-rock canyon
                 TrackId.MIDNIGHT_DOCKS -> Triple(floatArrayOf(0.02f, 0.04f, 0.14f), floatArrayOf(0.08f, 0.13f, 0.28f), floatArrayOf(0.22f, 0.72f, 1.0f)) // True illuminated night city!
+                TrackId.CONTAINER_PORT -> Triple(floatArrayOf(0.14f, 0.34f, 0.62f), floatArrayOf(0.76f, 0.72f, 0.66f), floatArrayOf(1.0f, 0.82f, 0.54f)) // Crisp coastal industrial port golden hour
                 TrackId.REDLINE_GORGE -> Triple(floatArrayOf(0.14f, 0.46f, 0.88f), floatArrayOf(0.82f, 0.92f, 1.0f), floatArrayOf(1.0f, 0.98f, 0.94f))
+                TrackId.ALPINE_SNOW -> Triple(floatArrayOf(0.12f, 0.48f, 0.94f), floatArrayOf(0.88f, 0.94f, 1.0f), floatArrayOf(1.0f, 0.99f, 0.98f))   // Crisp alpine winter daylight (215731!)
                 TrackId.METRO_TUNNEL -> Triple(floatArrayOf(0.01f, 0.03f, 0.10f), floatArrayOf(0.05f, 0.10f, 0.22f), floatArrayOf(0.0f, 0.90f, 1.0f))
                 TrackId.SKY_BRIDGE -> Triple(floatArrayOf(0.08f, 0.46f, 0.92f), floatArrayOf(0.68f, 0.86f, 1.0f), floatArrayOf(1.0f, 0.92f, 0.76f))
                 TrackId.SOLAR_DESERT -> Triple(floatArrayOf(0.42f, 0.36f, 0.66f), floatArrayOf(0.96f, 0.68f, 0.58f), floatArrayOf(1.0f, 0.80f, 0.52f))   // Golden-pink sunset highway
+                TrackId.SUNSET_SUBURBS -> Triple(floatArrayOf(0.24f, 0.44f, 0.86f), floatArrayOf(0.92f, 0.82f, 0.76f), floatArrayOf(1.0f, 0.88f, 0.68f)) // Bright residential sunny-afternoon (215817!)
                 TrackId.STORM_COAST -> Triple(floatArrayOf(0.14f, 0.20f, 0.32f), floatArrayOf(0.36f, 0.44f, 0.56f), floatArrayOf(0.72f, 0.86f, 1.0f))
                 TrackId.SAKURA_PASS -> Triple(floatArrayOf(0.34f, 0.42f, 0.78f), floatArrayOf(0.98f, 0.78f, 0.84f), floatArrayOf(1.0f, 0.86f, 0.76f))    // Soft blush sakura dawn
                 TrackId.EMERALD_JUNGLE -> Triple(floatArrayOf(0.10f, 0.48f, 0.62f), floatArrayOf(0.68f, 0.90f, 0.84f), floatArrayOf(1.0f, 0.96f, 0.78f)) // Humid sunlit tropical canopy sky
+                TrackId.REDWOOD_FOREST -> Triple(floatArrayOf(0.14f, 0.44f, 0.74f), floatArrayOf(0.74f, 0.88f, 0.80f), floatArrayOf(1.0f, 0.94f, 0.74f)) // Sunlit misty evergreen forest
             }
         }
         GLES20.glUniform3fv(sZenith, 1, zenith, 0)
@@ -857,15 +923,20 @@ class Race3DRenderer(
             TimeOfDayWeather.STORM -> floatArrayOf(0.11f, 0.16f, 0.26f)
             TimeOfDayWeather.AUTO -> when (trackId) {
                 TrackId.NEON_BAY -> floatArrayOf(0.66f, 0.86f, 0.98f)
+                TrackId.HIGHWAY_SIERRA -> floatArrayOf(0.72f, 0.86f, 0.98f)
                 TrackId.CANYON_RUN -> floatArrayOf(0.80f, 0.72f, 0.66f)
                 TrackId.MIDNIGHT_DOCKS -> floatArrayOf(0.06f, 0.10f, 0.22f)
+                TrackId.CONTAINER_PORT -> floatArrayOf(0.72f, 0.70f, 0.68f)
                 TrackId.REDLINE_GORGE -> floatArrayOf(0.78f, 0.88f, 0.98f)
+                TrackId.ALPINE_SNOW -> floatArrayOf(0.86f, 0.92f, 0.98f)
                 TrackId.METRO_TUNNEL -> floatArrayOf(0.05f, 0.09f, 0.20f)
                 TrackId.SKY_BRIDGE -> floatArrayOf(0.66f, 0.84f, 0.98f)
                 TrackId.SOLAR_DESERT -> floatArrayOf(0.88f, 0.66f, 0.58f)
+                TrackId.SUNSET_SUBURBS -> floatArrayOf(0.84f, 0.78f, 0.76f)
                 TrackId.STORM_COAST -> floatArrayOf(0.32f, 0.40f, 0.52f)
                 TrackId.SAKURA_PASS -> floatArrayOf(0.92f, 0.76f, 0.82f)
                 TrackId.EMERALD_JUNGLE -> floatArrayOf(0.56f, 0.78f, 0.72f)
+                TrackId.REDWOOD_FOREST -> floatArrayOf(0.68f, 0.82f, 0.74f)
             }
         }
         val lightCol = when (weather) {
@@ -875,15 +946,15 @@ class Race3DRenderer(
             TimeOfDayWeather.RAIN, TimeOfDayWeather.STORM -> floatArrayOf(0.80f, 0.88f, 0.98f)
             TimeOfDayWeather.NIGHT -> floatArrayOf(0.82f, 0.92f, 1.0f)
             TimeOfDayWeather.AUTO -> when (trackId) {
-                TrackId.NEON_BAY -> floatArrayOf(1.0f, 0.99f, 0.96f)
-                TrackId.CANYON_RUN -> floatArrayOf(1.0f, 0.94f, 0.84f)
-                TrackId.REDLINE_GORGE -> floatArrayOf(0.98f, 0.99f, 1.0f)
-                TrackId.SKY_BRIDGE -> floatArrayOf(1.0f, 0.97f, 0.90f)
+                TrackId.NEON_BAY, TrackId.HIGHWAY_SIERRA -> floatArrayOf(1.0f, 0.99f, 0.96f)
+                TrackId.CANYON_RUN, TrackId.CONTAINER_PORT -> floatArrayOf(1.0f, 0.94f, 0.84f)
+                TrackId.REDLINE_GORGE, TrackId.ALPINE_SNOW -> floatArrayOf(0.98f, 0.99f, 1.0f)
+                TrackId.SKY_BRIDGE, TrackId.SUNSET_SUBURBS -> floatArrayOf(1.0f, 0.96f, 0.88f)
                 TrackId.SOLAR_DESERT -> floatArrayOf(1.0f, 0.86f, 0.70f)
                 TrackId.MIDNIGHT_DOCKS -> floatArrayOf(0.78f, 0.88f, 1.0f)
                 TrackId.STORM_COAST -> floatArrayOf(0.86f, 0.92f, 1.0f)
                 TrackId.SAKURA_PASS -> floatArrayOf(1.0f, 0.90f, 0.88f)
-                TrackId.EMERALD_JUNGLE -> floatArrayOf(1.0f, 0.98f, 0.86f)
+                TrackId.EMERALD_JUNGLE, TrackId.REDWOOD_FOREST -> floatArrayOf(1.0f, 0.98f, 0.86f)
                 else -> floatArrayOf(0.78f, 0.88f, 1.0f)
             }
         }
@@ -894,15 +965,15 @@ class Race3DRenderer(
             TimeOfDayWeather.NIGHT, TimeOfDayWeather.STORM -> floatArrayOf(0.30f, 0.36f, 0.48f)
             TimeOfDayWeather.DUSK -> floatArrayOf(0.36f, 0.38f, 0.48f)
             TimeOfDayWeather.AUTO -> when (trackId) {
-                TrackId.NEON_BAY -> floatArrayOf(0.62f, 0.68f, 0.76f)
-                TrackId.SOLAR_DESERT -> floatArrayOf(0.62f, 0.52f, 0.54f)
-                TrackId.SKY_BRIDGE -> floatArrayOf(0.58f, 0.64f, 0.72f)
+                TrackId.NEON_BAY, TrackId.HIGHWAY_SIERRA -> floatArrayOf(0.62f, 0.68f, 0.76f)
+                TrackId.SOLAR_DESERT, TrackId.SUNSET_SUBURBS -> floatArrayOf(0.62f, 0.54f, 0.54f)
+                TrackId.SKY_BRIDGE, TrackId.CONTAINER_PORT -> floatArrayOf(0.58f, 0.64f, 0.70f)
                 TrackId.CANYON_RUN -> floatArrayOf(0.60f, 0.56f, 0.54f)
-                TrackId.REDLINE_GORGE -> floatArrayOf(0.64f, 0.70f, 0.78f)
+                TrackId.REDLINE_GORGE, TrackId.ALPINE_SNOW -> floatArrayOf(0.68f, 0.74f, 0.82f)
                 TrackId.MIDNIGHT_DOCKS -> floatArrayOf(0.28f, 0.34f, 0.48f)
                 TrackId.STORM_COAST -> floatArrayOf(0.44f, 0.50f, 0.58f)
                 TrackId.SAKURA_PASS -> floatArrayOf(0.64f, 0.58f, 0.64f)
-                TrackId.EMERALD_JUNGLE -> floatArrayOf(0.48f, 0.62f, 0.54f)
+                TrackId.EMERALD_JUNGLE, TrackId.REDWOOD_FOREST -> floatArrayOf(0.52f, 0.64f, 0.56f)
                 else -> floatArrayOf(0.26f, 0.32f, 0.44f)
             }
         }
@@ -912,9 +983,9 @@ class Race3DRenderer(
             TimeOfDayWeather.DAY -> 0.0014f
             else -> when (trackId) {
                 TrackId.STORM_COAST -> 0.0026f
-                TrackId.EMERALD_JUNGLE -> 0.0020f
-                TrackId.NEON_BAY, TrackId.SOLAR_DESERT, TrackId.SKY_BRIDGE, TrackId.REDLINE_GORGE, TrackId.SAKURA_PASS -> 0.0014f
-                TrackId.CANYON_RUN -> 0.0016f
+                TrackId.EMERALD_JUNGLE, TrackId.REDWOOD_FOREST -> 0.0018f
+                TrackId.NEON_BAY, TrackId.HIGHWAY_SIERRA, TrackId.SOLAR_DESERT, TrackId.SKY_BRIDGE, TrackId.REDLINE_GORGE, TrackId.ALPINE_SNOW, TrackId.SAKURA_PASS, TrackId.SUNSET_SUBURBS -> 0.0013f
+                TrackId.CANYON_RUN, TrackId.CONTAINER_PORT -> 0.0015f
                 else -> 0.0022f
             }
         }
@@ -981,7 +1052,8 @@ class Race3DRenderer(
 
     private fun drawTexturedQuads(plateDraws: List<FloatArray>, camPos: Vec3) {
         val buf = texQuadBuf ?: return
-        if (plateDraws.isEmpty() && (nfgTexId == 0 || billboardProps.isEmpty())) return
+        val hasBillboards = billboardProps.isNotEmpty() && (nfgApexTexId != 0 || nfgAtelierTexId != 0 || nfgStudioTexId != 0)
+        if (plateDraws.isEmpty() && !hasBillboards) return
 
         GLES20.glUseProgram(texturedProgram)
         buf.position(0)
@@ -1005,14 +1077,17 @@ class Race3DRenderer(
             }
         }
 
-        // Roadside NFG logo billboards (both faces)
-        if (nfgTexId != 0 && billboardProps.isNotEmpty()) {
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, nfgTexId)
+        // Roadside brand billboards rotating across APEX BLITZ / ATELIER DES MERVEILLES / NFG STUDIO (both faces)
+        if (hasBillboards) {
+            val textures = intArrayOf(nfgApexTexId, nfgAtelierTexId, nfgStudioTexId)
             GLES20.glUniform1f(tAlpha, 1.0f)
-            GLES20.glUniform1f(tGlow, 1.12f)
+            GLES20.glUniform1f(tGlow, 1.18f)
             val faceMat = FloatArray(16)
-            for (prop in billboardProps) {
-                if ((prop.pos - camPos).length() > 190f) continue
+            for ((idx, prop) in billboardProps.withIndex()) {
+                if ((prop.pos - camPos).length() > 240f) continue
+                val tid = textures[idx % textures.size]
+                if (tid == 0) continue
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tid)
                 val yawDeg = Math.toDegrees(prop.yaw.toDouble()).toFloat()
                 val cy = prop.pos.y + prop.height * 0.78f
                 val faceOff = prop.depth * 0.5f + 0.16f
@@ -1022,7 +1097,7 @@ class Race3DRenderer(
                     Matrix.rotateM(faceMat, 0, yawDeg, 0f, 1f, 0f)
                     Matrix.translateM(faceMat, 0, 0f, 0f, sign * faceOff)
                     if (sign < 0f) Matrix.rotateM(faceMat, 0, 180f, 0f, 1f, 0f)
-                    Matrix.scaleM(faceMat, 0, prop.width * 0.90f, 3.4f, 1f)
+                    Matrix.scaleM(faceMat, 0, prop.width * 0.94f, 4.1f, 1f)
                     Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, faceMat, 0)
                     GLES20.glUniformMatrix4fv(tMVP, 1, false, mvpMatrix, 0)
                     GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
@@ -1049,40 +1124,74 @@ class Race3DRenderer(
         return texId
     }
 
-    private fun createNfgBillboardTexture(): Int {
-        val bmp = Bitmap.createBitmap(512, 192, Bitmap.Config.ARGB_8888)
+    private fun createBrandBillboardTexture(
+        line1: String,
+        line2: String,
+        bgColor: Int,
+        borderColor: Int,
+        accentColor: Int,
+        line1Size: Float,
+        line2BoldLarge: Boolean = false,
+        logoResId: Int = R.drawable.logo_nfg,
+        useLightBadge: Boolean = true
+    ): Int {
+        val bmp = Bitmap.createBitmap(640, 224, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        c.drawColor(Color.rgb(8, 16, 30))
+        c.drawColor(bgColor)
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(0, 229, 255)
+            color = borderColor
             style = Paint.Style.STROKE
-            strokeWidth = 6f
+            strokeWidth = 8f
         }
-        c.drawRect(4f, 4f, 508f, 188f, borderPaint)
+        c.drawRect(5f, 5f, 635f, 219f, borderPaint)
+
+        // Light backing for logo_nfg (dark lettering); dark rounded gold-rimmed badge for logo_atelier
+        val badgeRect = RectF(22f, 22f, 198f, 202f)
+        val badgeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (useLightBadge) Color.rgb(248, 250, 255) else Color.rgb(8, 18, 34)
+        }
+        c.drawRoundRect(badgeRect, 18f, 18f, badgeBg)
 
         val ctx = context
-        val logo = if (ctx != null) runCatching { BitmapFactory.decodeResource(ctx.resources, R.drawable.logo_nfg) }.getOrNull() else null
+        val logo = if (ctx != null) runCatching { BitmapFactory.decodeResource(ctx.resources, logoResId) }.getOrNull() else null
         if (logo != null) {
-            val pad = 18f
-            val h = 192f - pad * 2f
-            val w = (logo.width.toFloat() / logo.height.coerceAtLeast(1)) * h
-            val dst = RectF(28f, pad, 28f + w.coerceAtMost(190f), pad + h)
-            c.drawBitmap(logo, Rect(0, 0, logo.width, logo.height), dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            val pad = if (useLightBadge) 10f else 4f
+            val inner = RectF(badgeRect.left + pad, badgeRect.top + pad, badgeRect.right - pad, badgeRect.bottom - pad)
+            if (useLightBadge) {
+                c.drawBitmap(logo, Rect(0, 0, logo.width, logo.height), inner, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            } else {
+                val clipPath = android.graphics.Path().apply { addRoundRect(inner, 16f, 16f, android.graphics.Path.Direction.CW) }
+                c.save()
+                c.clipPath(clipPath)
+                c.drawBitmap(logo, Rect(0, 0, logo.width, logo.height), inner, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                c.restore()
+                val badgeBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = borderColor
+                    style = Paint.Style.STROKE
+                    strokeWidth = 3.5f
+                }
+                c.drawRoundRect(badgeRect, 18f, 18f, badgeBorder)
+            }
             logo.recycle()
         }
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 52f
+            textSize = line1Size
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC)
         }
         val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(255, 196, 46)
-            textSize = 22f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            letterSpacing = 0.14f
+            color = accentColor
+            textSize = if (line2BoldLarge) 44f else 24f
+            typeface = Typeface.create(Typeface.DEFAULT, if (line2BoldLarge) Typeface.BOLD_ITALIC else Typeface.BOLD)
+            letterSpacing = if (line2BoldLarge) 0.04f else 0.12f
         }
-        c.drawText("APEX BLITZ", 202f, 98f, titlePaint)
-        c.drawText("NEXUS FORGE GAMES", 204f, 134f, subPaint)
+        if (line2BoldLarge) {
+            c.drawText(line1, 224f, 96f, titlePaint)
+            c.drawText(line2, 224f, 152f, subPaint)
+        } else {
+            c.drawText(line1, 224f, 110f, titlePaint)
+            c.drawText(line2, 226f, 150f, subPaint)
+        }
         val id = uploadBitmapTexture(bmp)
         bmp.recycle()
         return id

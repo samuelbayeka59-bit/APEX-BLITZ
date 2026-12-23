@@ -337,6 +337,76 @@ class AudioEngine {
             bright = 0.94f,
             kickPunch = 1.02f
         )
+        TrackId.HIGHWAY_SIERRA -> TrackScore(
+            bpm = 138.0,
+            bassNotes = doubleArrayOf(
+                82.41, 82.41, 98.0, 110.0, 82.41, 98.0, 123.47, 110.0,
+                73.42, 73.42, 92.50, 98.0, 110.0, 98.0, 92.50, 82.41
+            ),
+            leadNotes = doubleArrayOf(
+                329.63, 392.0, 440.0, 0.0, 493.88, 440.0, 392.0, 329.63,
+                587.33, 0.0, 493.88, 440.0, 392.0, 440.0, 493.88, 0.0
+            ),
+            padRoots = doubleArrayOf(164.81, 146.83, 196.0, 164.81),
+            bright = 0.96f,
+            kickPunch = 0.98f
+        )
+        TrackId.ALPINE_SNOW -> TrackScore(
+            bpm = 136.0,
+            bassNotes = doubleArrayOf(
+                110.0, 110.0, 130.81, 146.83, 110.0, 130.81, 164.81, 146.83,
+                98.0, 98.0, 123.47, 130.81, 146.83, 130.81, 123.47, 110.0
+            ),
+            leadNotes = doubleArrayOf(
+                659.25, 0.0, 587.33, 523.25, 493.88, 523.25, 659.25, 0.0,
+                783.99, 659.25, 587.33, 523.25, 440.0, 493.88, 523.25, 0.0
+            ),
+            padRoots = doubleArrayOf(220.0, 196.0, 174.61, 196.0),
+            bright = 1.0f,
+            kickPunch = 0.90f
+        )
+        TrackId.REDWOOD_FOREST -> TrackScore(
+            bpm = 140.0,
+            bassNotes = doubleArrayOf(
+                92.50, 92.50, 110.0, 92.50, 123.47, 92.50, 110.0, 138.59,
+                82.41, 82.41, 98.0, 82.41, 110.0, 123.47, 110.0, 98.0
+            ),
+            leadNotes = doubleArrayOf(
+                440.0, 493.88, 0.0, 554.37, 659.25, 554.37, 493.88, 440.0,
+                392.0, 440.0, 493.88, 0.0, 554.37, 493.88, 440.0, 0.0
+            ),
+            padRoots = doubleArrayOf(185.0, 164.81, 146.83, 164.81),
+            bright = 0.92f,
+            kickPunch = 0.96f
+        )
+        TrackId.CONTAINER_PORT -> TrackScore(
+            bpm = 146.0,
+            bassNotes = doubleArrayOf(
+                65.41, 65.41, 77.78, 65.41, 98.0, 87.31, 77.78, 65.41,
+                73.42, 73.42, 87.31, 73.42, 110.0, 98.0, 87.31, 73.42
+            ),
+            leadNotes = doubleArrayOf(
+                261.63, 311.13, 0.0, 392.0, 349.23, 0.0, 311.13, 293.66,
+                523.25, 0.0, 466.16, 392.0, 349.23, 392.0, 466.16, 0.0
+            ),
+            padRoots = doubleArrayOf(130.81, 146.83, 116.54, 130.81),
+            bright = 0.90f,
+            kickPunch = 1.08f
+        )
+        TrackId.SUNSET_SUBURBS -> TrackScore(
+            bpm = 132.0,
+            bassNotes = doubleArrayOf(
+                110.0, 110.0, 130.81, 146.83, 164.81, 146.83, 130.81, 110.0,
+                98.0, 98.0, 123.47, 130.81, 146.83, 130.81, 123.47, 98.0
+            ),
+            leadNotes = doubleArrayOf(
+                523.25, 659.25, 0.0, 587.33, 523.25, 440.0, 493.88, 523.25,
+                659.25, 783.99, 659.25, 0.0, 587.33, 523.25, 493.88, 0.0
+            ),
+            padRoots = doubleArrayOf(220.0, 196.0, 174.61, 220.0),
+            bright = 0.98f,
+            kickPunch = 0.88f
+        )
     }
 
     private fun runMusicLoop() {

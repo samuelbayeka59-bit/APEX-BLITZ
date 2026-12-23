@@ -184,6 +184,7 @@ data class RaceHudSnapshot(
     val nameTags: List<NameTagHud> = emptyList(),
     val paused: Boolean = false,
     val finished: Boolean = false,
+    val finishCinematicTime: Float = 0f,
     val outcome: RaceOutcome? = null
 )
 
@@ -250,6 +251,7 @@ class RaceEngine(
     private var lastCountdownBeep: Int = 4
     var raceStarted: Boolean = false
     var worldTime: Float = 0f
+    var finishCinematicTime: Float = 0f
     var shakeIntensity: Float = 0f
     var impactFlash: Float = 0f
     var shockwaveTimer: Float = 0f
@@ -516,7 +518,19 @@ class RaceEngine(
     }
 
     private fun stepLocked(rawDt: Float) {
-        val dt = rawDt.coerceIn(0.001f, 0.05f)
+        val baseDt = rawDt.coerceIn(0.001f, 0.05f)
+        val dt = if (player.finished) {
+            finishCinematicTime += baseDt
+            // Dramatic slow-motion finish line crossing (0.36x easing smoothly back to normal speed)
+            val timeScale = when {
+                finishCinematicTime < 1.35f -> 0.36f
+                finishCinematicTime < 2.60f -> 0.36f + ((finishCinematicTime - 1.35f) / 1.25f) * 0.64f
+                else -> 1.0f
+            }
+            baseDt * timeScale
+        } else {
+            baseDt
+        }
         val isLiveMultiplayer = config.onlineRoomId != null
         if (isPaused && !isLiveMultiplayer) {
             audio.updateEngine(0f, false, false, false, paused = true)
@@ -1561,6 +1575,7 @@ class RaceEngine(
             nameTags = latestNameTags,
             paused = isPaused,
             finished = player.finished,
+            finishCinematicTime = finishCinematicTime,
             outcome = outcome
         )
     }

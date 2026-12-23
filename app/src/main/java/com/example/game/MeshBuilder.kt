@@ -253,13 +253,18 @@ object MeshBuilder {
 
         val asphaltA = when (track.trackId) {
             TrackId.SOLAR_DESERT -> floatArrayOf(0.24f, 0.23f, 0.24f)
+            TrackId.HIGHWAY_SIERRA -> floatArrayOf(0.25f, 0.25f, 0.26f)
             TrackId.CANYON_RUN -> floatArrayOf(0.25f, 0.23f, 0.23f)
             TrackId.REDLINE_GORGE -> floatArrayOf(0.27f, 0.29f, 0.32f)
+            TrackId.ALPINE_SNOW -> floatArrayOf(0.28f, 0.30f, 0.34f)
             TrackId.NEON_BAY -> floatArrayOf(0.21f, 0.22f, 0.24f)
+            TrackId.SUNSET_SUBURBS -> floatArrayOf(0.22f, 0.22f, 0.25f)
             TrackId.SKY_BRIDGE -> floatArrayOf(0.22f, 0.24f, 0.28f)
             TrackId.STORM_COAST -> floatArrayOf(0.18f, 0.20f, 0.24f)
             TrackId.SAKURA_PASS -> floatArrayOf(0.22f, 0.21f, 0.24f)
             TrackId.EMERALD_JUNGLE -> floatArrayOf(0.19f, 0.21f, 0.19f)
+            TrackId.REDWOOD_FOREST -> floatArrayOf(0.20f, 0.20f, 0.21f)
+            TrackId.CONTAINER_PORT -> floatArrayOf(0.19f, 0.20f, 0.22f)
             else -> floatArrayOf(0.16f, 0.17f, 0.20f)
         }
         val asphaltB = floatArrayOf(
@@ -269,13 +274,29 @@ object MeshBuilder {
         )
         val apronCol = when (track.trackId) {
             TrackId.SOLAR_DESERT -> floatArrayOf(0.68f, 0.48f, 0.32f)
+            TrackId.HIGHWAY_SIERRA -> floatArrayOf(0.54f, 0.43f, 0.31f)  // warm sun-baked mountain shoulder
             TrackId.CANYON_RUN -> floatArrayOf(0.62f, 0.39f, 0.25f)
             TrackId.REDLINE_GORGE -> floatArrayOf(0.84f, 0.88f, 0.94f)   // crisp alpine snowbanks
+            TrackId.ALPINE_SNOW -> floatArrayOf(0.86f, 0.90f, 0.96f)     // fresh snowfield banks
             TrackId.NEON_BAY -> floatArrayOf(0.28f, 0.31f, 0.32f)        // refined coastal concrete & plaza turf
+            TrackId.SUNSET_SUBURBS -> floatArrayOf(0.26f, 0.36f, 0.22f)  // trimmed residential lawns
             TrackId.SKY_BRIDGE -> floatArrayOf(0.20f, 0.30f, 0.24f)
             TrackId.SAKURA_PASS -> floatArrayOf(0.42f, 0.31f, 0.35f)     // warm dawn earth dusted with petals
             TrackId.EMERALD_JUNGLE -> floatArrayOf(0.16f, 0.28f, 0.15f)  // deep mossy jungle floor
+            TrackId.REDWOOD_FOREST -> floatArrayOf(0.19f, 0.28f, 0.16f)  // mossy pine needle forest floor
+            TrackId.CONTAINER_PORT -> floatArrayOf(0.32f, 0.34f, 0.37f)  // industrial port concrete yard
             else -> floatArrayOf(0.20f, 0.24f, 0.28f)
+        }
+        // Carve clean open corridors in the main-road apron around UNDERGROUND_TUNNEL branch ramps so zero floating sheet hides the tunnel mouth!
+        val tunnelCutL = BooleanArray(count)
+        val tunnelCutR = BooleanArray(count)
+        for (br in track.branches) {
+            if (br.kind != BranchKind.UNDERGROUND_TUNNEL) continue
+            val lo = (br.entryIdx - 8).coerceAtLeast(0)
+            val hi = (br.exitIdx + 8).coerceAtMost(count - 1)
+            for (idx in lo..hi) {
+                if (br.sideSign < 0) tunnelCutL[idx] = true else tunnelCutR[idx] = true
+            }
         }
         val concrete = floatArrayOf(0.62f, 0.64f, 0.68f)
         val steelPost = floatArrayOf(0.56f, 0.60f, 0.66f)
@@ -487,28 +508,49 @@ object MeshBuilder {
                 acc.quad(aR, aR - a.up * deckDepth, bR - b.up * deckDepth, bR, 0.18f, 0.21f, 0.26f, 1f, -1.04f, a.right)
                 acc.quad(aR - a.up * deckDepth, aL - a.up * deckDepth, bL - b.up * deckDepth, bR - b.up * deckDepth, 0.12f, 0.14f, 0.19f, 1f, -1.04f, a.up * -1f)
             } else if (!a.inTunnel) {
-                // Continuous ground/shoulder skirt (NEVER skip apron near branch mouths — eliminates sky-blue gaps!)
+                // Continuous ground/shoulder skirt, carved back cleanly beside UNDERGROUND_TUNNEL ramps so doors & ramps are 100% open!
                 val swW = 3.8f
                 val apronW = 72f
                 val swCol = floatArrayOf(0.24f, 0.25f, 0.28f)
                 val leftDrop = if (a.shortcutSide == -1) -0.55f else -0.35f
                 val rightDrop = if (a.shortcutSide == 1) -0.55f else -0.35f
+                val cutL = tunnelCutL[i]
+                val cutR = tunnelCutR[i]
                 if (a.shortcutSide != -1) {
-                    acc.quad(aL - a.right * swW + a.up * 0.12f, aL + a.up * 0.12f, bL + b.up * 0.12f, bL - b.right * swW + a.up * 0.12f, swCol[0], swCol[1], swCol[2], 1f, -1.25f, customNormal = a.up)
+                    acc.quad(aL - a.right * swW + a.up * 0.12f, aL + a.up * 0.12f, bL + b.up * 0.12f, bL - b.right * swW + b.up * 0.12f, swCol[0], swCol[1], swCol[2], 1f, -1.25f, customNormal = a.up)
                 }
-                acc.quad(
-                    aL - a.right * (swW + apronW) + a.up * leftDrop, aL - a.right * (if (a.shortcutSide == -1) 0f else swW) + a.up * leftDrop,
-                    bL - b.right * (if (a.shortcutSide == -1) 0f else swW) + b.up * leftDrop, bL - b.right * (swW + apronW) + b.up * leftDrop,
-                    apronCol[0], apronCol[1], apronCol[2], 1f, -1.28f, customNormal = a.up
-                )
+                if (!cutL) {
+                    acc.quad(
+                        aL - a.right * (swW + apronW) + a.up * leftDrop, aL - a.right * (if (a.shortcutSide == -1) 0f else swW) + a.up * leftDrop,
+                        bL - b.right * (if (a.shortcutSide == -1) 0f else swW) + b.up * leftDrop, bL - b.right * (swW + apronW) + b.up * leftDrop,
+                        apronCol[0], apronCol[1], apronCol[2], 1f, -1.28f, customNormal = a.up
+                    )
+                } else {
+                    // Narrow shoulder curb edge dropping down into the open tunnel cut trench
+                    val edgeDrop = 9.5f
+                    acc.quad(
+                        aL - a.right * swW - a.up * edgeDrop, aL - a.right * swW + a.up * 0.12f,
+                        bL - b.right * swW + b.up * 0.12f, bL - b.right * swW - b.up * edgeDrop,
+                        0.32f, 0.34f, 0.38f, 1f, -1.25f, a.right * -1f
+                    )
+                }
                 if (a.shortcutSide != 1) {
                     acc.quad(aR + a.up * 0.12f, aR + a.right * swW + a.up * 0.12f, bR + b.right * swW + b.up * 0.12f, bR + a.up * 0.12f, swCol[0], swCol[1], swCol[2], 1f, -1.25f, customNormal = a.up)
                 }
-                acc.quad(
-                    aR + a.right * (if (a.shortcutSide == 1) 0f else swW) + a.up * rightDrop, aR + a.right * (swW + apronW) + a.up * rightDrop,
-                    bR + b.right * (swW + apronW) + b.up * rightDrop, bR + b.right * (if (a.shortcutSide == 1) 0f else swW) + b.up * rightDrop,
-                    apronCol[0], apronCol[1], apronCol[2], 1f, -1.28f, customNormal = a.up
-                )
+                if (!cutR) {
+                    acc.quad(
+                        aR + a.right * (if (a.shortcutSide == 1) 0f else swW) + a.up * rightDrop, aR + a.right * (swW + apronW) + a.up * rightDrop,
+                        bR + b.right * (swW + apronW) + b.up * rightDrop, bR + b.right * (if (a.shortcutSide == 1) 0f else swW) + b.up * rightDrop,
+                        apronCol[0], apronCol[1], apronCol[2], 1f, -1.28f, customNormal = a.up
+                    )
+                } else {
+                    val edgeDrop = 9.5f
+                    acc.quad(
+                        aR + a.right * swW + a.up * 0.12f, aR + a.right * swW - a.up * edgeDrop,
+                        bR + b.right * swW - b.up * edgeDrop, bR + b.right * swW + b.up * 0.12f,
+                        0.32f, 0.34f, 0.38f, 1f, -1.25f, a.right
+                    )
+                }
             }
         }
 
@@ -613,28 +655,39 @@ object MeshBuilder {
         val tunnelWallH = when (track.trackId) {
             TrackId.METRO_TUNNEL -> 13.4f
             TrackId.CANYON_RUN -> 12.2f
-            TrackId.REDLINE_GORGE -> 11.8f
-            TrackId.NEON_BAY -> 12.6f
+            TrackId.REDLINE_GORGE, TrackId.ALPINE_SNOW -> 11.8f
+            TrackId.NEON_BAY, TrackId.CONTAINER_PORT -> 12.6f
+            TrackId.HIGHWAY_SIERRA, TrackId.REDWOOD_FOREST -> 12.8f
             else -> 12.4f
         }
-        val isBoxTunnel = track.trackId == TrackId.NEON_BAY || track.trackId == TrackId.METRO_TUNNEL || track.trackId == TrackId.REDLINE_GORGE
+        val isBoxTunnel = track.trackId == TrackId.NEON_BAY ||
+            track.trackId == TrackId.METRO_TUNNEL ||
+            track.trackId == TrackId.REDLINE_GORGE ||
+            track.trackId == TrackId.ALPINE_SNOW ||
+            track.trackId == TrackId.CONTAINER_PORT ||
+            track.trackId == TrackId.SUNSET_SUBURBS
         val tunnelLightCol = when (track.trackId) {
             TrackId.CANYON_RUN -> floatArrayOf(1f, 0.72f, 0.30f)
+            TrackId.HIGHWAY_SIERRA -> floatArrayOf(1f, 0.84f, 0.48f)
             TrackId.METRO_TUNNEL -> floatArrayOf(0.0f, 0.94f, 1.0f)
             TrackId.REDLINE_GORGE -> floatArrayOf(1f, 0.34f, 0.44f)
+            TrackId.ALPINE_SNOW -> floatArrayOf(0.76f, 0.92f, 1.0f)
             TrackId.STORM_COAST -> floatArrayOf(0.55f, 0.88f, 1.0f)
             TrackId.SAKURA_PASS -> floatArrayOf(1.0f, 0.62f, 0.74f)
-            TrackId.EMERALD_JUNGLE -> floatArrayOf(0.28f, 0.96f, 0.56f)
+            TrackId.EMERALD_JUNGLE, TrackId.REDWOOD_FOREST -> floatArrayOf(0.32f, 0.94f, 0.58f)
+            TrackId.CONTAINER_PORT -> floatArrayOf(1.0f, 0.76f, 0.24f)
+            TrackId.SUNSET_SUBURBS -> floatArrayOf(1.0f, 0.86f, 0.64f)
             TrackId.SOLAR_DESERT -> floatArrayOf(1.0f, 0.80f, 0.35f)
             else -> floatArrayOf(0.94f, 0.96f, 1.0f)
         }
         val wallCol = when (track.trackId) {
-            TrackId.CANYON_RUN -> floatArrayOf(0.38f, 0.24f, 0.16f)
-            TrackId.REDLINE_GORGE -> floatArrayOf(0.30f, 0.33f, 0.38f)
+            TrackId.CANYON_RUN, TrackId.HIGHWAY_SIERRA -> floatArrayOf(0.38f, 0.26f, 0.19f)
+            TrackId.REDLINE_GORGE, TrackId.ALPINE_SNOW -> floatArrayOf(0.32f, 0.35f, 0.40f)
             TrackId.SAKURA_PASS -> floatArrayOf(0.24f, 0.18f, 0.20f)
-            TrackId.EMERALD_JUNGLE -> floatArrayOf(0.18f, 0.24f, 0.19f)
+            TrackId.EMERALD_JUNGLE, TrackId.REDWOOD_FOREST -> floatArrayOf(0.20f, 0.24f, 0.19f)
             TrackId.METRO_TUNNEL -> floatArrayOf(0.14f, 0.18f, 0.26f)
-            TrackId.NEON_BAY -> floatArrayOf(0.22f, 0.26f, 0.32f)
+            TrackId.NEON_BAY, TrackId.SUNSET_SUBURBS -> floatArrayOf(0.24f, 0.26f, 0.31f)
+            TrackId.CONTAINER_PORT -> floatArrayOf(0.26f, 0.27f, 0.29f)
             else -> floatArrayOf(0.18f, 0.20f, 0.24f)
         }
 
@@ -724,17 +777,57 @@ object MeshBuilder {
             }
         }
 
-        // --- 3D TUNNELS FOR UNDERGROUND BRANCH ROUTES (wider & taller so camera never clips!) ---
+        // --- 3D TUNNELS FOR UNDERGROUND BRANCH ROUTES (solid retaining ramps + monumental concrete entrance/exit portals + interior ribs!) ---
         for (br in track.branches) {
             if (br.kind != BranchKind.UNDERGROUND_TUNNEL) continue
             val bPts = br.samples
-            val rW = br.roadHalfWidth + 1.4f
-            val rH = 10.4f
+            if (bPts.size < 4) continue
+            val rW = br.roadHalfWidth + 1.5f
+            val rH = 9.4f
+            val concreteHead = floatArrayOf(0.46f, 0.48f, 0.52f)
+            val concreteDark = floatArrayOf(0.24f, 0.26f, 0.30f)
+            val hazardYellow = floatArrayOf(0.98f, 0.74f, 0.12f)
+            val hazardBlack = floatArrayOf(0.08f, 0.08f, 0.10f)
+
+            val firstTunIdx = bPts.indexOfFirst { it.inTunnel }.coerceAtLeast(1)
+            val lastTunIdx = bPts.indexOfLast { it.inTunnel }.coerceAtMost(bPts.lastIndex - 1)
+
+            // 1) Solid concrete retaining walls along the descending entry ramp and ascending exit ramp
             for (k in 0 until bPts.size - 1) {
                 val a = bPts[k]
                 val b = bPts[k + 1]
-                if (!a.inTunnel && !b.inTunnel) continue
-                val shade = if (k % 2 == 0) 1.0f else 0.82f
+                val isEntryRamp = k < firstTunIdx
+                val isExitRamp = k > lastTunIdx
+                if (isEntryRamp || isExitRamp) {
+                    val tA = if (isEntryRamp) (k.toFloat() / firstTunIdx).coerceIn(0f, 1f) else ((bPts.lastIndex - k).toFloat() / (bPts.lastIndex - lastTunIdx).coerceAtLeast(1)).coerceIn(0f, 1f)
+                    val tB = if (isEntryRamp) ((k + 1).toFloat() / firstTunIdx).coerceIn(0f, 1f) else ((bPts.lastIndex - (k + 1)).toFloat() / (bPts.lastIndex - lastTunIdx).coerceAtLeast(1)).coerceIn(0f, 1f)
+                    val wHA = 1.4f + tA * (rH + 1.2f)
+                    val wHB = 1.4f + tB * (rH + 1.2f)
+                    val shade = if (k % 2 == 0) 1.0f else 0.90f
+                    val aBL = a.pos - a.right * rW
+                    val aBR = a.pos + a.right * rW
+                    val bBL = b.pos - b.right * rW
+                    val bBR = b.pos + b.right * rW
+                    // Outer concrete cut-wall always solid; inner wall solid after clearing road fork mouth
+                    val openInnerMouth = (isEntryRamp && k < 4) || (isExitRamp && k > bPts.size - 6)
+                    if (!(openInnerMouth && br.sideSign > 0)) {
+                        acc.quad(aBL, aBL + a.up * wHA, bBL + b.up * wHB, bBL, concreteHead[0] * shade, concreteHead[1] * shade, concreteHead[2] * shade, 1f, -1.25f, a.right)
+                        acc.quad(aBL + a.up * wHA, aBL - a.right * 1.4f + a.up * wHA, bBL - b.right * 1.4f + b.up * wHB, bBL + b.up * wHB, concreteDark[0], concreteDark[1], concreteDark[2], 1f, -1.25f, a.up)
+                    }
+                    if (!(openInnerMouth && br.sideSign < 0)) {
+                        acc.quad(aBR + a.up * wHA, aBR, bBR, bBR + b.up * wHB, concreteHead[0] * shade, concreteHead[1] * shade, concreteHead[2] * shade, 1f, -1.25f, a.right * -1f)
+                        acc.quad(aBR + a.right * 1.4f + a.up * wHA, aBR + a.up * wHA, bBR + b.up * wHB, bBR + b.right * 1.4f + b.up * wHB, concreteDark[0], concreteDark[1], concreteDark[2], 1f, -1.25f, a.up)
+                    }
+                    // Amber chevron guide bollards along the descent/ascent ramp wall
+                    if (k % 2 == 0) {
+                        val sideVec = a.right * (if (br.sideSign < 0) -1f else 1f)
+                        addOrientedBox(acc, a.pos + sideVec * (rW - 0.25f) + a.up * 2.2f, a.right, a.forward, 0.22f, 0.52f, 0.85f, hazardYellow, 0.85f)
+                    }
+                    continue
+                }
+
+                // 2) Solid enclosed subterranean concrete box gallery with outer roof embankment top!
+                val shade = if (k % 2 == 0) 1.0f else 0.84f
                 val aBL = a.pos - a.right * rW
                 val aBR = a.pos + a.right * rW
                 val aTL = aBL + a.up * rH
@@ -743,17 +836,88 @@ object MeshBuilder {
                 val bBR = b.pos + b.right * rW
                 val bTL = bBL + b.up * rH
                 val bTR = bBR + b.up * rH
-                acc.quad(aBL, aTL, bTL, bBL, 0.15f * shade, 0.20f * shade, 0.27f * shade, 1f, -1.25f, a.right)
-                acc.quad(aTR, aBR, bBR, bTR, 0.15f * shade, 0.20f * shade, 0.27f * shade, 1f, -1.25f, a.right * -1f)
-                acc.quad(aTL, aTR, bTR, bTL, 0.11f * shade, 0.15f * shade, 0.22f * shade, 1f, -1.25f, a.up * -1f)
-                // Bright cyan subterranean strip lights
+                // Interior concrete walls & ceiling
+                acc.quad(aBL, aTL, bTL, bBL, 0.24f * shade, 0.26f * shade, 0.30f * shade, 1f, -1.25f, a.right)
+                acc.quad(aTR, aBR, bBR, bTR, 0.24f * shade, 0.26f * shade, 0.30f * shade, 1f, -1.25f, a.right * -1f)
+                acc.quad(aTL, aTR, bTR, bTL, 0.16f * shade, 0.19f * shade, 0.24f * shade, 1f, -1.25f, a.up * -1f)
+                // Solid exterior concrete roof slab (so viewing from outside shows a real tunnel roof/earth cap, never transparent air!)
+                val roofCapCol = when (track.trackId) {
+                    TrackId.SOLAR_DESERT -> floatArrayOf(0.68f, 0.48f, 0.32f)
+                    TrackId.HIGHWAY_SIERRA -> floatArrayOf(0.54f, 0.43f, 0.31f)
+                    TrackId.CANYON_RUN -> floatArrayOf(0.62f, 0.39f, 0.25f)
+                    TrackId.REDLINE_GORGE, TrackId.ALPINE_SNOW -> floatArrayOf(0.84f, 0.88f, 0.94f)
+                    TrackId.SUNSET_SUBURBS -> floatArrayOf(0.26f, 0.36f, 0.22f)
+                    TrackId.EMERALD_JUNGLE, TrackId.REDWOOD_FOREST -> floatArrayOf(0.18f, 0.28f, 0.16f)
+                    TrackId.CONTAINER_PORT -> floatArrayOf(0.32f, 0.34f, 0.37f)
+                    else -> floatArrayOf(0.28f, 0.31f, 0.35f)
+                }
+                acc.quad(aTL + a.up * 0.9f, bTL + b.up * 0.9f, bTR + b.up * 0.9f, aTR + a.up * 0.9f, roofCapCol[0], roofCapCol[1], roofCapCol[2], 1f, -1.28f, a.up)
+                acc.quad(aBL - a.right * 1.1f, bBL - b.right * 1.1f, bTL - b.right * 1.1f + b.up * 0.9f, aTL - a.right * 1.1f + a.up * 0.9f, concreteDark[0], concreteDark[1], concreteDark[2], 1f, -1.25f, a.right * -1f)
+                acc.quad(aBR + a.right * 1.1f, aTR + a.right * 1.1f + a.up * 0.9f, bTR + b.right * 1.1f + b.up * 0.9f, bBR + a.right * 1.1f, concreteDark[0], concreteDark[1], concreteDark[2], 1f, -1.25f, a.right)
+                // Structural concrete ceiling ribs every 3 segments + twin bright white/cyan LED banks
+                if ((k - firstTunIdx) % 3 == 0) {
+                    addOrientedBox(acc, a.pos + a.up * (rH - 0.35f), a.right, a.forward, rW * 2f, 0.65f, 0.85f, concreteDark, -1.04f)
+                    addOrientedBox(acc, a.pos - a.right * (rW - 0.35f) + a.up * (rH * 0.5f), a.right, a.forward, 0.65f, rH, 0.85f, concreteDark, -1.04f)
+                    addOrientedBox(acc, a.pos + a.right * (rW - 0.35f) + a.up * (rH * 0.5f), a.right, a.forward, 0.65f, rH, 0.85f, concreteDark, -1.04f)
+                }
+                for (lx in listOf(-br.roadHalfWidth * 0.45f, br.roadHalfWidth * 0.45f)) {
+                    if (k % 2 == 0) {
+                        acc.quad(
+                            a.pos + a.right * (lx - 0.55f) + a.up * (rH - 0.14f),
+                            a.pos + a.right * (lx + 0.55f) + a.up * (rH - 0.14f),
+                            b.pos + b.right * (lx + 0.55f) + b.up * (rH - 0.14f),
+                            b.pos + b.right * (lx - 0.55f) + b.up * (rH - 0.14f),
+                            0.86f, 0.96f, 1.0f, 1f, 1.0f, a.up * -1f
+                        )
+                    }
+                }
+                // Warm amber emergency side marker strip along lower concrete curb
                 acc.quad(
-                    a.pos - a.right * 0.65f + a.up * (rH - 0.16f),
-                    a.pos + a.right * 0.65f + a.up * (rH - 0.16f),
-                    b.pos + b.right * 0.65f + b.up * (rH - 0.16f),
-                    b.pos - b.right * 0.65f + b.up * (rH - 0.16f),
-                    0.0f, 0.92f, 1.0f, 1f, 1.0f, a.up * -1f
+                    a.pos - a.right * (rW - 0.12f) + a.up * 1.9f,
+                    a.pos - a.right * (rW - 0.12f) + a.up * 2.18f,
+                    b.pos - b.right * (rW - 0.12f) + b.up * 2.18f,
+                    b.pos - b.right * (rW - 0.12f) + b.up * 1.9f,
+                    0.0f, 0.88f, 1.0f, 1f, 0.95f, a.right
                 )
+                acc.quad(
+                    a.pos + a.right * (rW - 0.12f) + a.up * 2.18f,
+                    a.pos + a.right * (rW - 0.12f) + a.up * 1.9f,
+                    b.pos + b.right * (rW - 0.12f) + b.up * 1.9f,
+                    b.pos + b.right * (rW - 0.12f) + b.up * 2.18f,
+                    0.0f, 0.88f, 1.0f, 1f, 0.95f, a.right * -1f
+                )
+            }
+
+            // 3) MONUMENTAL 3D CONCRETE TUNNEL ENTRANCE & EXIT PORTALS / DOORS!
+            for ((pIdx, isEntrance) in listOf(firstTunIdx to true, lastTunIdx to false)) {
+                val p = bPts[pIdx]
+                val outSign = if (isEntrance) -1f else 1f
+                val headCenter = p.pos + p.forward * (outSign * 0.6f)
+                // Massive left & right concrete portal buttress piers
+                for (side in listOf(-1f, 1f)) {
+                    addOrientedBox(acc, headCenter + p.right * (side * (rW + 2.4f)) + p.up * ((rH + 5.2f) * 0.5f), p.right, p.forward, 4.8f, rH + 5.2f, 2.8f, concreteHead, -1.25f)
+                    // Angled concrete side collar chamfer framing the door
+                    addOrientedBox(acc, headCenter + p.right * (side * (rW - 0.1f)) + p.up * (rH * 0.5f), p.right, p.forward, 1.1f, rH, 2.9f, concreteDark, -1.04f)
+                }
+                // Heavy concrete headwall slab spanning across the top of the doorway
+                addOrientedBox(acc, headCenter + p.up * (rH + 2.6f), p.right, p.forward, (rW + 4.8f) * 2f, 5.2f, 2.8f, concreteHead, -1.25f)
+                // Recessed concrete overhang brow above door mouth
+                addOrientedBox(acc, headCenter + p.forward * (outSign * 1.4f) + p.up * (rH + 0.55f), p.right, p.forward, (rW + 0.8f) * 2f, 1.2f, 1.4f, concreteDark, -1.04f)
+                // High-contrast alternating yellow & black hazard clearance chevron lintel!
+                val chevCount = 10
+                val chevSpan = rW * 2.0f
+                val chevW = chevSpan / chevCount
+                for (ci in 0 until chevCount) {
+                    val cx = -rW + (ci + 0.5f) * chevW
+                    val cCol = if (ci % 2 == 0) hazardYellow else hazardBlack
+                    addOrientedBox(acc, headCenter + p.forward * (outSign * 1.8f) + p.right * cx + p.up * (rH + 0.4f), p.right, p.forward, chevW * 0.96f, 0.95f, 0.35f, cCol, if (ci % 2 == 0) 0.55f else 0f)
+                }
+                // Portal floodlights + glowing green/cyan OPEN lane beacons above doorway!
+                for (bx in listOf(-rW * 0.55f, 0f, rW * 0.55f)) {
+                    addOrientedBox(acc, headCenter + p.forward * (outSign * 1.65f) + p.right * bx + p.up * (rH + 1.65f), p.right, p.forward, 2.1f, 0.55f, 0.45f, floatArrayOf(1.0f, 0.95f, 0.82f), 1.0f)
+                }
+                val beaconCol = if (isEntrance) floatArrayOf(0.08f, 0.95f, 0.58f) else floatArrayOf(0.18f, 0.88f, 1.0f)
+                addOrientedBox(acc, headCenter + p.forward * (outSign * 1.55f) + p.up * (rH + 3.2f), p.right, p.forward, rW * 1.25f, 0.48f, 0.42f, beaconCol, 0.95f)
             }
         }
 
@@ -859,6 +1023,7 @@ object MeshBuilder {
         val isOceanTrack = track.trackId == TrackId.SKY_BRIDGE ||
             track.trackId == TrackId.STORM_COAST ||
             track.trackId == TrackId.MIDNIGHT_DOCKS ||
+            track.trackId == TrackId.CONTAINER_PORT ||
             track.trackId == TrackId.EMERALD_JUNGLE
         val floorY = track.waterLevelY
         val floorCol = if (isOceanTrack) {
@@ -866,14 +1031,19 @@ object MeshBuilder {
                 TrackId.SKY_BRIDGE -> floatArrayOf(0.08f, 0.28f, 0.48f)
                 TrackId.STORM_COAST -> floatArrayOf(0.06f, 0.14f, 0.22f)
                 TrackId.EMERALD_JUNGLE -> floatArrayOf(0.09f, 0.24f, 0.18f)
+                TrackId.CONTAINER_PORT -> floatArrayOf(0.08f, 0.18f, 0.28f)
                 else -> floatArrayOf(0.06f, 0.13f, 0.24f)
             }
         } else {
             when (track.trackId) {
                 TrackId.SOLAR_DESERT -> floatArrayOf(0.64f, 0.44f, 0.29f)   // warm golden desert basin
+                TrackId.HIGHWAY_SIERRA -> floatArrayOf(0.52f, 0.40f, 0.28f) // sunny Sierra valley floor
                 TrackId.CANYON_RUN -> floatArrayOf(0.56f, 0.34f, 0.22f)     // red-rock canyon floor
                 TrackId.REDLINE_GORGE -> floatArrayOf(0.76f, 0.81f, 0.88f)  // alpine snowfield
+                TrackId.ALPINE_SNOW -> floatArrayOf(0.84f, 0.88f, 0.95f)    // crisp snowy alpine basin
                 TrackId.SAKURA_PASS -> floatArrayOf(0.28f, 0.27f, 0.24f)    // misty mountain valley
+                TrackId.REDWOOD_FOREST -> floatArrayOf(0.16f, 0.24f, 0.14f) // deep evergreen forest bed
+                TrackId.SUNSET_SUBURBS -> floatArrayOf(0.24f, 0.32f, 0.20f) // leafy suburban hills
                 TrackId.METRO_TUNNEL -> floatArrayOf(0.16f, 0.17f, 0.20f)   // urban foundation
                 else -> floatArrayOf(0.19f, 0.25f, 0.20f)                   // coastal park/hills
             }
@@ -957,19 +1127,29 @@ object MeshBuilder {
                             addFrustum(acc, base + Vec3(0f, h1, 0f), right, forward, rx * 0.92f, rz * 0.88f, rx * 0.72f, rz * 0.68f, h2, midCol, -1.28f)
                             addFrustum(acc, base + Vec3(0f, h1 + h2, 0f), right, forward, rx * 0.70f, rz * 0.66f, rx * 0.62f, rz * 0.58f, h3, capCol, -1.28f)
                         }
-                        TrackId.REDLINE_GORGE -> {
-                            // Broad rocky alpine massif with crisp snow-draped ridge
-                            val h1 = h * 0.58f
-                            val h2 = h * 0.42f
-                            addFrustum(acc, base, right, forward, rx * 1.35f, rz * 1.22f, rx * 0.72f, rz * 0.66f, h1, prop.colorRgb, -1.28f)
-                            addFrustum(acc, base + Vec3(0f, h1, 0f), right, forward, rx * 0.72f, rz * 0.66f, rx * 0.26f, rz * 0.20f, h2, floatArrayOf(0.92f, 0.95f, 1.0f), 0.08f)
+                        TrackId.REDLINE_GORGE, TrackId.ALPINE_SNOW -> {
+                            // Broad rocky alpine massif with crisp snow-draped ridge + secondary shoulder peak
+                            val h1 = h * 0.56f
+                            val h2 = h * 0.44f
+                            addFrustum(acc, base, right, forward, rx * 1.42f, rz * 1.28f, rx * 0.78f, rz * 0.70f, h1, prop.colorRgb, -1.28f)
+                            addFrustum(acc, base + Vec3(0f, h1, 0f), right, forward, rx * 0.78f, rz * 0.70f, rx * 0.32f, rz * 0.24f, h2, floatArrayOf(0.93f, 0.96f, 1.0f), 0.08f)
+                            addFrustum(acc, base + right * (rx * 0.58f), right, forward, rx * 0.76f, rz * 0.68f, rx * 0.28f, rz * 0.24f, h * 0.68f, floatArrayOf(0.88f, 0.92f, 0.98f), 0.05f)
+                        }
+                        TrackId.HIGHWAY_SIERRA -> {
+                            // Sculpted sunlit multi-peak Sierra mountain ridge with warm granite cliff bands
+                            val h1 = h * 0.52f
+                            val h2 = h * 0.36f
+                            addFrustum(acc, base, right, forward, rx * 1.48f, rz * 1.32f, rx * 0.92f, rz * 0.80f, h1, prop.colorRgb, -1.28f)
+                            addFrustum(acc, base + Vec3(0f, h1, 0f), right, forward, rx * 0.88f, rz * 0.76f, rx * 0.46f, rz * 0.36f, h2, prop.accentRgb, -1.28f)
+                            addFrustum(acc, base - right * (rx * 0.62f), right, forward, rx * 0.82f, rz * 0.70f, rx * 0.42f, rz * 0.34f, h * 0.64f, prop.accentRgb, -1.28f)
                         }
                         else -> {
-                            // Smooth layered rounded mountain ridges (Sakura, Emerald Jungle, Storm Coast)
+                            // Smooth layered rounded mountain ridges (Sakura, Emerald Jungle, Redwood Forest, Storm Coast)
                             val h1 = h * 0.55f
                             val h2 = h * 0.45f
-                            addFrustum(acc, base, right, forward, rx * 1.45f, rz * 1.30f, rx * 0.88f, rz * 0.80f, h1, prop.colorRgb, -1.25f)
-                            addFrustum(acc, base + Vec3(0f, h1, 0f), right, forward, rx * 0.86f, rz * 0.78f, rx * 0.42f, rz * 0.36f, h2, prop.accentRgb, -1.25f)
+                            addFrustum(acc, base, right, forward, rx * 1.48f, rz * 1.32f, rx * 0.88f, rz * 0.80f, h1, prop.colorRgb, -1.25f)
+                            addFrustum(acc, base + Vec3(0f, h1, 0f), right, forward, rx * 0.86f, rz * 0.78f, rx * 0.44f, rz * 0.36f, h2, prop.accentRgb, -1.25f)
+                            addFrustum(acc, base + right * (rx * 0.55f), right, forward, rx * 0.78f, rz * 0.68f, rx * 0.36f, rz * 0.30f, h * 0.66f, prop.colorRgb, -1.25f)
                         }
                     }
                 }
@@ -986,15 +1166,15 @@ object MeshBuilder {
                     addOrientedBox(acc, base + Vec3(0f, layers * boxH + 0.2f, 0f), right, forward, prop.width * 0.96f, 0.25f, prop.depth * 0.96f, prop.accentRgb, 0.18f)
                 }
                 4 -> {
-                    // Layered snow-dusted alpine evergreen pine tree (Screenshot 5!)
-                    val isSnowy = track.trackId == TrackId.REDLINE_GORGE
-                    acc.cylinderY(base.x, base.y, base.z, 0.58f, 0.36f, 3.6f, 6, prop.accentRgb[0], prop.accentRgb[1], prop.accentRgb[2], 1f, -1.25f)
-                    acc.cylinderY(base.x, base.y + 2.6f, base.z, 3.6f, 0.28f, prop.height * 0.42f, 8, prop.colorRgb[0], prop.colorRgb[1], prop.colorRgb[2], 1f, 0f)
-                    acc.cylinderY(base.x, base.y + 2.6f + prop.height * 0.24f, base.z, 2.8f, 0.18f, prop.height * 0.38f, 8, prop.colorRgb[0] * 1.12f, prop.colorRgb[1] * 1.12f, prop.colorRgb[2] * 1.12f, 1f, 0f)
-                    acc.cylinderY(base.x, base.y + 2.6f + prop.height * 0.46f, base.z, 1.9f, 0.05f, prop.height * 0.34f, 8, prop.colorRgb[0] * 1.18f, prop.colorRgb[1] * 1.18f, prop.colorRgb[2] * 1.18f, 1f, 0f)
+                    // Layered snow-dusted alpine evergreen pine / giant redwood tree (Screenshot 215731!)
+                    val isSnowy = track.trackId == TrackId.REDLINE_GORGE || track.trackId == TrackId.ALPINE_SNOW
+                    acc.cylinderY(base.x, base.y, base.z, 0.62f, 0.38f, 4.0f, 6, prop.accentRgb[0], prop.accentRgb[1], prop.accentRgb[2], 1f, -1.25f)
+                    acc.cylinderY(base.x, base.y + 2.8f, base.z, 3.8f, 0.28f, prop.height * 0.44f, 8, prop.colorRgb[0], prop.colorRgb[1], prop.colorRgb[2], 1f, 0f)
+                    acc.cylinderY(base.x, base.y + 2.8f + prop.height * 0.24f, base.z, 3.0f, 0.18f, prop.height * 0.38f, 8, prop.colorRgb[0] * 1.12f, prop.colorRgb[1] * 1.12f, prop.colorRgb[2] * 1.12f, 1f, 0f)
+                    acc.cylinderY(base.x, base.y + 2.8f + prop.height * 0.46f, base.z, 2.0f, 0.05f, prop.height * 0.34f, 8, prop.colorRgb[0] * 1.18f, prop.colorRgb[1] * 1.18f, prop.colorRgb[2] * 1.18f, 1f, 0f)
                     if (isSnowy) {
-                        acc.cylinderY(base.x, base.y + 3.0f + prop.height * 0.30f, base.z, 2.4f, 0.16f, prop.height * 0.12f, 7, 0.94f, 0.97f, 1.0f, 1f, 0.05f)
-                        acc.cylinderY(base.x, base.y + 2.8f + prop.height * 0.52f, base.z, 1.5f, 0.04f, prop.height * 0.28f, 7, 0.94f, 0.97f, 1.0f, 1f, 0.06f)
+                        acc.cylinderY(base.x, base.y + 3.2f + prop.height * 0.30f, base.z, 2.5f, 0.16f, prop.height * 0.12f, 7, 0.94f, 0.97f, 1.0f, 1f, 0.05f)
+                        acc.cylinderY(base.x, base.y + 3.0f + prop.height * 0.52f, base.z, 1.6f, 0.04f, prop.height * 0.28f, 7, 0.94f, 0.97f, 1.0f, 1f, 0.06f)
                     }
                 }
                 5 -> {
@@ -1233,6 +1413,69 @@ object MeshBuilder {
                         addOrientedBox(acc, base + right * mx - forward * (prop.depth * 0.55f) + Vec3(0f, h - 1.4f, 0f), right, forward, 1.8f, 2.8f, 0.45f, moss, 0f)
                     }
                 }
+                27 -> {
+                    // Detailed residential house / suburban villa / alpine chalet with pitched roof, porch, windows & garden wall
+                    val w = prop.width
+                    val h = prop.height
+                    val d = prop.depth
+                    val wall = prop.colorRgb
+                    val roof = prop.accentRgb
+                    // Low stone plinth + garden hedge base
+                    addOrientedBox(acc, base + Vec3(0f, 0.45f, 0f), right, forward, w * 1.12f, 0.9f, d * 1.12f, floatArrayOf(0.40f, 0.39f, 0.37f), -1.25f)
+                    // Main house body
+                    addOrientedBox(acc, base + Vec3(0f, h * 0.5f, 0f), right, forward, w, h, d, wall, -0.25f)
+                    // Pitched gabled roof (sloped frustum with overhanging eaves!)
+                    addFrustum(acc, base + Vec3(0f, h - 0.1f, 0f), right, forward, w * 0.58f, d * 0.58f, w * 0.10f, d * 0.52f, h * 0.52f, roof, -1.25f)
+                    // Warm lit glass windows on front & rear facades
+                    val winCol = floatArrayOf(0.22f, 0.32f, 0.44f)
+                    val warmWin = floatArrayOf(1.0f, 0.88f, 0.62f)
+                    for (sideZ in listOf(-1f, 1f)) {
+                        for (wx in listOf(-w * 0.28f, w * 0.28f)) {
+                            addOrientedBox(acc, base + right * wx + forward * (sideZ * (d * 0.50f + 0.06f)) + Vec3(0f, h * 0.62f, 0f), right, forward, w * 0.22f, h * 0.24f, 0.12f, if (track.trackId == TrackId.SUNSET_SUBURBS) warmWin else winCol, if (track.trackId == TrackId.SUNSET_SUBURBS) 0.42f else -0.6f)
+                        }
+                    }
+                    // Timber front door + garage bay trim
+                    addOrientedBox(acc, base - forward * (d * 0.50f + 0.07f) + Vec3(0f, 1.35f, 0f), right, forward, 1.55f, 2.7f, 0.16f, floatArrayOf(0.28f, 0.18f, 0.12f), 0f)
+                }
+                28 -> {
+                    // Authentic stacked industrial shipping container yard block (corrugated ribbed steel -1.04f)
+                    val boxH = 3.1f
+                    val layers = (prop.height / boxH).toInt().coerceIn(2, 4)
+                    val palette = arrayOf(
+                        floatArrayOf(0.78f, 0.20f, 0.16f),
+                        floatArrayOf(0.14f, 0.40f, 0.72f),
+                        floatArrayOf(0.92f, 0.66f, 0.14f),
+                        floatArrayOf(0.14f, 0.56f, 0.46f)
+                    )
+                    val baseIdx = ((base.x * 0.13f + base.z * 0.17f).toInt() and 0x7fffffff) % palette.size
+                    for (l in 0 until layers) {
+                        val cCol = if (l == 0) prop.colorRgb else palette[(baseIdx + l) % palette.size]
+                        val center = base + Vec3(0f, l * boxH + boxH * 0.5f, 0f)
+                        addOrientedBox(acc, center, right, forward, prop.width, boxH - 0.14f, prop.depth, cCol, -1.04f)
+                        // Steel corner castings + vertical cargo door locking bars
+                        for (cx in listOf(-1f, 1f)) {
+                            addOrientedBox(acc, center + right * (cx * (prop.width * 0.49f)) + forward * (prop.depth * 0.50f), right, forward, 0.24f, boxH - 0.10f, 0.24f, floatArrayOf(0.22f, 0.24f, 0.28f), -1.04f)
+                            addOrientedBox(acc, center + right * (cx * (prop.width * 0.49f)) - forward * (prop.depth * 0.50f), right, forward, 0.24f, boxH - 0.10f, 0.24f, floatArrayOf(0.22f, 0.24f, 0.28f), -1.04f)
+                        }
+                        addOrientedBox(acc, center + forward * (prop.depth * 0.51f) - right * (prop.width * 0.12f), right, forward, 0.10f, boxH * 0.86f, 0.10f, floatArrayOf(0.76f, 0.78f, 0.82f), -0.6f)
+                        addOrientedBox(acc, center + forward * (prop.depth * 0.51f) + right * (prop.width * 0.12f), right, forward, 0.10f, boxH * 0.86f, 0.10f, floatArrayOf(0.76f, 0.78f, 0.82f), -0.6f)
+                    }
+                }
+                29 -> {
+                    // Wide industrial port logistics warehouse with loading bay roll-up doors & skylight strip
+                    val w = prop.width
+                    val h = prop.height
+                    val d = prop.depth
+                    addOrientedBox(acc, base + Vec3(0f, h * 0.5f, 0f), right, forward, w, h, d, prop.colorRgb, -1.04f)
+                    addFrustum(acc, base + Vec3(0f, h, 0f), right, forward, w * 0.52f, d * 0.52f, w * 0.48f, d * 0.24f, 2.6f, floatArrayOf(0.26f, 0.28f, 0.32f), -1.04f)
+                    // 3 recessed dark loading dock doors
+                    for (dx in listOf(-w * 0.30f, 0f, w * 0.30f)) {
+                        addOrientedBox(acc, base + right * dx - forward * (d * 0.50f + 0.08f) + Vec3(0f, 2.6f, 0f), right, forward, w * 0.20f, 4.8f, 0.18f, floatArrayOf(0.14f, 0.16f, 0.19f), -1.04f)
+                        addOrientedBox(acc, base + right * dx - forward * (d * 0.50f + 0.18f) + Vec3(0f, 5.2f, 0f), right, forward, w * 0.22f, 0.35f, 0.28f, prop.accentRgb, 0.65f)
+                    }
+                    // Clerestory bright safety band along upper facade
+                    addOrientedBox(acc, base + Vec3(0f, h - 1.5f, 0f), right, forward, w + 0.16f, 1.1f, d + 0.16f, prop.accentRgb, 0.28f)
+                }
                 else -> {
                     addOrientedBox(acc, base + Vec3(0f, prop.height * 0.5f, 0f), right, forward, prop.width, prop.height, prop.depth, prop.colorRgb, -1.04f)
                 }
@@ -1380,7 +1623,8 @@ object MeshBuilder {
         acc: MeshAccumulator,
         rings: List<List<Vec3>>,
         rgb: FloatArray,
-        emissive: Float
+        emissive: Float,
+        alpha: Float = 1f
     ) {
         val ringCount = rings.size
         val ptsPerRing = rings[0].size
@@ -1414,12 +1658,12 @@ object MeshBuilder {
                 val p10 = rings[i + 1][j]; val n10 = normals[i + 1][j]
                 val p11 = rings[i + 1][jNext]; val n11 = normals[i + 1][jNext]
                 val p01 = rings[i][jNext]; val n01 = normals[i][jNext]
-                acc.vertex(p00.x, p00.y, p00.z, n00.x, n00.y, n00.z, rgb[0], rgb[1], rgb[2], 1f, emissive)
-                acc.vertex(p10.x, p10.y, p10.z, n10.x, n10.y, n10.z, rgb[0], rgb[1], rgb[2], 1f, emissive)
-                acc.vertex(p11.x, p11.y, p11.z, n11.x, n11.y, n11.z, rgb[0], rgb[1], rgb[2], 1f, emissive)
-                acc.vertex(p00.x, p00.y, p00.z, n00.x, n00.y, n00.z, rgb[0], rgb[1], rgb[2], 1f, emissive)
-                acc.vertex(p11.x, p11.y, p11.z, n11.x, n11.y, n11.z, rgb[0], rgb[1], rgb[2], 1f, emissive)
-                acc.vertex(p01.x, p01.y, p01.z, n01.x, n01.y, n01.z, rgb[0], rgb[1], rgb[2], 1f, emissive)
+                acc.vertex(p00.x, p00.y, p00.z, n00.x, n00.y, n00.z, rgb[0], rgb[1], rgb[2], alpha, emissive)
+                acc.vertex(p10.x, p10.y, p10.z, n10.x, n10.y, n10.z, rgb[0], rgb[1], rgb[2], alpha, emissive)
+                acc.vertex(p11.x, p11.y, p11.z, n11.x, n11.y, n11.z, rgb[0], rgb[1], rgb[2], alpha, emissive)
+                acc.vertex(p00.x, p00.y, p00.z, n00.x, n00.y, n00.z, rgb[0], rgb[1], rgb[2], alpha, emissive)
+                acc.vertex(p11.x, p11.y, p11.z, n11.x, n11.y, n11.z, rgb[0], rgb[1], rgb[2], alpha, emissive)
+                acc.vertex(p01.x, p01.y, p01.z, n01.x, n01.y, n01.z, rgb[0], rgb[1], rgb[2], alpha, emissive)
             }
         }
         // Cap front and rear ends cleanly
@@ -1429,8 +1673,8 @@ object MeshBuilder {
         val backRing = rings.first()
         for (j in 0 until ptsPerRing) {
             val jNext = (j + 1) % ptsPerRing
-            acc.tri(frontCenter, frontRing[j], frontRing[jNext], rgb[0] * 0.85f, rgb[1] * 0.85f, rgb[2] * 0.85f, 1f, emissive, Vec3(0f, 0f, 1f))
-            acc.tri(backCenter, backRing[jNext], backRing[j], rgb[0] * 0.80f, rgb[1] * 0.80f, rgb[2] * 0.80f, 1f, emissive, Vec3(0f, 0f, -1f))
+            acc.tri(frontCenter, frontRing[j], frontRing[jNext], rgb[0] * 0.85f, rgb[1] * 0.85f, rgb[2] * 0.85f, alpha, emissive, Vec3(0f, 0f, 1f))
+            acc.tri(backCenter, backRing[jNext], backRing[j], rgb[0] * 0.80f, rgb[1] * 0.80f, rgb[2] * 0.80f, alpha, emissive, Vec3(0f, 0f, -1f))
         }
     }
 
@@ -1551,6 +1795,22 @@ object MeshBuilder {
         val cabFrontZ = if (isF1) 0.45f else if (isSuv) hl * 0.34f else hl * 0.28f
         val cabW = if (isF1) hw * 0.66f else hw * 0.80f
         val roofY = topY + sleekCabinH
+
+        // Visible racing driver silhouette (bucket seat headrests, torso, racing helmet & tinted visor) drawn BEFORE translucent glass!
+        val seatY = topY + 0.06f
+        val drvX = if (isF1) 0f else -cabW * 0.24f
+        val drvZ = -0.10f
+        val seatCol = floatArrayOf(0.08f, 0.08f, 0.10f)
+        val suitCol = floatArrayOf(0.18f, 0.20f, 0.24f)
+        val helmetCol = floatArrayOf(0.95f, 0.96f, 0.99f)
+        if (!isF1) {
+            acc.box(-cabW * 0.24f, seatY + 0.26f, drvZ - 0.18f, 0.20f, 0.24f, 0.08f, seatCol[0], seatCol[1], seatCol[2], 1f, 0f)
+            acc.box(cabW * 0.24f, seatY + 0.26f, drvZ - 0.18f, 0.20f, 0.24f, 0.08f, seatCol[0], seatCol[1], seatCol[2], 1f, 0f)
+        }
+        acc.box(drvX, seatY + 0.14f, drvZ, 0.34f, 0.22f, 0.20f, suitCol[0], suitCol[1], suitCol[2], 1f, 0f)
+        acc.sphere(drvX, seatY + 0.32f, drvZ + 0.02f, 0.135f, 10, 7, helmetCol[0], helmetCol[1], helmetCol[2], 1f, 0.28f)
+        acc.box(drvX, seatY + 0.33f, drvZ + 0.135f, 0.17f, 0.065f, 0.05f, accent[0], accent[1], accent[2], 1f, 0.85f)
+
         val glassRings = listOf(
             carRing(cabRearZ, cabW * 0.72f, topY - 0.02f, topY + 0.03f, topY + 0.06f, topY + 0.07f, 0.88f, 0.02f),
             carRing(cabRearZ * 0.70f, cabW * 0.88f, topY - 0.02f, topY + sleekCabinH * 0.44f, roofY - 0.09f, roofY - 0.05f, 0.83f, 0.04f),
@@ -1559,7 +1819,7 @@ object MeshBuilder {
             carRing(cabFrontZ * 0.66f, cabW * 0.82f, topY - 0.03f, topY + sleekCabinH * 0.30f, topY + sleekCabinH * 0.48f, topY + sleekCabinH * 0.50f, 0.84f, 0.03f),
             carRing(cabFrontZ, cabW * 0.70f, topY - 0.05f, topY - 0.01f, topY + 0.02f, topY + 0.03f, 0.90f, 0.02f)
         )
-        loftClosedProfile(acc, glassRings, glass, emissive = -0.92f)
+        loftClosedProfile(acc, glassRings, glass, emissive = -0.92f, alpha = 0.68f)
 
         // Integrated fastback painted roof cap (blends smoothly down into rear deck & A-pillars!)
         if (!isF1) {

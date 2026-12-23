@@ -83,7 +83,7 @@ fun SplashScreen(
         listOf(
             "Initialisation du moteur 3D...",
             "Chargement des véhicules haute définition...",
-            "Préparation des 10 circuits & 6 types de raccourcis...",
+            "Préparation des ${com.example.data.TrackId.entries.size} circuits & 6 types de raccourcis...",
             "Synchronisation des 50 secteurs carrière...",
             "Calibration physique, relief & éclairage...",
             "Vérification de la connexion..."
@@ -373,7 +373,7 @@ fun SplashScreen(
                     )
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "CIRCUIT ${previewIdx + 1}/10",
+                            text = "CIRCUIT ${previewIdx + 1}/${previewTracks.size}",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 1.2.sp),
                             color = NitroAmber,
                             maxLines = 1

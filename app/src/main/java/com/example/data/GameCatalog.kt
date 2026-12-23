@@ -75,7 +75,12 @@ object GameCatalog {
         TrackDef(TrackId.MIDNIGHT_DOCKS, difficulty = 3, defaultLaps = 2, trackLengthM = 12600, ambientTheme = 2),
         TrackDef(TrackId.STORM_COAST, difficulty = 3, defaultLaps = 2, trackLengthM = 13600, ambientTheme = 7),
         TrackDef(TrackId.SAKURA_PASS, difficulty = 3, defaultLaps = 2, trackLengthM = 12800, ambientTheme = 8),
-        TrackDef(TrackId.EMERALD_JUNGLE, difficulty = 4, defaultLaps = 2, trackLengthM = 13800, ambientTheme = 9)
+        TrackDef(TrackId.EMERALD_JUNGLE, difficulty = 4, defaultLaps = 2, trackLengthM = 13800, ambientTheme = 9),
+        TrackDef(TrackId.HIGHWAY_SIERRA, difficulty = 2, defaultLaps = 2, trackLengthM = 12600, ambientTheme = 1),
+        TrackDef(TrackId.ALPINE_SNOW, difficulty = 3, defaultLaps = 2, trackLengthM = 13000, ambientTheme = 3),
+        TrackDef(TrackId.REDWOOD_FOREST, difficulty = 3, defaultLaps = 2, trackLengthM = 12900, ambientTheme = 9),
+        TrackDef(TrackId.CONTAINER_PORT, difficulty = 3, defaultLaps = 2, trackLengthM = 12200, ambientTheme = 2),
+        TrackDef(TrackId.SUNSET_SUBURBS, difficulty = 2, defaultLaps = 2, trackLengthM = 12000, ambientTheme = 0)
     )
 
     val careerTierNames: List<String> = listOf(
@@ -90,7 +95,8 @@ object GameCatalog {
     val careerEvents: List<CareerEventDef> = buildList {
         val sectorThemes = listOf(
             "Baie Côtière", "Canyon Rouge", "Col Alpin", "Autoroute Dorée", "Tunnel Métro",
-            "Viaduc Océan", "Docks Crépuscule", "Côte Orageuse", "Col Sakura", "Viaduc Émeraude"
+            "Viaduc Océan", "Docks Crépuscule", "Côte Orageuse", "Col Sakura", "Viaduc Émeraude",
+            "Sierra Ensoleillée", "Sommet Blanc", "Forêt des Séquoias", "Zone Conteneurs", "Quartier Soleil"
         )
         val stagePrefixes = listOf(
             "Sprint", "Tourbillon", "Chasse", "Épreuve", "Coupe", "Défi", "Assaut", "Finale", "Blitz", "Grand Prix"
@@ -101,7 +107,8 @@ object GameCatalog {
         )
         val trackCycle = listOf(
             TrackId.NEON_BAY, TrackId.CANYON_RUN, TrackId.REDLINE_GORGE, TrackId.SOLAR_DESERT, TrackId.METRO_TUNNEL,
-            TrackId.SKY_BRIDGE, TrackId.MIDNIGHT_DOCKS, TrackId.STORM_COAST, TrackId.SAKURA_PASS, TrackId.EMERALD_JUNGLE
+            TrackId.SKY_BRIDGE, TrackId.MIDNIGHT_DOCKS, TrackId.STORM_COAST, TrackId.SAKURA_PASS, TrackId.EMERALD_JUNGLE,
+            TrackId.HIGHWAY_SIERRA, TrackId.ALPINE_SNOW, TrackId.REDWOOD_FOREST, TrackId.CONTAINER_PORT, TrackId.SUNSET_SUBURBS
         )
         for (sector in 1..50) {
             val tierIdx = ((sector - 1) / 10).coerceIn(0, 4)

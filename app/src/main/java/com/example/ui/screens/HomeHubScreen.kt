@@ -322,9 +322,9 @@ fun HomeHubScreen(
         Spacer(Modifier.height(6.dp))
         FloatingTickerPill(
             messages = listOf(
-                "10 circuits pros avec dénivelé, banking et 6 types de raccourcis",
+                "15 circuits pros avec dénivelé, banking et 6 types de raccourcis",
                 "Nouveaux pouvoirs : Réparation, Bouclier Électrique, Cryo, Canon Rail & Mine IEM",
-                "Course rapide : 3 circuits libres immédiats • 7 à débloquer en Carrière",
+                "Course rapide : 3 circuits libres immédiats • 12 à débloquer en Carrière",
                 "Mode En Ligne : affrontez 9 pilotes en direct ou invitez vos amis"
             ),
             accent = NeonCyan,
@@ -687,15 +687,20 @@ private fun TrackPreviewTile(
     val isLocked = !trackId.quickRaceFree
     val biomeTag = when (trackId) {
         TrackId.NEON_BAY -> "CÔTE"
+        TrackId.HIGHWAY_SIERRA -> "SIERRA"
         TrackId.CANYON_RUN -> "CANYON"
         TrackId.MIDNIGHT_DOCKS -> "CRÉPUSC."
+        TrackId.CONTAINER_PORT -> "CONTEN."
         TrackId.REDLINE_GORGE -> "ALPES"
+        TrackId.ALPINE_SNOW -> "NEIGE"
         TrackId.METRO_TUNNEL -> "MÉTRO"
         TrackId.SKY_BRIDGE -> "PONT"
         TrackId.SOLAR_DESERT -> "COUCHANT"
+        TrackId.SUNSET_SUBURBS -> "QUARTIER"
         TrackId.STORM_COAST -> "ORAGE"
         TrackId.SAKURA_PASS -> "SAKURA"
         TrackId.EMERALD_JUNGLE -> "JUNGLE"
+        TrackId.REDWOOD_FOREST -> "FORÊT"
     }
     val borderTint = when {
         isLocked -> CarbonBorder

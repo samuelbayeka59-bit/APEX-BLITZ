@@ -551,12 +551,38 @@ class RacePhysicsAndRulesTest {
     }
 
     @Test
-    fun tenDistinctTracksWithExactlyThreeFreeInQuickRace() {
-        assertEquals("App must expose exactly 10 race locations", 10, TrackId.entries.size)
+    fun fifteenDistinctTracksWithExactlyThreeFreeInQuickRace() {
+        assertEquals("App must expose exactly 15 race locations", 15, TrackId.entries.size)
         val freeTracks = TrackId.entries.filter { it.quickRaceFree }
         assertEquals("Exactly 3 tracks must be unlocked in Quick Race (was $freeTracks)", 3, freeTracks.size)
         assertTrue(TrackId.SAKURA_PASS in TrackId.entries)
         assertTrue(TrackId.EMERALD_JUNGLE in TrackId.entries)
+        assertTrue(TrackId.HIGHWAY_SIERRA in TrackId.entries)
+        assertTrue(TrackId.ALPINE_SNOW in TrackId.entries)
+        assertTrue(TrackId.REDWOOD_FOREST in TrackId.entries)
+        assertTrue(TrackId.CONTAINER_PORT in TrackId.entries)
+        assertTrue(TrackId.SUNSET_SUBURBS in TrackId.entries)
+
+        for (id in TrackId.entries) {
+            val kinds = TrackGeometry(id).scenery.map { it.kind }.toSet()
+            assertTrue("Track $id must spawn roadside brand billboards (kind 10)", 10 in kinds)
+        }
+        val suburbs = TrackGeometry(TrackId.SUNSET_SUBURBS).scenery.map { it.kind }.toSet()
+        val port = TrackGeometry(TrackId.CONTAINER_PORT).scenery.map { it.kind }.toSet()
+        assertTrue("SUNSET_SUBURBS must contain residential houses (kind 27)", 27 in suburbs)
+        assertTrue("CONTAINER_PORT must contain stacked shipping containers (kind 28) and warehouses (kind 29)", 28 in port && 29 in port)
+    }
+
+    @Test
+    fun finishCinematicTimeAdvancesInSlowMotion() {
+        val engine = buildEngine(requiresInternet = false, isFriendlyRace = false)
+        engine.raceStarted = true
+        engine.countdownTimer = 0f
+        engine.player.finished = true
+        val before = engine.finishCinematicTime
+        engine.step(0.05f)
+        assertTrue("finishCinematicTime must advance once player finishes", engine.finishCinematicTime > before)
+        assertTrue("finishCinematicTime must be reflected in HUD snapshot", engine.snapshot().finishCinematicTime > 0f)
     }
 
     @Test
