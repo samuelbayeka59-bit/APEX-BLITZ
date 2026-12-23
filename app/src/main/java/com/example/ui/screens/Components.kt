@@ -325,9 +325,14 @@ fun powerUpIcon(type: PowerUpType): ImageVector = when (type) {
     PowerUpType.VORTEX_SLAM -> Icons.Filled.Star
     PowerUpType.MAGMA_TRAP -> Icons.Filled.Whatshot
     PowerUpType.HYPER_SURGE -> Icons.Filled.Speed
+    PowerUpType.REPAIR_KIT -> Icons.Filled.Star
+    PowerUpType.AEGIS_SHIELD -> Icons.Filled.Star
+    PowerUpType.CRYO_PULSE -> Icons.Filled.Bolt
+    PowerUpType.RAIL_STRIKE -> Icons.Filled.Bolt
+    PowerUpType.SHOCK_MINE -> Icons.Filled.Bolt
 }
 
-/** Custom illustrated glowing glyph for each of the 5 original Apex Blitz combat weapons. */
+/** Custom illustrated glowing glyph for all 10 Apex Blitz combat power-ups. */
 @Composable
 fun PowerUpGlyphCanvas(
     type: PowerUpType,
@@ -341,7 +346,6 @@ fun PowerUpGlyphCanvas(
         val cy = h * 0.5f
         when (type) {
             PowerUpType.ARC_VOLT -> {
-                // Twin high-voltage crackling electric arcs converging to a hot core
                 val leftArc = Path().apply {
                     moveTo(w * 0.28f, h * 0.08f)
                     lineTo(w * 0.14f, h * 0.48f)
@@ -361,7 +365,6 @@ fun PowerUpGlyphCanvas(
                 drawCircle(color = Color.White, radius = w * 0.11f, center = Offset(cx, cy))
             }
             PowerUpType.PLASMA_LANCE -> {
-                // Blazing spearhead plasma orb with trailing energy wings
                 val lance = Path().apply {
                     moveTo(cx, h * 0.06f)
                     lineTo(w * 0.80f, h * 0.52f)
@@ -375,7 +378,6 @@ fun PowerUpGlyphCanvas(
                 drawCircle(color = Color.White, radius = w * 0.07f, center = Offset(cx, h * 0.62f))
             }
             PowerUpType.VORTEX_SLAM -> {
-                // Expanding electric vortex shock rings + lightning core
                 drawCircle(color = accent, radius = w * 0.44f, style = Stroke(width = w * 0.09f))
                 drawCircle(color = Color(0xFF00E5FF), radius = w * 0.28f, style = Stroke(width = w * 0.07f))
                 for (i in 0 until 4) {
@@ -391,7 +393,6 @@ fun PowerUpGlyphCanvas(
                 drawCircle(color = Color.White, radius = w * 0.12f)
             }
             PowerUpType.MAGMA_TRAP -> {
-                // Molten fire bomb trap with bright flame crown
                 val flame = Path().apply {
                     moveTo(cx, h * 0.08f)
                     cubicTo(w * 0.84f, h * 0.36f, w * 0.88f, h * 0.78f, cx, h * 0.90f)
@@ -403,7 +404,6 @@ fun PowerUpGlyphCanvas(
                 drawCircle(color = Color(0xFFFFEA00), radius = w * 0.14f, center = Offset(cx, h * 0.68f))
             }
             PowerUpType.HYPER_SURGE -> {
-                // Aggressive twin turbo chevron ram icon
                 val topChev = Path().apply {
                     moveTo(w * 0.16f, h * 0.46f)
                     lineTo(cx, h * 0.12f)
@@ -424,6 +424,59 @@ fun PowerUpGlyphCanvas(
                 }
                 drawPath(topChev, color = accent)
                 drawPath(botChev, color = Color.White)
+            }
+            PowerUpType.REPAIR_KIT -> {
+                drawCircle(color = accent.copy(alpha = 0.25f), radius = w * 0.44f)
+                drawCircle(color = accent, radius = w * 0.44f, style = Stroke(width = w * 0.08f))
+                drawLine(Color.White, Offset(cx, h * 0.22f), Offset(cx, h * 0.78f), strokeWidth = w * 0.16f, cap = StrokeCap.Round)
+                drawLine(Color.White, Offset(w * 0.22f, cy), Offset(w * 0.78f, cy), strokeWidth = w * 0.16f, cap = StrokeCap.Round)
+            }
+            PowerUpType.AEGIS_SHIELD -> {
+                val shield = Path().apply {
+                    moveTo(cx, h * 0.08f)
+                    lineTo(w * 0.84f, h * 0.26f)
+                    lineTo(w * 0.76f, h * 0.66f)
+                    lineTo(cx, h * 0.92f)
+                    lineTo(w * 0.24f, h * 0.66f)
+                    lineTo(w * 0.16f, h * 0.26f)
+                    close()
+                }
+                drawPath(shield, color = accent.copy(alpha = 0.32f))
+                drawPath(shield, color = accent, style = Stroke(width = w * 0.09f))
+                drawCircle(Color.White, radius = w * 0.12f, center = Offset(cx, h * 0.48f))
+            }
+            PowerUpType.CRYO_PULSE -> {
+                for (i in 0 until 3) {
+                    val ang = (i * PI.toFloat() / 3f)
+                    drawLine(
+                        color = accent,
+                        start = Offset(cx - cos(ang) * w * 0.42f, cy - sin(ang) * h * 0.42f),
+                        end = Offset(cx + cos(ang) * w * 0.42f, cy + sin(ang) * h * 0.42f),
+                        strokeWidth = w * 0.10f,
+                        cap = StrokeCap.Round
+                    )
+                }
+                drawCircle(Color.White, radius = w * 0.14f)
+            }
+            PowerUpType.RAIL_STRIKE -> {
+                drawLine(accent, Offset(w * 0.10f, h * 0.86f), Offset(w * 0.90f, h * 0.14f), strokeWidth = w * 0.16f, cap = StrokeCap.Round)
+                drawLine(Color.White, Offset(w * 0.10f, h * 0.86f), Offset(w * 0.90f, h * 0.14f), strokeWidth = w * 0.06f, cap = StrokeCap.Round)
+                drawCircle(accent, radius = w * 0.20f, center = Offset(w * 0.78f, h * 0.24f), style = Stroke(width = w * 0.06f))
+            }
+            PowerUpType.SHOCK_MINE -> {
+                drawCircle(accent.copy(alpha = 0.30f), radius = w * 0.36f)
+                drawCircle(accent, radius = w * 0.36f, style = Stroke(width = w * 0.08f))
+                for (i in 0 until 6) {
+                    val ang = i * (PI.toFloat() / 3f)
+                    drawLine(
+                        Color.White,
+                        Offset(cx + cos(ang) * w * 0.28f, cy + sin(ang) * h * 0.28f),
+                        Offset(cx + cos(ang) * w * 0.48f, cy + sin(ang) * h * 0.48f),
+                        strokeWidth = w * 0.07f,
+                        cap = StrokeCap.Round
+                    )
+                }
+                drawCircle(Color(0xFF00E5FF), radius = w * 0.12f)
             }
         }
     }

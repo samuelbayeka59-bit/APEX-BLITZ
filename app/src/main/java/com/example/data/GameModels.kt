@@ -53,7 +53,12 @@ enum class PowerUpType(
     PLASMA_LANCE("Plasma", "PLS", 0xFFFF2D55, 1, true),
     VORTEX_SLAM("Onde de Choc", "OND", 0xFFB366FF, 1, false),
     MAGMA_TRAP("Piège Feu", "FEU", 0xFFFF6D00, 1, true),
-    HYPER_SURGE("Surcharge", "SRG", 0xFFFFEA00, 1, false)
+    HYPER_SURGE("Surcharge", "SRG", 0xFFFFEA00, 1, false),
+    REPAIR_KIT("Réparation", "REP", 0xFF00E676, 1, false),
+    AEGIS_SHIELD("Bouclier Élec", "BCL", 0xFF38BDF8, 1, false),
+    CRYO_PULSE("Impulsion Cryo", "CRY", 0xFF67E8F9, 1, true),
+    RAIL_STRIKE("Tir Rail", "RAL", 0xFFFFAB00, 2, false),
+    SHOCK_MINE("Mine IEM", "IEM", 0xFFE879F9, 1, true)
 }
 
 enum class EventType(val label: String) {

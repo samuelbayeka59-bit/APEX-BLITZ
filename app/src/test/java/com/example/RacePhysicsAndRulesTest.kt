@@ -21,7 +21,8 @@ class RacePhysicsAndRulesTest {
     private fun buildEngine(
         requiresInternet: Boolean = true,
         preAssignedRivals: List<MatchmakingSeat> = emptyList(),
-        isFriendlyRace: Boolean = false
+        isFriendlyRace: Boolean = false,
+        onlineRoomId: String? = null
     ): RaceEngine {
         val carSpec = GameCatalog.cars.first()
         val ownedCar = OwnedCar(
@@ -37,6 +38,7 @@ class RacePhysicsAndRulesTest {
             carSpec = carSpec,
             ownedCar = ownedCar,
             playerName = "TestDriver",
+            onlineRoomId = onlineRoomId,
             isFriendlyRace = isFriendlyRace,
             totalRacersCount = 10,
             preAssignedRivals = preAssignedRivals,
@@ -87,7 +89,7 @@ class RacePhysicsAndRulesTest {
 
     @Test
     fun rivalsKeepAdvancingDuringPlayerOfflineLockout() {
-        val engine = buildEngine(requiresInternet = true)
+        val engine = buildEngine(requiresInternet = true, onlineRoomId = "room_test_1")
         engine.raceStarted = true
         engine.countdownTimer = 0f
         engine.throttleHeld = true
@@ -99,17 +101,38 @@ class RacePhysicsAndRulesTest {
         val rivalDistBeforeLock = rivalBefore.totalDistance
         val elapsedBefore = engine.elapsedMs
 
-        // Now player loses internet! Only player car should lock/stop; rivals keep advancing!
+        // Now player loses internet in an online race! Only player car stops; rivals keep advancing!
         engine.isPlayerLockedOffline = true
         repeat(150) { engine.step(1f / 30f) } // 5 seconds offline
 
-        assertTrue("Race clock must keep advancing while player is offline", engine.elapsedMs > elapsedBefore + 4500L)
+        assertTrue("Race clock must keep advancing in online race while player is offline", engine.elapsedMs > elapsedBefore + 4500L)
         assertEquals("Player car must stop completely when locked offline", 0f, engine.player.speedMs, 0.1f)
         assertEquals("Player car distance must stay frozen when locked offline", playerDistBeforeLock, engine.player.totalDistance, 0.01f)
         assertTrue(
-            "Rivals MUST keep advancing far ahead while player is offline (${rivalBefore.totalDistance} vs $rivalDistBeforeLock)",
+            "Online rivals MUST keep advancing ahead while player is offline (${rivalBefore.totalDistance} vs $rivalDistBeforeLock)",
             rivalBefore.totalDistance > rivalDistBeforeLock + 40f
         )
+    }
+
+    @Test
+    fun soloOfflineFreezesRivalsAndElapsedClock() {
+        val engine = buildEngine(requiresInternet = true, onlineRoomId = null)
+        engine.raceStarted = true
+        engine.countdownTimer = 0f
+        engine.throttleHeld = true
+
+        repeat(90) { engine.step(1f / 30f) }
+        val playerDistBefore = engine.player.totalDistance
+        val rivalBefore = engine.racers.first { !it.isPlayer }
+        val rivalDistBefore = rivalBefore.totalDistance
+        val elapsedBefore = engine.elapsedMs
+
+        engine.isPlayerLockedOffline = true
+        repeat(120) { engine.step(1f / 30f) }
+
+        assertEquals("Solo elapsed clock must freeze when offline", elapsedBefore, engine.elapsedMs)
+        assertEquals("Solo player distance must stay frozen when offline", playerDistBefore, engine.player.totalDistance, 0.01f)
+        assertEquals("Solo rival distance must stay frozen when offline", rivalDistBefore, rivalBefore.totalDistance, 0.01f)
     }
 
     @Test
@@ -248,8 +271,8 @@ class RacePhysicsAndRulesTest {
     }
 
     @Test
-    fun fiveOriginalWeaponsExistAndRivalsStartEmptyHanded() {
-        assertEquals("Apex Blitz must have exactly 5 original weapons", 5, com.example.data.PowerUpType.entries.size)
+    fun tenOriginalWeaponsExistAndRivalsStartEmptyHanded() {
+        assertEquals("Apex Blitz must have exactly 10 original weapons/power-ups", 10, com.example.data.PowerUpType.entries.size)
         val names = com.example.data.PowerUpType.entries.map { it.name }.toSet()
         for (oldBlur in listOf("SHUNT", "BOLT", "BARGE", "NITRO", "MINE", "SHIELD", "REPAIR", "SHOCK")) {
             assertFalse("Old Blur weapon $oldBlur must be replaced", oldBlur in names)
@@ -300,8 +323,8 @@ class RacePhysicsAndRulesTest {
         for (id in TrackId.entries) {
             val track = TrackGeometry(id)
             assertTrue(
-                "Track $id must be long enough for 3-5 min laps (was ${track.totalLength} m)",
-                track.totalLength >= 8000f
+                "Track $id must be crisp and halved in length (>= 3800 m, was ${track.totalLength} m)",
+                track.totalLength >= 3800f
             )
             assertTrue(
                 "Track $id must define shortcut zones",
@@ -612,5 +635,114 @@ class RacePhysicsAndRulesTest {
         assertTrue("Second car should cost >= 10000 CR (was ${secondCar.unlockCost})", secondCar.unlockCost >= 10000)
         assertTrue("Starting credits default should be tight (<= 500 CR)", com.example.data.PlayerProfile().credits <= 500L)
         assertTrue("First career event credit reward should be tight (<= 100 CR)", GameCatalog.careerEvents.first().rewardCredits <= 100)
+    }
+
+    @Test
+    fun strictCollinearTargetingRejectsFlankAndRearOnForwardTap() {
+        val track = TrackGeometry(TrackId.NEON_BAY)
+        val engine = buildEngine(requiresInternet = false, isFriendlyRace = false)
+        engine.raceStarted = true
+        engine.countdownTimer = 0f
+
+        val base = track.sampleAtDistance(120f)
+        val flatFwd = com.example.game.Vec3(base.forward.x, 0f, base.forward.z).normalized()
+        val flatRight = com.example.game.Vec3(base.right.x, 0f, base.right.z).normalized()
+        val heading = kotlin.math.atan2(flatFwd.x, flatFwd.z)
+
+        val p = engine.player
+        p.worldX = base.pos.x; p.worldY = base.pos.y; p.worldZ = base.pos.z
+        p.lastTrackS = base.s; p.totalDistance = base.s
+        p.headingRad = heading; p.lateral = 0f
+
+        val rivals = engine.racers.filter { !it.isPlayer }
+        // Push everyone far away first
+        val far = track.sampleAtDistance(track.totalLength * 0.5f)
+        rivals.forEach {
+            it.worldX = far.pos.x; it.worldY = far.pos.y; it.worldZ = far.pos.z
+            it.totalDistance = far.s; it.lastTrackS = far.s; it.lateral = 0f
+        }
+
+        val flank = rivals[0]
+        val rear = rivals[1]
+        val aligned = rivals[2]
+
+        // Flank rival: ahead slightly, but far off to the right lane
+        val flankPos = base.pos + flatFwd * 22f + flatRight * 9f
+        flank.worldX = flankPos.x; flank.worldY = flankPos.y; flank.worldZ = flankPos.z
+        flank.totalDistance = base.s + 22f; flank.lateral = 0.8f
+
+        // Rear rival: directly behind player
+        val rearPos = base.pos - flatFwd * 22f
+        rear.worldX = rearPos.x; rear.worldY = rearPos.y; rear.worldZ = rearPos.z
+        rear.totalDistance = base.s - 22f; rear.lateral = 0f
+
+        assertEquals(
+            "Forward tap must reject flank and rear rivals",
+            null,
+            engine.findStrictlyAlignedTarget(p, forward = true, maxDist = 120f)
+        )
+        assertEquals(
+            "Rear tap must lock straight-behind rival",
+            rear.id,
+            engine.findStrictlyAlignedTarget(p, forward = false, maxDist = 120f)?.id
+        )
+
+        // Now place aligned rival dead ahead
+        val aheadPos = base.pos + flatFwd * 28f
+        aligned.worldX = aheadPos.x; aligned.worldY = aheadPos.y; aligned.worldZ = aheadPos.z
+        aligned.totalDistance = base.s + 28f; aligned.lateral = 0.05f
+
+        assertEquals(
+            "Forward tap must lock dead-ahead aligned rival",
+            aligned.id,
+            engine.findStrictlyAlignedTarget(p, forward = true, maxDist = 120f)?.id
+        )
+    }
+
+    @Test
+    fun solidSceneryPropsStayClearOfMainRoadSurface() {
+        val solidKinds = setOf(0, 1, 3, 4, 5, 6, 7, 11, 12, 15, 16, 18, 19, 20, 23, 24, 25)
+        for (id in TrackId.entries) {
+            val track = TrackGeometry(id)
+            val minClear = track.roadHalfWidth + 4f
+            for (prop in track.scenery) {
+                if (prop.kind !in solidKinds) continue
+                var bestDist = Float.MAX_VALUE
+                for (ms in track.samples) {
+                    val dx = prop.pos.x - ms.pos.x
+                    val dz = prop.pos.z - ms.pos.z
+                    val d = kotlin.math.hypot(dx.toDouble(), dz.toDouble()).toFloat()
+                    if (d < bestDist) bestDist = d
+                }
+                assertTrue(
+                    "Solid prop kind=${prop.kind} on $id must stay >= $minClear m from road center (was $bestDist m)",
+                    bestDist >= minClear
+                )
+            }
+        }
+    }
+
+    @Test
+    fun newPowerUpsRepairKitAndAegisShieldWorkCorrectly() {
+        val engine = buildEngine(requiresInternet = false, isFriendlyRace = true)
+        engine.raceStarted = true
+        engine.countdownTimer = 0f
+
+        engine.player.integrity = 60f
+        engine.player.shieldTimer = 0f
+        engine.slots.clear()
+        engine.slots.add(com.example.game.PowerUpSlot(com.example.data.PowerUpType.REPAIR_KIT, 1))
+        engine.activeSlotIndex = 0
+        engine.triggerPowerUp(reverse = false)
+
+        assertTrue("REPAIR_KIT must restore player integrity above 60f (was ${engine.player.integrity})", engine.player.integrity > 60f)
+        assertTrue("REPAIR_KIT must consume its slot", engine.slots.isEmpty())
+
+        engine.slots.add(com.example.game.PowerUpSlot(com.example.data.PowerUpType.AEGIS_SHIELD, 1))
+        engine.activeSlotIndex = 0
+        engine.triggerPowerUp(reverse = false)
+
+        assertTrue("AEGIS_SHIELD must activate protective dome timer (was ${engine.player.shieldTimer})", engine.player.shieldTimer > 3f)
+        assertTrue("AEGIS_SHIELD must consume its slot", engine.slots.isEmpty())
     }
 }

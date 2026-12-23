@@ -555,108 +555,151 @@ object MeshBuilder {
         val pts = track.samples
         val hw = track.roadHalfWidth
 
-        // --- 3D TUNNELS (main track) ---
+        // --- DISTINCT PER-TRACK 3D TUNNELS (main track + underground branches!) ---
         val archSegs = 8
-        val tunnelWallR = hw + 1.4f
-        val tunnelWallH = 10.6f
+        val tunnelWallR = hw + 2.1f
+        val tunnelWallH = when (track.trackId) {
+            TrackId.METRO_TUNNEL -> 13.4f
+            TrackId.CANYON_RUN -> 12.2f
+            TrackId.REDLINE_GORGE -> 11.8f
+            TrackId.NEON_BAY -> 12.6f
+            else -> 12.4f
+        }
+        val isBoxTunnel = track.trackId == TrackId.NEON_BAY || track.trackId == TrackId.METRO_TUNNEL || track.trackId == TrackId.REDLINE_GORGE
         val tunnelLightCol = when (track.trackId) {
-            TrackId.CANYON_RUN -> floatArrayOf(1f, 0.72f, 0.32f)
+            TrackId.CANYON_RUN -> floatArrayOf(1f, 0.72f, 0.30f)
             TrackId.METRO_TUNNEL -> floatArrayOf(0.0f, 0.94f, 1.0f)
-            TrackId.REDLINE_GORGE -> floatArrayOf(1f, 0.32f, 0.44f)
+            TrackId.REDLINE_GORGE -> floatArrayOf(1f, 0.34f, 0.44f)
             TrackId.STORM_COAST -> floatArrayOf(0.55f, 0.88f, 1.0f)
+            TrackId.SAKURA_PASS -> floatArrayOf(1.0f, 0.62f, 0.74f)
+            TrackId.EMERALD_JUNGLE -> floatArrayOf(0.28f, 0.96f, 0.56f)
+            TrackId.SOLAR_DESERT -> floatArrayOf(1.0f, 0.80f, 0.35f)
             else -> floatArrayOf(0.94f, 0.96f, 1.0f)
         }
-        val wallCol = floatArrayOf(0.18f, 0.20f, 0.24f)
+        val wallCol = when (track.trackId) {
+            TrackId.CANYON_RUN -> floatArrayOf(0.38f, 0.24f, 0.16f)
+            TrackId.REDLINE_GORGE -> floatArrayOf(0.30f, 0.33f, 0.38f)
+            TrackId.SAKURA_PASS -> floatArrayOf(0.24f, 0.18f, 0.20f)
+            TrackId.EMERALD_JUNGLE -> floatArrayOf(0.18f, 0.24f, 0.19f)
+            TrackId.METRO_TUNNEL -> floatArrayOf(0.14f, 0.18f, 0.26f)
+            TrackId.NEON_BAY -> floatArrayOf(0.22f, 0.26f, 0.32f)
+            else -> floatArrayOf(0.18f, 0.20f, 0.24f)
+        }
 
         for (zone in track.tunnelZones) {
             for (i in zone.startIdx until zone.endIdx.coerceAtMost(pts.size - 1)) {
                 val a = pts[i]
                 val b = pts[i + 1]
-                for (k in 0 until archSegs) {
-                    val th0 = (k.toFloat() / archSegs) * PI.toFloat()
-                    val th1 = ((k + 1).toFloat() / archSegs) * PI.toFloat()
-                    val p0a = a.pos + a.right * (cos(th0) * tunnelWallR) + a.up * (sin(th0) * tunnelWallH)
-                    val p1a = a.pos + a.right * (cos(th1) * tunnelWallR) + a.up * (sin(th1) * tunnelWallH)
-                    val p0b = b.pos + b.right * (cos(th0) * tunnelWallR) + b.up * (sin(th0) * tunnelWallH)
-                    val p1b = b.pos + b.right * (cos(th1) * tunnelWallR) + b.up * (sin(th1) * tunnelWallH)
-                    val shade = if (i % 2 == 0) 1.0f else 0.82f
-                    val inwardN = (a.right * (-cos((th0 + th1) * 0.5f)) + a.up * (-sin((th0 + th1) * 0.5f))).normalized()
+                val shade = if (i % 2 == 0) 1.0f else 0.84f
+                if (isBoxTunnel) {
+                    // Wide rectangular highway box-tunnel / avalanche gallery (distinct from arched caves!)
+                    val hTop = tunnelWallH
+                    val aBL = a.pos - a.right * tunnelWallR
+                    val aBR = a.pos + a.right * tunnelWallR
+                    val aTL = aBL + a.up * hTop
+                    val aTR = aBR + a.up * hTop
+                    val bBL = b.pos - b.right * tunnelWallR
+                    val bBR = b.pos + b.right * tunnelWallR
+                    val bTL = bBL + b.up * hTop
+                    val bTR = bBR + b.up * hTop
+                    acc.quad(aBL, aTL, bTL, bBL, wallCol[0] * shade, wallCol[1] * shade, wallCol[2] * shade, 1f, -1.25f, a.right)
+                    acc.quad(aTR, aBR, bBR, bTR, wallCol[0] * shade, wallCol[1] * shade, wallCol[2] * shade, 1f, -1.25f, a.right * -1f)
+                    acc.quad(aTL, aTR, bTR, bTL, wallCol[0] * 0.72f * shade, wallCol[1] * 0.72f * shade, wallCol[2] * 0.76f * shade, 1f, -1.25f, a.up * -1f)
+                    // Twin parallel wide LED ceiling light banks for modern highway clarity
+                    for (lx in listOf(-hw * 0.48f, hw * 0.48f)) {
+                        if (i % 2 == 0) {
+                            acc.quad(
+                                a.pos + a.right * (lx - 0.85f) + a.up * (hTop - 0.14f),
+                                a.pos + a.right * (lx + 0.85f) + a.up * (hTop - 0.14f),
+                                b.pos + b.right * (lx + 0.85f) + b.up * (hTop - 0.14f),
+                                b.pos + b.right * (lx - 0.85f) + b.up * (hTop - 0.14f),
+                                tunnelLightCol[0], tunnelLightCol[1], tunnelLightCol[2], 1f, 1.0f, a.up * -1f
+                            )
+                        }
+                    }
+                    // Heavy steel roof cross-beams every 2 segments
+                    if ((i - zone.startIdx) % 2 == 0) {
+                        val beamCol = if (track.trackId == TrackId.REDLINE_GORGE) floatArrayOf(0.82f, 0.22f, 0.24f) else floatArrayOf(0.12f, 0.15f, 0.20f)
+                        addOrientedBox(acc, a.pos + a.up * (hTop - 0.45f), a.right, a.forward, tunnelWallR * 2f, 0.72f, 0.95f, beamCol, -1.04f)
+                    }
+                } else {
+                    for (k in 0 until archSegs) {
+                        val th0 = (k.toFloat() / archSegs) * PI.toFloat()
+                        val th1 = ((k + 1).toFloat() / archSegs) * PI.toFloat()
+                        val rockBump0 = if (track.trackId == TrackId.CANYON_RUN) (0.94f + 0.08f * sin(k * 2.1f + i * 0.9f)) else 1.0f
+                        val rockBump1 = if (track.trackId == TrackId.CANYON_RUN) (0.94f + 0.08f * sin((k + 1) * 2.1f + i * 0.9f)) else 1.0f
+                        val p0a = a.pos + a.right * (cos(th0) * tunnelWallR * rockBump0) + a.up * (sin(th0) * tunnelWallH * rockBump0)
+                        val p1a = a.pos + a.right * (cos(th1) * tunnelWallR * rockBump1) + a.up * (sin(th1) * tunnelWallH * rockBump1)
+                        val p0b = b.pos + b.right * (cos(th0) * tunnelWallR * rockBump0) + b.up * (sin(th0) * tunnelWallH * rockBump0)
+                        val p1b = b.pos + b.right * (cos(th1) * tunnelWallR * rockBump1) + b.up * (sin(th1) * tunnelWallH * rockBump1)
+                        val inwardN = (a.right * (-cos((th0 + th1) * 0.5f)) + a.up * (-sin((th0 + th1) * 0.5f))).normalized()
+                        acc.quad(
+                            p0a, p1a, p1b, p0b,
+                            wallCol[0] * shade, wallCol[1] * shade, wallCol[2] * shade, 1f,
+                            emissive = -1.28f, customNormal = inwardN
+                        )
+                    }
+                    val c0 = a.pos + a.up * (tunnelWallH - 0.18f)
+                    val c1 = b.pos + b.up * (tunnelWallH - 0.18f)
                     acc.quad(
-                        p0a, p1a, p1b, p0b,
-                        wallCol[0] * shade, wallCol[1] * shade, wallCol[2] * shade, 1f,
-                        emissive = -1.28f, customNormal = inwardN
+                        c0 - a.right * 0.70f, c0 + a.right * 0.70f,
+                        c1 + b.right * 0.70f, c1 - b.right * 0.70f,
+                        tunnelLightCol[0], tunnelLightCol[1], tunnelLightCol[2], 1f,
+                        emissive = 1f, customNormal = a.up * -1f
                     )
                 }
-                val c0 = a.pos + a.up * (tunnelWallH - 0.15f)
-                val c1 = b.pos + b.up * (tunnelWallH - 0.15f)
-                acc.quad(
-                    c0 - a.right * 0.55f, c0 + a.right * 0.55f,
-                    c1 + b.right * 0.55f, c1 - b.right * 0.55f,
-                    tunnelLightCol[0], tunnelLightCol[1], tunnelLightCol[2], 1f,
-                    emissive = 1f, customNormal = a.up * -1f
-                )
-                val sideStripY = 2.6f
+                // Glowing side guidance wall strips
+                val sideStripY = 2.8f
                 acc.quad(
                     a.pos - a.right * (tunnelWallR - 0.15f) + a.up * sideStripY,
-                    a.pos - a.right * (tunnelWallR - 0.15f) + a.up * (sideStripY + 0.35f),
-                    b.pos - b.right * (tunnelWallR - 0.15f) + b.up * (sideStripY + 0.35f),
+                    a.pos - a.right * (tunnelWallR - 0.15f) + a.up * (sideStripY + 0.36f),
+                    b.pos - b.right * (tunnelWallR - 0.15f) + b.up * (sideStripY + 0.36f),
                     b.pos - b.right * (tunnelWallR - 0.15f) + b.up * sideStripY,
                     tunnelLightCol[0], tunnelLightCol[1], tunnelLightCol[2], 1f, 1f, a.right
                 )
                 acc.quad(
-                    a.pos + a.right * (tunnelWallR - 0.15f) + a.up * (sideStripY + 0.35f),
+                    a.pos + a.right * (tunnelWallR - 0.15f) + a.up * (sideStripY + 0.36f),
                     a.pos + a.right * (tunnelWallR - 0.15f) + a.up * sideStripY,
                     b.pos + b.right * (tunnelWallR - 0.15f) + b.up * sideStripY,
-                    b.pos + b.right * (tunnelWallR - 0.15f) + b.up * (sideStripY + 0.35f),
+                    b.pos + b.right * (tunnelWallR - 0.15f) + b.up * (sideStripY + 0.36f),
                     tunnelLightCol[0], tunnelLightCol[1], tunnelLightCol[2], 1f, 1f, a.right * -1f
                 )
-                if ((i - zone.startIdx) % 3 == 0) {
-                    val ribCol = if (i == zone.startIdx || i == zone.endIdx - 1) floatArrayOf(0.85f, 0.58f, 0.14f) else floatArrayOf(0.10f, 0.12f, 0.16f)
-                    val sB = track.sampleAtDistance(a.s + 0.9f)
-                    for (k in 0 until archSegs) {
-                        val th0 = (k.toFloat() / archSegs) * PI.toFloat()
-                        val th1 = ((k + 1).toFloat() / archSegs) * PI.toFloat()
-                        val rIn = tunnelWallR - 0.55f
-                        acc.quad(
-                            a.pos + a.right * (cos(th0) * rIn) + a.up * (sin(th0) * (tunnelWallH - 0.5f)),
-                            a.pos + a.right * (cos(th1) * rIn) + a.up * (sin(th1) * (tunnelWallH - 0.5f)),
-                            sB.pos + sB.right * (cos(th1) * rIn) + sB.up * (sin(th1) * (tunnelWallH - 0.5f)),
-                            sB.pos + sB.right * (cos(th0) * rIn) + sB.up * (sin(th0) * (tunnelWallH - 0.5f)),
-                            ribCol[0], ribCol[1], ribCol[2], 1f,
-                            emissive = if (i == zone.startIdx) 0.55f else -1.25f
-                        )
-                    }
+                // Illuminated portal entry/exit collar ring
+                if (i == zone.startIdx || i == zone.endIdx - 1) {
+                    val ribCol = if (track.trackId == TrackId.SAKURA_PASS) floatArrayOf(0.84f, 0.16f, 0.12f) else tunnelLightCol
+                    addOrientedBox(acc, a.pos + a.up * (tunnelWallH - 0.25f), a.right, a.forward, tunnelWallR * 2.08f, 1.0f, 1.1f, ribCol, 0.72f)
                 }
             }
         }
 
-        // --- 3D VAULTED TUNNELS FOR UNDERGROUND BRANCH ROUTES ---
+        // --- 3D TUNNELS FOR UNDERGROUND BRANCH ROUTES (wider & taller so camera never clips!) ---
         for (br in track.branches) {
             if (br.kind != BranchKind.UNDERGROUND_TUNNEL) continue
             val bPts = br.samples
-            val rW = br.roadHalfWidth + 0.9f
-            val rH = 7.4f
+            val rW = br.roadHalfWidth + 1.4f
+            val rH = 10.4f
             for (k in 0 until bPts.size - 1) {
                 val a = bPts[k]
                 val b = bPts[k + 1]
                 if (!a.inTunnel && !b.inTunnel) continue
-                for (sIdx in 0 until archSegs) {
-                    val th0 = (sIdx.toFloat() / archSegs) * PI.toFloat()
-                    val th1 = ((sIdx + 1).toFloat() / archSegs) * PI.toFloat()
-                    val p0a = a.pos + a.right * (cos(th0) * rW) + a.up * (sin(th0) * rH)
-                    val p1a = a.pos + a.right * (cos(th1) * rW) + a.up * (sin(th1) * rH)
-                    val p0b = b.pos + b.right * (cos(th0) * rW) + b.up * (sin(th0) * rH)
-                    val p1b = b.pos + b.right * (cos(th1) * rW) + b.up * (sin(th1) * rH)
-                    val shade = if (k % 2 == 0) 1.0f else 0.80f
-                    val inwardN = (a.right * (-cos((th0 + th1) * 0.5f)) + a.up * (-sin((th0 + th1) * 0.5f))).normalized()
-                    acc.quad(p0a, p1a, p1b, p0b, 0.16f * shade, 0.20f * shade, 0.26f * shade, 1f, -1.28f, inwardN)
-                }
-                // Crisp cyan overhead strip lighting inside subterranean bypass
+                val shade = if (k % 2 == 0) 1.0f else 0.82f
+                val aBL = a.pos - a.right * rW
+                val aBR = a.pos + a.right * rW
+                val aTL = aBL + a.up * rH
+                val aTR = aBR + a.up * rH
+                val bBL = b.pos - b.right * rW
+                val bBR = b.pos + b.right * rW
+                val bTL = bBL + b.up * rH
+                val bTR = bBR + b.up * rH
+                acc.quad(aBL, aTL, bTL, bBL, 0.15f * shade, 0.20f * shade, 0.27f * shade, 1f, -1.25f, a.right)
+                acc.quad(aTR, aBR, bBR, bTR, 0.15f * shade, 0.20f * shade, 0.27f * shade, 1f, -1.25f, a.right * -1f)
+                acc.quad(aTL, aTR, bTR, bTL, 0.11f * shade, 0.15f * shade, 0.22f * shade, 1f, -1.25f, a.up * -1f)
+                // Bright cyan subterranean strip lights
                 acc.quad(
-                    a.pos - a.right * 0.45f + a.up * (rH - 0.18f),
-                    a.pos + a.right * 0.45f + a.up * (rH - 0.18f),
-                    b.pos + b.right * 0.45f + b.up * (rH - 0.18f),
-                    b.pos - b.right * 0.45f + b.up * (rH - 0.18f),
+                    a.pos - a.right * 0.65f + a.up * (rH - 0.16f),
+                    a.pos + a.right * 0.65f + a.up * (rH - 0.16f),
+                    b.pos + b.right * 0.65f + b.up * (rH - 0.16f),
+                    b.pos - b.right * 0.65f + b.up * (rH - 0.16f),
                     0.0f, 0.92f, 1.0f, 1f, 1.0f, a.up * -1f
                 )
             }
@@ -961,7 +1004,7 @@ object MeshBuilder {
                     addOrientedBox(acc, base + right * (prop.width * 0.48f) + Vec3(0f, 1.35f, 0f), right, forward, 0.65f, 1.25f, prop.depth, floatArrayOf(0.34f, 0.36f, 0.40f), -1.25f)
                     addOrientedBox(acc, base - right * (prop.width * 0.50f) - Vec3(0f, 0.45f, 0f), right, forward, 0.35f, 0.35f, 24f, prop.accentRgb, 0.95f)
                     addOrientedBox(acc, base + right * (prop.width * 0.50f) - Vec3(0f, 0.45f, 0f), right, forward, 0.35f, 0.35f, 24f, prop.accentRgb, 0.95f)
-                    for (pz in listOf(-16.5f, 16.5f, -44f, 44f)) {
+                    for (pz in listOf(-22.5f, 22.5f, -50f, 50f)) {
                         addOrientedBox(acc, base + forward * pz - Vec3(0f, pierH * 0.5f, 0f), right, forward, prop.width * 0.72f, pierH, 2.6f, floatArrayOf(0.26f, 0.28f, 0.32f), -1.25f)
                     }
                     for (lz in listOf(-36f, -12f, 12f, 36f)) {
@@ -1664,6 +1707,48 @@ object MeshBuilder {
                 acc.box(0.58f, 0.25f, 0f, 0.26f, 0.42f, 1.05f, r, g, b, 1f, 1f)
                 acc.cylinderZ(0f, -0.25f, -1.0f, 0.04f, 0.34f, 0.90f, 8, 1f, 0.55f, 0.08f, 1f, 1f)
             }
+            PowerUpType.REPAIR_KIT -> {
+                // Glowing emerald cross repair module inside clean ring
+                acc.box(0f, 0.15f, 0f, 1.15f, 0.36f, 0.36f, r, g, b, 1f, 1f)
+                acc.box(0f, 0.15f, 0f, 0.36f, 1.15f, 0.36f, r, g, b, 1f, 1f)
+                for (i in 0 until 8) {
+                    val ang = (i.toFloat() / 8f) * 2f * PI.toFloat()
+                    acc.box(cos(ang) * 0.88f, 0.15f + sin(ang) * 0.88f, 0f, 0.18f, 0.18f, 0.18f, 0.85f, 1f, 0.92f, 1f, 1f)
+                }
+            }
+            PowerUpType.AEGIS_SHIELD -> {
+                // Oval glowing electric shield badge
+                acc.sphere(0f, 0.12f, 0f, 0.62f, 12, 6, r, g, b, 0.85f, 1f)
+                for (i in 0 until 10) {
+                    val ang = (i.toFloat() / 10f) * 2f * PI.toFloat()
+                    acc.box(cos(ang) * 0.95f, 0.12f + sin(ang) * 0.72f, 0f, 0.22f, 0.22f, 0.20f, 0.92f, 0.98f, 1f, 1f, 1f)
+                }
+            }
+            PowerUpType.CRYO_PULSE -> {
+                // Crisp freezing ice-crystal starburst
+                acc.sphere(0f, 0.15f, 0f, 0.34f, 8, 5, 1f, 1f, 1f, 1f, 1f)
+                for (i in 0 until 6) {
+                    val ang = (i.toFloat() / 6f) * 2f * PI.toFloat()
+                    acc.box(cos(ang) * 0.68f, 0.15f, sin(ang) * 0.68f, 0.72f, 0.16f, 0.18f, r, g, b, 1f, 1f)
+                }
+                acc.cylinderY(0f, -0.58f, 0f, 0.12f, 0.04f, 0.70f, 6, r, g, b, 1f, 1f)
+                acc.cylinderY(0f, 0.18f, 0f, 0.16f, 0.04f, 0.72f, 6, r, g, b, 1f, 1f)
+            }
+            PowerUpType.RAIL_STRIKE -> {
+                // Twin golden electromagnetic rail barrels with bright core
+                acc.cylinderZ(-0.34f, 0.12f, 0f, 0.16f, 0.12f, 1.85f, 8, 0.24f, 0.26f, 0.30f, 1f, -0.3f)
+                acc.cylinderZ(0.34f, 0.12f, 0f, 0.16f, 0.12f, 1.85f, 8, 0.24f, 0.26f, 0.30f, 1f, -0.3f)
+                acc.cylinderZ(0f, 0.12f, 0.18f, 0.14f, 0.06f, 2.05f, 8, r, g, b, 1f, 1f)
+                acc.box(0f, 0.12f, -0.50f, 0.92f, 0.42f, 0.48f, r, g, b, 1f, 1f)
+            }
+            PowerUpType.SHOCK_MINE -> {
+                // Pulsing magenta-violet EMP orb with orbiting prongs
+                acc.sphere(0f, 0.10f, 0f, 0.48f, 10, 6, r, g, b, 1f, 1f)
+                for (i in 0 until 6) {
+                    val ang = (i.toFloat() / 6f) * 2f * PI.toFloat()
+                    acc.box(cos(ang) * 0.80f, 0.10f, sin(ang) * 0.80f, 0.22f, 0.22f, 0.22f, 1f, 0.96f, 1f, 1f, 1f)
+                }
+            }
         }
         return acc.build()
     }
@@ -1717,20 +1802,34 @@ object MeshBuilder {
 
     fun buildShieldDomeMesh(): GlMesh {
         val acc = MeshAccumulator()
-        val segs = 12
-        val rings = 6
-        val rad = 3.05f
+        val segs = 16
+        val rings = 8
+        val radX = 3.25f
+        val radY = 2.15f
+        val radZ = 4.05f
         for (y in 0 until rings) {
-            val phi0 = (y.toFloat() / rings) * (PI.toFloat() * 0.55f)
-            val phi1 = ((y + 1).toFloat() / rings) * (PI.toFloat() * 0.55f)
+            val phi0 = (-0.10f + (y.toFloat() / rings) * 0.62f) * PI.toFloat()
+            val phi1 = (-0.10f + ((y + 1).toFloat() / rings) * 0.62f) * PI.toFloat()
             for (x in 0 until segs) {
                 val th0 = (x.toFloat() / segs) * 2f * PI.toFloat()
                 val th1 = ((x + 1).toFloat() / segs) * 2f * PI.toFloat()
-                val p0 = Vec3(cos(th0) * cos(phi0) * rad, sin(phi0) * rad * 0.72f, sin(th0) * cos(phi0) * rad * 1.15f)
-                val p1 = Vec3(cos(th1) * cos(phi0) * rad, sin(phi0) * rad * 0.72f, sin(th1) * cos(phi0) * rad * 1.15f)
-                val p2 = Vec3(cos(th1) * cos(phi1) * rad, sin(phi1) * rad * 0.72f, sin(th1) * cos(phi1) * rad * 1.15f)
-                val p3 = Vec3(cos(th0) * cos(phi1) * rad, sin(phi1) * rad * 0.72f, sin(th0) * cos(phi1) * rad * 1.15f)
-                acc.quad(p0, p1, p2, p3, 0.45f, 0.92f, 1.0f, 0.24f, emissive = 1f)
+                val p0 = Vec3(cos(th0) * cos(phi0) * radX, sin(phi0) * radY + 0.65f, sin(th0) * cos(phi0) * radZ)
+                val p1 = Vec3(cos(th1) * cos(phi0) * radX, sin(phi0) * radY + 0.65f, sin(th1) * cos(phi0) * radZ)
+                val p2 = Vec3(cos(th1) * cos(phi1) * radX, sin(phi1) * radY + 0.65f, sin(th1) * cos(phi1) * radZ)
+                val p3 = Vec3(cos(th0) * cos(phi1) * radX, sin(phi1) * radY + 0.65f, sin(th0) * cos(phi1) * radZ)
+                acc.quad(p0, p1, p2, p3, 0.25f, 0.88f, 1.0f, 0.20f, emissive = 1f)
+            }
+        }
+        // Electric crackling rib meridian arcs around the oval dome
+        for (m in 0 until 3) {
+            val rot = m * (PI.toFloat() / 3f)
+            val cR = cos(rot); val sR = sin(rot)
+            for (i in 0 until 12) {
+                val a = (i.toFloat() / 12f) * PI.toFloat()
+                val px = cos(a) * radX * cR
+                val pz = cos(a) * radZ * sR
+                val py = sin(a) * radY + 0.65f
+                acc.box(px, py, pz, 0.14f, 0.14f, 0.14f, 0.86f, 0.98f, 1.0f, 0.78f, emissive = 1f)
             }
         }
         return acc.build()

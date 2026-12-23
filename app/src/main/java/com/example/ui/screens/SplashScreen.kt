@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -8,6 +9,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -84,10 +88,27 @@ fun SplashScreen(
             "Vérification de la connexion..."
         )
     }
+    val tickerMessages = remember {
+        listOf(
+            "Astuce : touchez un bonus pour le ramasser et le recharger",
+            "Combat : tir avant droit devant, bouton arrière pour viser derrière",
+            "Nouveau : Réparation, Bouclier Électrique, Cryo, Canon Rail & Mine IEM",
+            "Avertissement : surveillez votre rétroviseur contre les attaques rivales",
+            "© 2026 Nexus Forge Games • Tous droits réservés"
+        )
+    }
     var stageIdx by remember { mutableIntStateOf(0) }
+    var tickerIdx by remember { mutableIntStateOf(0) }
     var targetProgress by remember { mutableFloatStateOf(0.03f) }
     var waitingForNet by remember { mutableIntStateOf(0) }
     val latestOnline by androidx.compose.runtime.rememberUpdatedState(isOnline)
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(2800L)
+            tickerIdx = (tickerIdx + 1) % tickerMessages.size
+        }
+    }
 
     val progress by animateFloatAsState(
         targetValue = targetProgress,
@@ -231,32 +252,68 @@ fun SplashScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 24.dp, vertical = 12.dp)
         ) {
-            // Game version neatly displayed in a small pill at the TOP
+            // Top bar: small NFG logo on left, Version pill centered, bold NFG wordmark on right
             Row(
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .clip(RoundedCornerShape(50.dp))
-                    .background(ObsidianBg.copy(alpha = 0.62f))
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50.dp))
-                    .padding(horizontal = 12.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Image(
+                    painter = painterResource(R.drawable.logo_nfg),
+                    contentDescription = "Nexus Forge Games",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .border(1.dp, NeonCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                        .padding(3.dp)
+                )
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50.dp))
+                        .background(ObsidianBg.copy(alpha = 0.62f))
+                        .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50.dp))
+                        .padding(horizontal = 12.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(NeonEmerald.copy(alpha = glowPulse))
+                    )
+                    Text(
+                        text = "VERSION $versionLabel",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            letterSpacing = 1.6.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = Color.White.copy(alpha = 0.86f)
+                    )
+                }
                 Box(
                     modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(NeonEmerald.copy(alpha = glowPulse))
-                )
-                Text(
-                    text = "VERSION $versionLabel",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.sp,
-                        letterSpacing = 1.6.sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = Color.White.copy(alpha = 0.86f)
-                )
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(ObsidianBg.copy(alpha = 0.62f))
+                        .border(1.dp, NitroAmber.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "NFG",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Black,
+                            fontStyle = FontStyle.Italic,
+                            letterSpacing = 2.6.sp
+                        ),
+                        color = Color.White
+                    )
+                }
             }
 
             // Center-bottom Title & Animated Loading Bar
@@ -342,19 +399,26 @@ fun SplashScreen(
                 }
             }
 
-            // Very small studio credit centered at the VERY BOTTOM
-            Text(
-                text = "Nexus Forge Games",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.sp,
-                    letterSpacing = 2.sp,
-                    fontWeight = FontWeight.Medium
-                ),
-                color = Color.White.copy(alpha = 0.56f),
+            // Rotating bottom ticker: tips, warnings & © 2026 Nexus Forge Games
+            AnimatedContent(
+                targetState = tickerMessages[tickerIdx],
+                transitionSpec = { fadeIn(tween(380)) togetherWith fadeOut(tween(260)) },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 2.dp)
-            )
+                    .padding(bottom = 2.dp),
+                label = "splash_ticker"
+            ) { msg ->
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        letterSpacing = 1.1.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = if (msg.startsWith("©")) Color.White.copy(alpha = 0.70f) else NeonCyan.copy(alpha = 0.88f),
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }
@@ -403,112 +467,111 @@ fun OfflineRequiredOverlay(
             alpha = 0.18f,
             modifier = Modifier.fillMaxSize()
         )
-        // Animated expanding radar rings
+        // Animated expanding sleek cyan/amber signal rings
         Canvas(modifier = Modifier.size(300.dp)) {
             val c = Offset(size.width * 0.5f, size.height * 0.5f)
             val maxR = size.minDimension * 0.48f
             drawCircle(
-                color = DangerCrimson.copy(alpha = (1f - ring1) * 0.45f),
+                color = NeonCyan.copy(alpha = (1f - ring1) * 0.40f),
                 radius = maxR * ring1,
                 center = c,
                 style = Stroke(width = 3f, cap = StrokeCap.Round)
             )
             drawCircle(
-                color = PlasmaMagenta.copy(alpha = (1f - ring2) * 0.35f),
+                color = NitroAmber.copy(alpha = (1f - ring2) * 0.32f),
                 radius = maxR * ring2,
                 center = c,
                 style = Stroke(width = 2f)
             )
         }
 
-        GlassCard(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.62f)
-                .border(1.5.dp, DangerCrimson.copy(alpha = 0.72f), RoundedCornerShape(22.dp)),
-            borderColor = DangerCrimson,
-            accentGlow = DangerCrimson
+                .fillMaxWidth(0.60f)
+                .clip(RoundedCornerShape(24.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xE8101C30), Color(0xF0080F1E))
+                    )
+                )
+                .border(1.5.dp, NeonCyan.copy(alpha = 0.58f), RoundedCornerShape(24.dp))
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp, horizontal = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .size(62.dp)
+                    .clip(CircleShape)
+                    .background(NeonCyan.copy(alpha = 0.14f))
+                    .border(1.5.dp, NitroAmber.copy(alpha = pulseAlpha), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.WifiOff,
+                    contentDescription = "Signal interrompu",
+                    tint = NitroAmber,
+                    modifier = Modifier.size(30.dp)
+                )
+            }
+
+            Text(
+                text = "SIGNAL INTERROMPU",
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 1.6.sp
+                ),
+                color = Color.White,
+                textAlign = TextAlign.Center
+            )
+
+            Text(
+                text = "Vérifiez votre Wi-Fi ou vos données mobiles pour reprendre la session.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary,
+                textAlign = TextAlign.Center
+            )
+
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50.dp))
+                    .background(NeonCyan.copy(alpha = 0.12f))
+                    .border(1.dp, NeonCyan.copy(alpha = 0.42f), RoundedCornerShape(50.dp))
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(66.dp)
+                        .size(8.dp)
                         .clip(CircleShape)
-                        .background(DangerCrimson.copy(alpha = 0.22f))
-                        .border(2.dp, DangerCrimson.copy(alpha = pulseAlpha), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.WifiOff,
-                        contentDescription = "Hors ligne",
-                        tint = DangerCrimson,
-                        modifier = Modifier.size(34.dp)
-                    )
-                }
-
-                Text(
-                    text = "CONNEXION INTERNET REQUISE",
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 1.2.sp
-                    ),
-                    color = Color.White,
-                    textAlign = TextAlign.Center
+                        .background(NitroAmber.copy(alpha = pulseAlpha))
                 )
-
                 Text(
-                    text = "Impossible de se connecter. Vérifiez votre Wi-Fi ou vos données mobiles et réessayez pour accéder aux courses, au garage et à votre profil.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
-                    textAlign = TextAlign.Center
-                )
-
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50.dp))
-                        .background(DangerCrimson.copy(alpha = 0.16f))
-                        .border(1.dp, DangerCrimson.copy(alpha = 0.5f), RoundedCornerShape(50.dp))
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(DangerCrimson.copy(alpha = pulseAlpha))
-                    )
-                    Text(
-                        text = "EN ATTENTE DU RÉSEAU...",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = DangerCrimson
-                    )
-                }
-
-                Spacer(Modifier.height(2.dp))
-
-                NeonActionButton(
-                    text = "Réessayer",
-                    icon = Icons.Filled.Refresh,
-                    accent = NeonCyan,
-                    secondaryAccent = NitroAmber,
-                    testTag = "offline_retry_button",
-                    onClick = onRetry,
-                    modifier = Modifier.width(196.dp)
+                    text = "RECHERCHE DU RÉSEAU...",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = NeonCyan
                 )
             }
+
+            Spacer(Modifier.height(2.dp))
+
+            NeonActionButton(
+                text = "Réessayer",
+                icon = Icons.Filled.Refresh,
+                accent = NeonCyan,
+                secondaryAccent = NitroAmber,
+                testTag = "offline_retry_button",
+                onClick = onRetry,
+                modifier = Modifier.width(196.dp)
+            )
         }
 
         // Tiny studio credit
         Text(
-            text = "Nexus Forge Games",
+            text = "© 2026 Nexus Forge Games",
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 1.6.sp),
-            color = Color.White.copy(alpha = 0.42f),
+            color = Color.White.copy(alpha = 0.48f),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 12.dp)

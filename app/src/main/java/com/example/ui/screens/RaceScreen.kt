@@ -1,13 +1,17 @@
 package com.example.ui.screens
 
+import android.Manifest
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.opengl.GLSurfaceView
+import android.os.Build
 import android.view.MotionEvent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -116,6 +120,8 @@ import com.example.ui.theme.PlasmaMagenta
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.util.HapticManager
+import com.example.util.NotificationHelper
 import com.example.viewmodel.AppViewModel
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -140,7 +146,21 @@ fun RaceScreen(
 
     val track = remember(config.raceSessionId, config.trackId) { TrackGeometry(config.trackId) }
     val engine = remember(config.raceSessionId, config.trackId) { RaceEngine(config, track, viewModel.audioEngine, viewModel.currentUserId) }
-    val renderer = remember(engine) { Race3DRenderer(engine, track) }
+    val renderer = remember(engine, context) { Race3DRenderer(engine, track, context = context) }
+    val hapticManager = remember(context) { HapticManager(context) }
+
+    val notifLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = { }
+    )
+    LaunchedEffect(config.onlineRoomId) {
+        if (config.onlineRoomId != null) {
+            NotificationHelper.ensureChannel(context)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !NotificationHelper.hasNotificationPermission(context)) {
+                runCatching { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            }
+        }
+    }
 
     // Launch track-specific racing music + per-car continuous engine synthesis
     DisposableEffect(config.trackId, config.carSpec.bodyStyle) {
@@ -155,6 +175,8 @@ fun RaceScreen(
     var outcomeSaved by remember { mutableStateOf(false) }
     var offlineSecondsLeft by remember { mutableIntStateOf(60) }
     var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
+    var quitBannerText by remember { mutableStateOf<String?>(null) }
+    val seenQuitUids = remember(config.raceSessionId) { HashSet<String>() }
 
     // Enforce strict 60-second offline lockout for Career & Online modes:
     // ONLY the player's car locks/stops; ALL rivals keep advancing on track!
@@ -210,19 +232,37 @@ fun RaceScreen(
         else engine.isPaused = !engine.isPaused
     }
 
-    // Sync online rivals into the 3D scene
+    // Sync online rivals into the 3D scene & detect opponent quits (finished=true, finishTimeMs=0L)
     LaunchedEffect(onlineRacersState) {
         if (config.onlineRoomId != null && onlineRacersState is UiState.Success) {
-            engine.syncRemoteRacers((onlineRacersState as UiState.Success).data)
+            val remoteList = (onlineRacersState as UiState.Success).data
+            engine.syncRemoteRacers(remoteList)
+            for (r in remoteList) {
+                if (r.userId != viewModel.currentUserId && r.finished && r.finishTimeMs == 0L && seenQuitUids.add(r.userId)) {
+                    val safeName = r.displayName.ifBlank { "Un pilote" }
+                    quitBannerText = "$safeName a démissionné"
+                    NotificationHelper.showOpponentQuitNotification(context, safeName)
+                }
+            }
+        }
+    }
+    LaunchedEffect(quitBannerText) {
+        if (quitBannerText != null) {
+            delay(4500L)
+            quitBannerText = null
         }
     }
 
-    // Lightweight 30Hz HUD snapshot polling + online telemetry publishing every 260ms
+    // Lightweight 30Hz HUD snapshot polling + haptics playback + online telemetry publishing every 260ms
     LaunchedEffect(engine) {
         var teleTimer = 0L
         while (true) {
             val snap = engine.snapshot()
             hud = snap
+            val haptics = engine.consumeHaptics()
+            if (haptics.isNotEmpty()) {
+                haptics.forEach { hapticManager.trigger(it) }
+            }
             if (snap.finished && snap.outcome != null && !outcomeSaved) {
                 outcomeSaved = true
                 viewModel.submitRaceOutcome(snap.outcome)
@@ -297,7 +337,7 @@ fun RaceScreen(
                 }
                 smoothedTilt += (deadzoned - smoothedTilt) * 0.28f
                 if (deadzoned == 0f && kotlin.math.abs(smoothedTilt) < 0.02f) smoothedTilt = 0f
-                engine.tiltSteerValue = smoothedTilt.coerceIn(-1f, 1f)
+                engine.tiltSteerValue = if (engine.isPlayerLockedOffline) 0f else smoothedTilt.coerceIn(-1f, 1f)
             }
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
         }
@@ -363,7 +403,7 @@ fun RaceScreen(
             }
         }
 
-        // 3D-Projected Overhead Pseudo Labels above every car
+        // 3D-Projected Overhead Pseudo Labels above every car + rivals' held weapon badges!
         if (!hud.finished && hud.nameTags.isNotEmpty()) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val wPx = constraints.maxWidth.toFloat()
@@ -373,31 +413,53 @@ fun RaceScreen(
                     val cy = (tag.screenY * hPx).roundToInt()
                     Box(
                         modifier = Modifier
-                            .offset { IntOffset(x = (cx - 46.dp.toPx()).roundToInt(), y = (cy - 12.dp.toPx()).roundToInt()) }
-                            .width(92.dp),
+                            .offset { IntOffset(x = (cx - 64.dp.toPx()).roundToInt(), y = (cy - 18.dp.toPx()).roundToInt()) }
+                            .width(128.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(
-                                    if (tag.isPlayer) NeonCyan.copy(alpha = 0.24f)
-                                    else ObsidianBg.copy(alpha = 0.68f)
-                                )
-                                .border(
-                                    1.dp,
-                                    if (tag.isPlayer) NeonCyan.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.28f),
-                                    RoundedCornerShape(6.dp)
-                                )
-                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Text(
-                                text = tag.name,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                color = if (tag.isPlayer) Color.White else TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (!tag.isPlayer && tag.weaponShort != null) {
+                                val wCol = Color(tag.weaponColorHex)
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(wCol.copy(alpha = 0.28f))
+                                        .border(1.dp, wCol, RoundedCornerShape(4.dp))
+                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                ) {
+                                    Text(
+                                        text = tag.weaponShort,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold),
+                                        color = Color.White,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(
+                                        if (tag.isPlayer) NeonCyan.copy(alpha = 0.24f)
+                                        else ObsidianBg.copy(alpha = 0.68f)
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (tag.isPlayer) NeonCyan.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.28f),
+                                        RoundedCornerShape(6.dp)
+                                    )
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                            ) {
+                                Text(
+                                    text = tag.name,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    color = if (tag.isPlayer) Color.White else TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -666,6 +728,21 @@ fun RaceScreen(
                         Text(hud.fanPopup ?: "", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                     }
                 }
+                if (quitBannerText != null && !hud.finished) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50.dp))
+                            .background(Color(0xE0101D33))
+                            .border(1.dp, NitroAmber.copy(alpha = 0.85f), RoundedCornerShape(50.dp))
+                            .padding(horizontal = 14.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.Warning, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(quitBannerText ?: "", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                    }
+                }
                 if (hud.incomingThreat && !hud.finished) {
                     Spacer(Modifier.height(6.dp))
                     Row(
@@ -902,58 +979,81 @@ fun RaceScreen(
             }
         }
 
-        // 60-SECOND OFFLINE LOCKOUT OVERLAY (Career & Online modes only)
+        // SLEEK DARK-GLASS OFFLINE LOCKOUT OVERLAY (no harsh red box, no penalty warning text!)
         if (config.requiresInternet && !isOnline && !hud.finished) {
+            val isLiveMp = config.onlineRoomId != null
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(ObsidianBg.copy(alpha = 0.92f))
+                    .background(Color(0xDA060D1A))
+                    .pointerInput(Unit) {
+                        // Absorb ALL stray taps/drags so player cannot steer/accelerate behind overlay
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false).consume()
+                        }
+                    }
                     .testTag("offline_lockout_overlay"),
                 contentAlignment = Alignment.Center
             ) {
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(0.68f),
-                    borderColor = DangerCrimson,
-                    accentGlow = DangerCrimson
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth(0.64f)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0xF0101C30), Color(0xF4080F1E))
+                            )
+                        )
+                        .border(1.5.dp, NeonCyan.copy(alpha = 0.62f), RoundedCornerShape(24.dp))
+                        .padding(horizontal = 24.dp, vertical = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(NeonCyan.copy(alpha = 0.14f))
+                            .border(1.5.dp, NitroAmber.copy(alpha = 0.85f), CircleShape),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Filled.WifiOff,
-                            contentDescription = "Connexion perdue",
-                            tint = DangerCrimson,
-                            modifier = Modifier.size(42.dp)
-                        )
-                        Text(
-                            text = "CONNEXION PERDUE",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = DangerCrimson,
-                            textAlign = TextAlign.Center
-                        )
-                        Text(
-                            text = "${offlineSecondsLeft}s",
-                            style = MaterialTheme.typography.displayLarge.copy(fontSize = 52.sp),
-                            color = NitroAmber
-                        )
-                        Text(
-                            text = "Les autres pilotes continuent la course !\nReconnectez-vous avant la fin sinon vous terminez dernier.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        NeonActionButton(
-                            text = "Abandonner",
-                            accent = DangerCrimson,
-                            secondaryAccent = PlasmaMagenta,
-                            testTag = "offline_forfeit_button",
-                            onClick = { viewModel.quitRace() },
-                            modifier = Modifier.width(180.dp)
+                            contentDescription = "Signal interrompu",
+                            tint = NitroAmber,
+                            modifier = Modifier.size(28.dp)
                         )
                     }
+                    Text(
+                        text = "CONNEXION PERDUE",
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.4.sp
+                        ),
+                        color = Color.White,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "${offlineSecondsLeft}s",
+                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 48.sp),
+                        color = NitroAmber
+                    )
+                    Text(
+                        text = if (isLiveMp) "En attente du réseau. La course en direct continue."
+                        else "La course est en pause en attendant le retour du réseau.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    NeonActionButton(
+                        text = "Quitter",
+                        accent = NeonCyan,
+                        secondaryAccent = NitroAmber,
+                        testTag = "offline_forfeit_button",
+                        onClick = { viewModel.quitRace() },
+                        modifier = Modifier.width(180.dp)
+                    )
                 }
             }
         }
@@ -1638,6 +1738,39 @@ private fun CircularForkMinimap(
             path.close()
             drawPath(path, color = Color.Black.copy(alpha = 0.6f), style = Stroke(width = 6.5f))
             drawPath(path, color = Color.White.copy(alpha = 0.88f), style = Stroke(width = 3.2f))
+
+            // Start / Finish checkered bar perpendicular to circuit heading at index 0
+            val p0 = track.minimapPoints[0]
+            val p1 = track.minimapPoints[1]
+            val dx = (p1.first - p0.first) * size.width
+            val dy = (p1.second - p0.second) * size.height
+            val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(0.001f)
+            val nx = -dy / len
+            val ny = dx / len
+            val sx = p0.first * size.width
+            val sy = p0.second * size.height
+            val halfBar = 6.5f
+            drawLine(
+                color = Color.Black,
+                start = Offset(sx - nx * halfBar, sy - ny * halfBar),
+                end = Offset(sx + nx * halfBar, sy + ny * halfBar),
+                strokeWidth = 5.5f,
+                cap = StrokeCap.Butt
+            )
+            drawLine(
+                color = Color.White,
+                start = Offset(sx - nx * halfBar, sy - ny * halfBar),
+                end = Offset(sx, sy),
+                strokeWidth = 3.6f,
+                cap = StrokeCap.Butt
+            )
+            drawLine(
+                color = NeonEmerald,
+                start = Offset(sx, sy),
+                end = Offset(sx + nx * halfBar, sy + ny * halfBar),
+                strokeWidth = 3.6f,
+                cap = StrokeCap.Butt
+            )
         }
         // Rivals then player on top
         racers.forEach { (px, pz, isPlayer) ->

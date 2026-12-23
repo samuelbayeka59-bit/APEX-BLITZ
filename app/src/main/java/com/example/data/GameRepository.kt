@@ -1062,6 +1062,29 @@ class GameRepository(
         }
     }
 
+    /** Writes quit sentinel (finished=true, finishTimeMs=0L, speedKmh=0.0) so live peers notify opponents. */
+    suspend fun publishRacerQuit(userId: String, roomId: String): Result<Unit> {
+        val path = "games/$gameSlug/onlineRooms/$roomId/racers/$userId"
+        return try {
+            val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Signed out"))
+            if (uid != userId) return Result.success(Unit)
+            roomsCol().document(roomId).collection("racers").document(uid).update(
+                mapOf(
+                    "finished" to true,
+                    "finishTimeMs" to 0L,
+                    "speedKmh" to 0.0,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun startOnlineRoom(userId: String, roomId: String): Result<Unit> {
         val path = "games/$gameSlug/onlineRooms/$roomId"
         return try {

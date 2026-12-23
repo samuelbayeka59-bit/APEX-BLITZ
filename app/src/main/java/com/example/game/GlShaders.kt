@@ -321,9 +321,35 @@ object GlShaders {
         }
     """
 
+    private const val TEXTURED_VERTEX_SHADER = """
+        uniform mat4 uMVPMatrix;
+        attribute vec3 aPosition;
+        attribute vec2 aUV;
+        varying vec2 vUV;
+        void main() {
+            vUV = aUV;
+            gl_Position = uMVPMatrix * vec4(aPosition, 1.0);
+        }
+    """
+
+    private const val TEXTURED_FRAGMENT_SHADER = """
+        precision mediump float;
+        uniform sampler2D uTexture;
+        uniform float uAlpha;
+        uniform float uGlow;
+        varying vec2 vUV;
+        void main() {
+            vec4 tex = texture2D(uTexture, vUV);
+            if (tex.a < 0.05) discard;
+            vec3 rgb = tex.rgb * uGlow;
+            gl_FragColor = vec4(rgb, tex.a * uAlpha);
+        }
+    """
+
     fun createLitProgram(): Int = linkProgram(LIT_VERTEX_SHADER, LIT_FRAGMENT_SHADER)
     fun createParticleProgram(): Int = linkProgram(PARTICLE_VERTEX_SHADER, PARTICLE_FRAGMENT_SHADER)
     fun createSkyProgram(): Int = linkProgram(SKY_VERTEX_SHADER, SKY_FRAGMENT_SHADER)
+    fun createTexturedProgram(): Int = linkProgram(TEXTURED_VERTEX_SHADER, TEXTURED_FRAGMENT_SHADER)
 
     private fun linkProgram(vs: String, fs: String): Int {
         val vShader = compile(GLES20.GL_VERTEX_SHADER, vs)

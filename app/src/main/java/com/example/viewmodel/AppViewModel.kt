@@ -223,10 +223,14 @@ class AppViewModel(
         _currentScreen.value = screen
     }
 
+    private var currentRaceFinished = false
+
     fun quitRace() {
         val room = (activeRoomState.value as? UiState.Success)?.data
         val roomIdToLeave = _activeRaceConfig.value?.onlineRoomId ?: room?.id ?: _activeRoomId.value
         val wasOnline = _activeRaceConfig.value?.onlineRoomId != null || _activeRoomId.value != null
+        val hadFinished = currentRaceFinished
+        currentRaceFinished = false
         matchmakingJob?.cancel()
         matchmakingJob = null
         _matchmakingActive.value = false
@@ -236,9 +240,14 @@ class AppViewModel(
         audioEngine.stopEngine()
         audioEngine.startMenuMusic()
         _currentScreen.value = if (wasOnline) AppScreen.HOME else _previousScreen.value
-        if (room != null && roomIdToLeave != null) {
+        if (roomIdToLeave != null && wasOnline) {
             viewModelScope.launch {
-                runCatching { repository.leaveOnlineRoom(currentUserId, room) }
+                if (!hadFinished) {
+                    runCatching { repository.publishRacerQuit(currentUserId, roomIdToLeave) }
+                }
+                if (room != null) {
+                    runCatching { repository.leaveOnlineRoom(currentUserId, room) }
+                }
             }
         }
     }
@@ -334,6 +343,7 @@ class AppViewModel(
         }
         val (spec, owned) = currentSelectedCarPair()
         val profile = currentProfile()
+        currentRaceFinished = false
         _previousScreen.value = _currentScreen.value
         _activeRaceConfig.value = RaceConfig(
             trackId = trackId,
@@ -362,6 +372,7 @@ class AppViewModel(
         val event = GameCatalog.careerEvents.firstOrNull { it.id == eventId } ?: return
         val (spec, owned) = currentSelectedCarPair()
         val profile = currentProfile()
+        currentRaceFinished = false
         _previousScreen.value = AppScreen.CAREER
         _activeRaceConfig.value = RaceConfig(
             trackId = event.trackId,
@@ -389,6 +400,7 @@ class AppViewModel(
         val (spec, owned) = currentSelectedCarPair()
         val profile = currentProfile()
         val isFriendly = room.roomName.startsWith("Amical •")
+        currentRaceFinished = false
         _previousScreen.value = AppScreen.MULTIPLAYER
         val weatherChoices = listOf(
             TimeOfDayWeather.DAY,
@@ -419,6 +431,7 @@ class AppViewModel(
     }
 
     fun submitRaceOutcome(outcome: RaceOutcome) {
+        currentRaceFinished = true
         val profile = currentProfile()
         viewModelScope.launch {
             repository.recordRaceOutcome(currentUserId, profile, outcome)
