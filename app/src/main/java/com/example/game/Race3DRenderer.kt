@@ -96,6 +96,13 @@ class Race3DRenderer(
     private val wheelMeshCache = HashMap<String, GlMesh>()
     private val viewMatrix = FloatArray(16)
     private val wheelMatrix = FloatArray(16)
+    private val scratchMatA = FloatArray(16)
+    private val scratchMatB = FloatArray(16)
+    private val carTransformMat = FloatArray(16)
+    private val billMat = FloatArray(16)
+    private val faceMat = FloatArray(16)
+    private val plateDrawPool = Array(12) { FloatArray(16) }
+    private val plateDrawsBuffer = ArrayList<FloatArray>(12)
     private val projMatrix = FloatArray(16)
     private val vpMatrix = FloatArray(16)
     private val modelMatrix = FloatArray(16)
@@ -103,6 +110,7 @@ class Race3DRenderer(
 
     private var smoothCamPos = Vec3(0f, 5f, -10f)
     private var smoothLookAt = Vec3(0f, 1f, 20f)
+    private var smoothCamRoll = 0f
     private var viewportW = 1
     private var viewportH = 1
     private var timeSec = 0f
@@ -320,9 +328,8 @@ class Race3DRenderer(
                     Matrix.rotateM(wheelMatrix, 0, steerDeg, 0f, 1f, 0f)
                 }
                 Matrix.rotateM(wheelMatrix, 0, spinDeg, 1f, 0f, 0f)
-                val finalWheel = FloatArray(16)
-                Matrix.multiplyMM(finalWheel, 0, parentMatrix, 0, wheelMatrix, 0)
-                drawMesh(wMesh, finalWheel)
+                Matrix.multiplyMM(scratchMatA, 0, parentMatrix, 0, wheelMatrix, 0)
+                drawMesh(wMesh, scratchMatA)
             }
         }
     }
@@ -343,10 +350,11 @@ class Race3DRenderer(
         val aspect = viewportW.toFloat() / viewportH.toFloat()
         val speedNorm = (p.speedMs / 75f).coerceIn(0f, 1.35f)
         val baseFov = if (aspect < 1f) 60f else 52f
+        val nearPassPunch = engine.nearPassIntensity * 2.2f
         val fov = if (p.finished) {
             if (aspect < 1f) 46f else 40f
         } else {
-            baseFov + speedNorm * 8f + (if (p.nitroTimer > 0f) 8f else 0f)
+            baseFov + speedNorm * 8f + (if (p.nitroTimer > 0f) 8f else 0f) + nearPassPunch
         }
         Matrix.perspectiveM(projMatrix, 0, fov, aspect, 0.35f, 960f)
 
@@ -394,15 +402,21 @@ class Race3DRenderer(
             smoothCamPos = Vec3(smoothCamPos.x, smoothCamPos.y.coerceIn(minCamY, maxCamY), smoothCamPos.z)
         }
 
-        val shake = if (p.finished) 0f else engine.shakeIntensity * 0.45f
+        val shake = if (p.finished) 0f else (engine.shakeIntensity * 0.45f + engine.nearPassIntensity * 0.055f)
         val sx = if (shake > 0.01f) (Random.nextFloat() - 0.5f) * shake else 0f
         val sy = if (shake > 0.01f) (Random.nextFloat() - 0.5f) * shake else 0f
+
+        // Subtle cinematic cornering camera banking (always keeps horizon clear & readable!)
+        val targetCamRoll = if (p.finished) 0f else (-p.steeringInput * 0.042f * speedNorm.coerceIn(0f, 1f))
+        smoothCamRoll += (targetCamRoll - smoothCamRoll) * 0.14f
+        val camUpX = sin(smoothCamRoll)
+        val camUpY = cos(smoothCamRoll)
 
         Matrix.setLookAtM(
             viewMatrix, 0,
             smoothCamPos.x + sx, smoothCamPos.y + sy, smoothCamPos.z,
             smoothLookAt.x, smoothLookAt.y, smoothLookAt.z,
-            0f, 1f, 0f
+            camUpX, camUpY, 0f
         )
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
@@ -562,7 +576,8 @@ class Race3DRenderer(
         val reticles = if (collectHudOverlays) ArrayList<TargetReticleHud>() else null
         val rawNameTags = if (collectHudOverlays) ArrayList<Pair<Float, NameTagHud>>() else null
         val targetAhead = if (collectHudOverlays) engine.findTargetAhead(p) else null
-        val plateDraws = ArrayList<FloatArray>()
+        plateDrawsBuffer.clear()
+        var plateDrawCount = 0
         for (r in racersSnap) {
             val s = track.sampleAtDistance(r.lastTrackS)
             val wp = Vec3(r.worldX, r.worldY, r.worldZ)
@@ -573,10 +588,9 @@ class Race3DRenderer(
             val bankDeg = if (r.activeBranchId > 0) 0f else Math.toDegrees(s.bank.toDouble()).toFloat()
             val dmgRatio = (1f - (r.integrity / r.maxIntegrity)).coerceIn(0f, 1f)
             val wobble = if (r.damageWobble > 0.01f) sin(timeSec * 36f) * r.damageWobble * 3.8f else 0f
-            val rollDeg = (r.steeringInput * 2.5f) + (dmgRatio * 2.4f) + wobble
+            val rollDeg = r.suspRollDeg + (dmgRatio * 2.4f) + wobble
             val slopePitchDeg = -Math.toDegrees(r.worldPitchRad.toDouble()).toFloat()
-            val tiltPitchDeg = if (r.nitroTimer > 0f) -1.8f else if (r.brakingNow) 2.2f else 0f
-            val pitchDeg = slopePitchDeg + tiltPitchDeg
+            val pitchDeg = slopePitchDeg + r.suspPitchDeg
 
             // Tumbling explosive lift/roll animation when wrecked (NO stiff frozen black car!)
             val isWreck = r.wreckTimer > 0f
@@ -595,6 +609,7 @@ class Race3DRenderer(
 
             val spec = GameCatalog.carById(r.carModelId)
             val key = "${spec.id}|${r.paintHex}|${r.rimHex}|${r.underglowHex}|${r.liveryIndex}"
+            if (carMeshCache.size > 32 && !carMeshCache.containsKey(key)) carMeshCache.clear()
             val mesh = carMeshCache.getOrPut(key) {
                 MeshBuilder.buildCarMesh(spec.bodyStyle, r.paintHex, r.rimHex, r.underglowHex, r.liveryIndex, includeWheels = false)
             }
@@ -607,35 +622,32 @@ class Race3DRenderer(
             Matrix.rotateM(modelMatrix, 0, pitchDeg + wreckPitchDeg, 1f, 0f, 0f)
             Matrix.scaleM(modelMatrix, 0, 1.18f, 1.18f, 1.18f)
 
-            val carTransform = modelMatrix.copyOf()
+            System.arraycopy(modelMatrix, 0, carTransformMat, 0, 16)
             if (isWreck) {
                 // Flickering warm firelight tint keeps car visible inside flames (never flat dead black!)
                 val flicker = 0.76f + 0.24f * sin(timeSec * 34f + r.worldX)
-                drawMeshTinted(mesh, carTransform, (0.95f * flicker).coerceAtMost(1f), (0.50f * flicker).coerceAtMost(1f), 0.24f, 0.96f)
+                drawMeshTinted(mesh, carTransformMat, (0.95f * flicker).coerceAtMost(1f), (0.50f * flicker).coerceAtMost(1f), 0.24f, 0.96f)
             } else {
-                drawMesh(mesh, carTransform)
-                if (plateTexId != 0) {
-                    val pMat = FloatArray(16)
-                    Matrix.setIdentityM(pMat, 0)
-                    Matrix.translateM(pMat, 0, 0f, 0.50f, -2.36f)
-                    Matrix.rotateM(pMat, 0, 180f, 0f, 1f, 0f)
-                    Matrix.scaleM(pMat, 0, 0.88f, 0.24f, 1f)
-                    val finalPlate = FloatArray(16)
-                    Matrix.multiplyMM(finalPlate, 0, carTransform, 0, pMat, 0)
-                    plateDraws.add(finalPlate)
+                drawMesh(mesh, carTransformMat)
+                if (plateTexId != 0 && plateDrawCount < plateDrawPool.size) {
+                    Matrix.setIdentityM(scratchMatB, 0)
+                    Matrix.translateM(scratchMatB, 0, 0f, 0.50f, -2.36f)
+                    Matrix.rotateM(scratchMatB, 0, 180f, 0f, 1f, 0f)
+                    Matrix.scaleM(scratchMatB, 0, 0.88f, 0.24f, 1f)
+                    val dst = plateDrawPool[plateDrawCount++]
+                    Matrix.multiplyMM(dst, 0, carTransformMat, 0, scratchMatB, 0)
+                    plateDrawsBuffer.add(dst)
                 }
             }
-            drawCarWheels(spec.bodyStyle, r.rimHex, carTransform, spinRad = r.wheelSpinRad, steerDeg = frontSteerDeg)
+            drawCarWheels(spec.bodyStyle, r.rimHex, carTransformMat, spinRad = r.wheelSpinRad, steerDeg = frontSteerDeg)
 
             // Dynamic glowing brake lights
             if (r.brakingNow && cube != null && !isWreck) {
-                val brakeMat = FloatArray(16)
-                Matrix.setIdentityM(brakeMat, 0)
-                Matrix.translateM(brakeMat, 0, 0f, 0.72f, -2.30f)
-                Matrix.scaleM(brakeMat, 0, 1.72f, 0.14f, 0.10f)
-                val finalBrake = FloatArray(16)
-                Matrix.multiplyMM(finalBrake, 0, carTransform, 0, brakeMat, 0)
-                drawMeshTinted(cube, finalBrake, 1f, 0.08f, 0.12f, 0.96f)
+                Matrix.setIdentityM(scratchMatB, 0)
+                Matrix.translateM(scratchMatB, 0, 0f, 0.72f, -2.30f)
+                Matrix.scaleM(scratchMatB, 0, 1.72f, 0.14f, 0.10f)
+                Matrix.multiplyMM(scratchMatA, 0, carTransformMat, 0, scratchMatB, 0)
+                drawMeshTinted(cube, scratchMatA, 1f, 0.08f, 0.12f, 0.96f)
             }
 
             // Large oval crackling electric shield dome or golden Hyper Surge ram aura
@@ -684,7 +696,7 @@ class Race3DRenderer(
             }
         }
         // Render textured "APEX BLITZ" rear plates + NFG logo billboards
-        drawTexturedQuads(plateDraws, camPos)
+        drawTexturedQuads(plateDrawsBuffer, camPos)
 
         if (collectHudOverlays) {
             engine.latestReticles = reticles ?: emptyList()
@@ -788,8 +800,10 @@ class Race3DRenderer(
 
     private fun drawBillboardParticles(racers: List<RacerEntity>, particles: List<ParticleEntity>) {
         val buf = quadBuf ?: return
-        val hasNitro = racers.any { it.nitroTimer > 0f }
-        if (particles.isEmpty() && !hasNitro) return
+        val hasSpeedFx = racers.any { it.nitroTimer > 0f || it.speedMs >= 28f }
+        val hasDrift = racers.any { (kotlin.math.abs(it.driftSlip) >= 0.12f || it.brakingNow) && it.speedMs >= 12f }
+        val hasCrash = racers.any { it.wreckTimer > 0f || it.damageWobble > 0.08f }
+        if (particles.isEmpty() && !hasSpeedFx && !hasDrift && !hasCrash) return
 
         // Camera basis vectors extracted from row-major viewMatrix (OpenGL column-major storage)
         val camRightX = viewMatrix[0]; val camRightY = viewMatrix[4]; val camRightZ = viewMatrix[8]
@@ -806,13 +820,12 @@ class Race3DRenderer(
         GLES20.glEnableVertexAttribArray(pUV)
         GLES20.glVertexAttribPointer(pUV, 2, GLES20.GL_FLOAT, false, 20, buf)
 
-        val bill = FloatArray(16)
         fun renderOne(x: Float, y: Float, z: Float, sx: Float, sy: Float, r: Float, g: Float, b: Float, a: Float, kind: Float) {
-            bill[0] = camRightX * sx; bill[1] = camRightY * sx; bill[2] = camRightZ * sx; bill[3] = 0f
-            bill[4] = camUpX * sy;    bill[5] = camUpY * sy;    bill[6] = camUpZ * sy;    bill[7] = 0f
-            bill[8] = camFwdX;        bill[9] = camFwdY;        bill[10] = camFwdZ;       bill[11] = 0f
-            bill[12] = x;             bill[13] = y;             bill[14] = z;             bill[15] = 1f
-            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, bill, 0)
+            billMat[0] = camRightX * sx; billMat[1] = camRightY * sx; billMat[2] = camRightZ * sx; billMat[3] = 0f
+            billMat[4] = camUpX * sy;    billMat[5] = camUpY * sy;    billMat[6] = camUpZ * sy;    billMat[7] = 0f
+            billMat[8] = camFwdX;        billMat[9] = camFwdY;        billMat[10] = camFwdZ;       billMat[11] = 0f
+            billMat[12] = x;             billMat[13] = y;             billMat[14] = z;             billMat[15] = 1f
+            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, billMat, 0)
             GLES20.glUniformMatrix4fv(pMVP, 1, false, mvpMatrix, 0)
             GLES20.glUniform4f(pColor, r, g, b, a)
             GLES20.glUniform1f(pKind, kind)
@@ -826,6 +839,42 @@ class Race3DRenderer(
             val t = (pt.life / pt.maxLife).coerceIn(0f, 1f)
             val fade = t * (1f - (1f - t) * 0.4f)
             renderOne(pt.x, pt.y, pt.z, pt.size, pt.size, pt.r, pt.g, pt.b, pt.alpha * fade, 0f)
+        }
+        // DRIFT SMOKE: TWO REAR TIRES
+        for (r in racers) {
+            val drift = kotlin.math.abs(r.driftSlip)
+            val braking = r.brakingNow
+            if (r.speedMs < 12f || (drift < 0.12f && !braking)) continue
+            val fx = sin(r.headingRad)
+            val fz = cos(r.headingRad)
+            val rx = -cos(r.headingRad)
+            val rz = sin(r.headingRad)
+            val driftPower = ((drift - 0.10f) / 0.55f).coerceIn(0f, 1f)
+            val brakePower = if (braking) 0.45f else 0f
+            val smokePower = (driftPower + brakePower).coerceIn(0f, 1f)
+            if (smokePower < 0.08f) continue
+            val driftDirection = if (r.driftSlip >= 0f) 1f else -1f
+            for (side in listOf(-1f, 1f)) {
+                val tireX = r.worldX - fx * 1.20f + rx * side * 0.72f
+                val tireY = r.worldY + 0.16f
+                val tireZ = r.worldZ - fz * 1.20f + rz * side * 0.72f
+                for (i in 0 until 2) {
+                    val age = i.toFloat()
+                    val spread = driftDirection * (0.35f + age * 0.45f)
+                    val px = tireX - fx * (0.35f + age * 0.75f) + rx * spread
+                    val py = tireY + 0.25f + age * 0.20f
+                    val pz = tireZ - fz * (0.35f + age * 0.75f) + rz * spread
+                    val pulse = 0.82f + 0.18f * sin(timeSec * 9f + age + side)
+                    val size = (0.42f + age * 0.22f) * (0.75f + smokePower * 0.65f)
+                    renderOne(
+                        px, py, pz,
+                        size, size * 0.78f,
+                        0.58f, 0.61f, 0.66f,
+                        smokePower * pulse * 0.34f,
+                        0f
+                    )
+                }
+            }
         }
 
         // Pass 2: Additive glow for embers, nitro plumes & thin bright metal spark streaks
@@ -848,6 +897,117 @@ class Race3DRenderer(
                 } else if (Random.nextFloat() < 0.22f) {
                     renderOne(base.x, base.y, base.z, sz * 0.85f, sz * 0.65f, 1.0f, 0.58f, 0.14f, 0.75f, 1f)
                 }
+            }
+        }
+        // APEX BLITZ — HIGH SPEED VISUAL FX
+        // Electric speed trails, nitro energy pulses and racing streaks.
+        for (r in racers) {
+            if (r.speedMs < 28f && r.nitroTimer <= 0f) continue
+            val isNitro = r.nitroTimer > 0f
+            val speedFactor = ((r.speedMs - 22f) / 55f).coerceIn(0f, 1f)
+            val power = if (isNitro) 1.0f else speedFactor * 0.55f
+            val fx = sin(r.headingRad)
+            val fz = cos(r.headingRad)
+            val rx = -cos(r.headingRad)
+            val rz = sin(r.headingRad)
+            // Long glowing trails behind both rear sides
+            for (side in listOf(-1f, 1f)) {
+                val sideX = rx * side * 0.48f
+                val sideZ = rz * side * 0.48f
+                for (i in 0 until 3) {
+                    val distance = 3.0f + i * 1.15f
+                    val fade = (1f - i * 0.25f) * power
+                    val pulse = 0.82f + 0.18f * sin(timeSec * 18f + i * 2f + side)
+                    val tx = r.worldX - fx * distance + sideX
+                    val ty = r.worldY + 0.36f + sin(timeSec * 12f + i) * 0.045f
+                    val tz = r.worldZ - fz * distance + sideZ
+                    if (isNitro) {
+                        renderOne(
+                            tx, ty, tz,
+                            0.22f + power * 0.16f,
+                            0.13f + power * 0.10f,
+                            0.08f, 0.66f, 1.0f,
+                            fade * pulse * 0.68f, 1f
+                        )
+                    } else {
+                        renderOne(
+                            tx, ty, tz,
+                            0.12f + speedFactor * 0.10f,
+                            0.07f + speedFactor * 0.06f,
+                            0.22f, 0.48f, 1.0f,
+                            fade * pulse * 0.38f, 1f
+                        )
+                    }
+                }
+            }
+            // Electric nitro energy pulses around the rear of the car
+            if (isNitro) {
+                val pulse = 0.72f + 0.28f * sin(timeSec * 24f + r.worldX)
+                for (i in 0 until 5) {
+                    val spread = (i - 2).toFloat() * 0.24f
+                    val px = r.worldX - fx * (2.3f + i * 0.16f) + rx * spread
+                    val py = r.worldY + 0.48f + sin(timeSec * 20f + i) * 0.12f
+                    val pz = r.worldZ - fz * (2.3f + i * 0.16f) + rz * spread
+                    renderOne(
+                        px, py, pz,
+                        0.34f + pulse * 0.12f,
+                        0.24f + pulse * 0.10f,
+                        0.12f, 0.78f, 1.0f,
+                        0.52f * pulse, 1f
+                    )
+                }
+            }
+            // Fast metallic sparks close to the road
+            if (speedFactor > 0.55f && Random.nextFloat() < 0.28f) {
+                val sx = r.worldX - fx * 1.7f + rx * (Random.nextFloat() - 0.5f) * 1.8f
+                val sy = r.worldY + 0.12f
+                val sz = r.worldZ - fz * 1.7f + rz * (Random.nextFloat() - 0.5f) * 1.8f
+                renderOne(
+                    sx, sy, sz,
+                    0.20f, 0.055f,
+                    1.0f, 0.72f, 0.22f,
+                    0.72f * speedFactor, 2f
+                )
+            }
+        }
+        // COLLISION SPARKS AND WRECK EFFECTS
+        for (r in racers) {
+            if (r.wreckTimer <= 0f && r.damageWobble <= 0.08f) continue
+            val fx = sin(r.headingRad)
+            val fz = cos(r.headingRad)
+            val rx = -cos(r.headingRad)
+            val rz = sin(r.headingRad)
+            val wreckPower = (r.wreckTimer / 2.5f).coerceIn(0f, 1f)
+            val damagePower = r.damageWobble.coerceIn(0f, 1f)
+            val power = maxOf(wreckPower, damagePower)
+            if (Random.nextFloat() < 0.75f) {
+                val side = if (Random.nextBoolean()) 1f else -1f
+                val forward = Random.nextFloat() * 2.4f - 0.8f
+                val lateral = side * (0.45f + Random.nextFloat() * 0.75f)
+                val sx = r.worldX + fx * forward + rx * lateral
+                val sy = r.worldY + 0.30f + Random.nextFloat() * 0.65f
+                val sz = r.worldZ + fz * forward + rz * lateral
+                renderOne(
+                    sx, sy, sz,
+                    0.12f + power * 0.12f,
+                    0.045f + power * 0.045f,
+                    1.0f, 0.62f, 0.16f,
+                    0.65f + power * 0.30f,
+                    2f
+                )
+            }
+            if (r.wreckTimer > 0f) {
+                val smokePulse = 0.65f + 0.35f * sin(timeSec * 7f + r.worldX)
+                renderOne(
+                    r.worldX,
+                    r.worldY + 1.05f,
+                    r.worldZ,
+                    0.48f + wreckPower * 0.35f,
+                    0.62f + wreckPower * 0.40f,
+                    0.24f, 0.25f, 0.28f,
+                    wreckPower * smokePulse * 0.42f,
+                    0f
+                )
             }
         }
         for (pt in particles) {
@@ -1082,7 +1242,6 @@ class Race3DRenderer(
             val textures = intArrayOf(nfgApexTexId, nfgAtelierTexId, nfgStudioTexId)
             GLES20.glUniform1f(tAlpha, 1.0f)
             GLES20.glUniform1f(tGlow, 1.18f)
-            val faceMat = FloatArray(16)
             for ((idx, prop) in billboardProps.withIndex()) {
                 if ((prop.pos - camPos).length() > 240f) continue
                 val tid = textures[idx % textures.size]

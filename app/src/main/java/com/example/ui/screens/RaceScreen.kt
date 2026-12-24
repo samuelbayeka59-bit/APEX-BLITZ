@@ -658,6 +658,10 @@ fun RaceScreen(
                             if (hud.inTunnel) MiniBadge("TUNNEL", NitroAmber)
                             if (hud.onBridge) MiniBadge("PONT", PlasmaMagenta)
                             if (hud.slipstreamActive) MiniBadge("ASPIRATION", NeonEmerald)
+                            if (hud.isWetTrack) MiniBadge("PLUIE", NeonCyan)
+                            if (hud.isDesertTrack) MiniBadge("SABLE", NitroAmber)
+                            if (hud.overtakeActive) MiniBadge("DÉPASSEMENT !", NitroAmber)
+                            if (hud.bestLapMs > 0L) MiniBadge("MT ${formatRaceTime(hud.bestLapMs)}", NeonEmerald)
                         }
                     }
                 }

@@ -1573,44 +1573,139 @@ object MeshBuilder {
         )
     }
 
-    /** Dedicated live-spinning cylindrical tire + multi-spoke alloy rim mesh centered at (0,0,0) */
+    /** APEX BLITZ — PREMIUM ARCADE RACING WHEELS & ALLOY RIMS */
     fun buildWheelMesh(radius: Float, width: Float, rimHex: String): GlMesh {
         val acc = MeshAccumulator()
-        val tire = floatArrayOf(0.045f, 0.048f, 0.056f)
-        val sidewall = floatArrayOf(0.08f, 0.085f, 0.095f)
-        val rim = hexToRgb(rimHex, floatArrayOf(0.84f, 0.88f, 0.94f))
-        val dark = floatArrayOf(0.06f, 0.07f, 0.09f)
-
-        // 16-sided rubber tire tread
-        acc.cylinderX(0f, 0f, 0f, radius, width, 16, tire[0], tire[1], tire[2], 1f, 0f)
-        // Subtle sidewall bevel ring on both sides
+        val tire = floatArrayOf(0.035f, 0.038f, 0.045f)
+        val sidewall = floatArrayOf(0.075f, 0.080f, 0.090f)
+        val rim = hexToRgb(rimHex, floatArrayOf(0.88f, 0.90f, 0.96f))
+        val dark = floatArrayOf(0.025f, 0.030f, 0.040f)
+        val steel = floatArrayOf(0.38f, 0.42f, 0.48f)
+        val red = floatArrayOf(0.88f, 0.055f, 0.045f)
+        // 32-sided high-detail rubber tire
+        acc.cylinderX(
+            0f, 0f, 0f, radius, width, 32,
+            tire[0], tire[1], tire[2], 1f, 0f
+        )
+        // Raised tire shoulder bands and subtle tread rings
         for (side in listOf(-1f, 1f)) {
-            val sx = side * (width * 0.5f + 0.006f)
-            acc.cylinderX(sx, 0f, 0f, radius * 0.88f, 0.015f, 14, sidewall[0], sidewall[1], sidewall[2], 1f, 0f)
-            // Recessed dark inner wheel barrel
-            val barrelX = side * (width * 0.5f + 0.012f)
-            acc.cylinderX(barrelX, 0f, 0f, radius * 0.66f, 0.018f, 12, dark[0], dark[1], dark[2], 1f, 0f)
-            // Metallic brake rotor disc visible behind open spokes
-            acc.cylinderX(barrelX + side * 0.002f, 0f, 0f, radius * 0.48f, 0.014f, 12, 0.34f, 0.36f, 0.40f, 1f, -0.35f)
-            // Crisp metallic outer alloy lip
-            acc.cylinderX(barrelX + side * 0.008f, 0f, 0f, radius * 0.68f, 0.014f, 14, rim[0], rim[1], rim[2], 1f, -0.62f)
-            acc.cylinderX(barrelX + side * 0.012f, 0f, 0f, radius * 0.59f, 0.012f, 12, dark[0], dark[1], dark[2], 1f, 0f)
-            // 5 sculpted split Y-alloy spokes for aggressive NFS-style motorsport wheels!
-            val spokeX = barrelX + side * 0.020f
-            for (k in 0 until 5) {
-                val baseAng = (k.toFloat() / 5f) * 2f * PI.toFloat()
-                for (fork in listOf(-0.14f, 0.14f)) {
-                    val ang = baseAng + fork
-                    val p0 = Vec3(spokeX, cos(baseAng) * radius * 0.15f - sin(ang) * 0.024f, sin(baseAng) * radius * 0.15f + cos(ang) * 0.024f)
-                    val p1 = Vec3(spokeX, cos(baseAng) * radius * 0.15f + sin(ang) * 0.024f, sin(baseAng) * radius * 0.15f - cos(ang) * 0.024f)
-                    val p2 = Vec3(spokeX, cos(ang) * radius * 0.60f + sin(ang) * 0.022f, sin(ang) * radius * 0.60f - cos(ang) * 0.022f)
-                    val p3 = Vec3(spokeX, cos(ang) * radius * 0.60f - sin(ang) * 0.022f, sin(ang) * radius * 0.60f + cos(ang) * 0.022f)
-                    acc.quad(p0, p1, p2, p3, rim[0], rim[1], rim[2], 1f, -0.68f, Vec3(side, 0f, 0f))
+            acc.cylinderX(
+                side * width * 0.34f, 0f, 0f,
+                radius * 0.985f, width * 0.12f, 24,
+                0.055f, 0.058f, 0.065f, 1f, 0f
+            )
+            acc.cylinderX(
+                side * width * 0.5f, 0f, 0f,
+                radius * 0.88f, 0.018f, 24,
+                sidewall[0], sidewall[1], sidewall[2], 1f, 0f
+            )
+            val faceX = side * (width * 0.5f + 0.012f)
+            // Deep black alloy barrel
+            acc.cylinderX(
+                faceX, 0f, 0f,
+                radius * 0.70f, 0.025f, 24,
+                dark[0], dark[1], dark[2], 1f, 0f
+            )
+            // Ventilated metallic brake disc (smooth metallic tag -0.60f)
+            acc.cylinderX(
+                faceX + side * 0.012f, 0f, 0f,
+                radius * 0.53f, 0.018f, 24,
+                steel[0], steel[1], steel[2], 1f, -0.60f
+            )
+            // Brake-disc ventilation holes
+            for (h in 0 until 12) {
+                val a = h.toFloat() / 12f * 2f * PI.toFloat()
+                val hy = cos(a) * radius * 0.43f
+                val hz = sin(a) * radius * 0.43f
+                acc.sphere(
+                    faceX + side * 0.025f, hy, hz,
+                    radius * 0.025f, 5, 4,
+                    0.025f, 0.030f, 0.040f, 1f, 0f
+                )
+            }
+            // Sport brake caliper
+            acc.box(
+                faceX + side * 0.035f,
+                radius * 0.20f,
+                radius * 0.40f,
+                0.045f,
+                radius * 0.42f,
+                radius * 0.18f,
+                red[0], red[1], red[2], 1f, 0.05f
+            )
+            // Polished outer rim lip (smooth alloy tag -0.64f)
+            acc.cylinderX(
+                faceX + side * 0.030f, 0f, 0f,
+                radius * 0.72f, 0.018f, 32,
+                rim[0], rim[1], rim[2], 1f, -0.64f
+            )
+            // Dark recessed inner ring
+            acc.cylinderX(
+                faceX + side * 0.040f, 0f, 0f,
+                radius * 0.61f, 0.012f, 28,
+                dark[0], dark[1], dark[2], 1f, 0f
+            )
+            val spokeX = faceX + side * 0.055f
+            // Ten aggressive split-spoke alloy pairs
+            for (k in 0 until 10) {
+                val base = (k.toFloat() / 10f) * 2f * PI.toFloat()
+                for (fork in listOf(-0.10f, 0.10f)) {
+                    val angle = base + fork
+                    val innerY = cos(base) * radius * 0.13f
+                    val innerZ = sin(base) * radius * 0.13f
+                    val outerY = cos(angle) * radius * 0.60f
+                    val outerZ = sin(angle) * radius * 0.60f
+                    val sideOffsetY = -sin(angle) * radius * 0.035f
+                    val sideOffsetZ = cos(angle) * radius * 0.035f
+                    val p0 = Vec3(
+                        spokeX,
+                        innerY - sideOffsetY,
+                        innerZ - sideOffsetZ
+                    )
+                    val p1 = Vec3(
+                        spokeX,
+                        innerY + sideOffsetY,
+                        innerZ + sideOffsetZ
+                    )
+                    val p2 = Vec3(
+                        spokeX,
+                        outerY + sideOffsetY * 0.55f,
+                        outerZ + sideOffsetZ * 0.55f
+                    )
+                    val p3 = Vec3(
+                        spokeX,
+                        outerY - sideOffsetY * 0.55f,
+                        outerZ - sideOffsetZ * 0.55f
+                    )
+                    acc.quad(
+                        p0, p1, p2, p3,
+                        rim[0], rim[1], rim[2],
+                        1f, -0.65f, Vec3(side, 0f, 0f)
+                    )
                 }
             }
-            // Center lock nut + subtle racing ring
-            acc.cylinderX(spokeX + side * 0.008f, 0f, 0f, radius * 0.17f, 0.024f, 8, rim[0], rim[1], rim[2], 1f, -0.52f)
-            acc.cylinderX(spokeX + side * 0.015f, 0f, 0f, radius * 0.09f, 0.018f, 8, 0.88f, 0.16f, 0.18f, 1f, -0.3f)
+            // Central hub and racing lock nut (smooth alloy tag -0.68f)
+            acc.cylinderX(
+                spokeX + side * 0.010f, 0f, 0f,
+                radius * 0.19f, 0.035f, 16,
+                rim[0], rim[1], rim[2], 1f, -0.68f
+            )
+            acc.cylinderX(
+                spokeX + side * 0.032f, 0f, 0f,
+                radius * 0.105f, 0.025f, 12,
+                dark[0], dark[1], dark[2], 1f, 0f
+            )
+            // Five visible wheel bolts (smooth bright metal tag -0.70f)
+            for (b in 0 until 5) {
+                val a = b.toFloat() / 5f * 2f * PI.toFloat()
+                acc.sphere(
+                    spokeX + side * 0.035f,
+                    cos(a) * radius * 0.145f,
+                    sin(a) * radius * 0.145f,
+                    radius * 0.025f, 6, 4,
+                    0.92f, 0.93f, 0.98f, 1f, -0.70f
+                )
+            }
         }
         return acc.build()
     }
@@ -1986,6 +2081,216 @@ object MeshBuilder {
                 acc.box(0f, topY + 0.18f, hl * 0.54f, 0.38f, 0.10f, 0.10f, 0.95f, 0.16f, 0.18f, 1f, 0.5f)
             }
             else -> Unit
+        }
+
+        // APEX BLITZ — EXTREME ARCADE RACING BODY KITS
+        // Original aerodynamic details for all 10 vehicle body styles (smooth clearcoat/metallic tags -0.62f..-0.72f).
+        val aeroDark = floatArrayOf(0.035f, 0.045f, 0.060f)
+        val aeroMetal = floatArrayOf(0.28f, 0.32f, 0.38f)
+        // Wider racing arches, lower splitters and model-specific aero equipment.
+        when (style) {
+            BodyStyle.COUPE_GT -> {
+                // Wide GT fenders and aggressive front splitter.
+                for (sx in listOf(-1f, 1f)) {
+                    for (z in listOf(-wl.wheelZ, wl.wheelZ)) {
+                        acc.box(
+                            sx * hw * 0.94f, baseY + 0.30f, z,
+                            0.16f, 0.16f, 0.82f,
+                            carbon[0], carbon[1], carbon[2], 1f, -0.62f
+                        )
+                    }
+                    acc.box(
+                        sx * hw * 1.02f, baseY + 0.12f, 0f,
+                        0.12f, 0.10f, 1.65f,
+                        aeroDark[0], aeroDark[1], aeroDark[2], 1f, -0.60f
+                    )
+                }
+                acc.box(
+                    0f, baseY + 0.02f, hl * 1.04f,
+                    hw * 1.95f, 0.045f, 0.42f,
+                    carbon[0], carbon[1], carbon[2], 1f, -0.62f
+                )
+            }
+            BodyStyle.HYPER_WEDGE -> {
+                // Low hypercar nose, deep side intakes and rear aero fins.
+                for (sx in listOf(-1f, 1f)) {
+                    acc.box(
+                        sx * hw * 0.78f, baseY + bodyH * 0.48f,
+                        hl * 0.50f, 0.30f, 0.18f, 0.72f,
+                        aeroDark[0], aeroDark[1], aeroDark[2], 1f, -0.60f
+                    )
+                    acc.box(
+                        sx * hw * 1.02f, baseY + 0.18f,
+                        -hl * 0.50f, 0.10f, 0.24f, 0.80f,
+                        carbon[0], carbon[1], carbon[2], 1f, -0.62f
+                    )
+                }
+                acc.box(
+                    0f, baseY + 0.02f, hl * 1.05f,
+                    hw * 2.05f, 0.05f, 0.48f,
+                    carbon[0], carbon[1], carbon[2], 1f, -0.62f
+                )
+            }
+            BodyStyle.MUSCLE_BEAST -> {
+                // Powerful muscle-car hood scoop and broad rear haunches.
+                acc.box(
+                    0f, topY + 0.035f, hl * 0.43f,
+                    hw * 0.72f, 0.12f, 0.78f,
+                    carbon[0], carbon[1], carbon[2], 1f, -0.62f
+                )
+                acc.box(
+                    0f, topY + 0.105f, hl * 0.43f,
+                    hw * 0.48f, 0.035f, 0.50f,
+                    aeroDark[0], aeroDark[1], aeroDark[2], 1f, 0f
+                )
+                for (sx in listOf(-1f, 1f)) {
+                    acc.box(
+                        sx * hw * 0.98f, baseY + 0.24f,
+                        -wl.wheelZ, 0.18f, 0.22f, 0.90f,
+                        carbon[0], carbon[1], carbon[2], 1f, -0.62f
+                    )
+                }
+            }
+            BodyStyle.PROTO_X -> {
+                // Prototype endurance racer: huge splitter and sculpted side aero.
+                acc.box(
+                    0f, baseY + 0.015f, hl * 1.06f,
+                    width * 1.12f, 0.06f, 0.58f,
+                    carbon[0], carbon[1], carbon[2], 1f, -0.62f
+                )
+                for (sx in listOf(-1f, 1f)) {
+                    acc.box(
+                        sx * hw * 1.02f, baseY + 0.20f,
+                        0f, 0.16f, 0.26f, 1.90f,
+                        aeroDark[0], aeroDark[1], aeroDark[2], 1f, -0.60f
+                    )
+                    acc.box(
+                        sx * hw * 1.08f, baseY + 0.28f,
+                        -hl * 0.62f, 0.06f, 0.40f, 0.55f,
+                        carbon[0], carbon[1], carbon[2], 1f, -0.62f
+                    )
+                }
+            }
+            BodyStyle.CYBER_GT -> {
+                // Futuristic electric hypercar with luminous side blades.
+                for (sx in listOf(-1f, 1f)) {
+                    acc.box(
+                        sx * hw * 1.015f, baseY + bodyH * 0.48f,
+                        0f, 0.055f, 0.055f, 2.10f,
+                        accent[0], accent[1], accent[2], 1f, 1f
+                    )
+                    acc.box(
+                        sx * hw * 0.88f, baseY + bodyH * 0.42f,
+                        hl * 0.55f, 0.28f, 0.14f, 0.50f,
+                        aeroDark[0], aeroDark[1], aeroDark[2], 1f, -0.60f
+                    )
+                }
+                acc.box(
+                    0f, baseY + 0.015f, hl * 1.04f,
+                    width * 0.92f, 0.045f, 0.42f,
+                    carbon[0], carbon[1], carbon[2], 1f, -0.62f
+                )
+            }
+            BodyStyle.TRACK_MONSTER -> {
+                // Extreme circuit aero package and oversized racing splitter.
+                acc.box(
+                    0f, baseY + 0.015f, hl * 1.08f,
+                    width * 1.20f, 0.065f, 0.62f,
+                    carbon[0], carbon[1], carbon[2], 1f, -0.62f
+                )
+                for (sx in listOf(-1f, 1f)) {
+                    acc.box(
+                        sx * hw * 1.06f, baseY + 0.25f,
+                        -wl.wheelZ, 0.12f, 0.34f, 1.05f,
+                        carbon[0], carbon[1], carbon[2], 1f, -0.62f
+                    )
+                    acc.box(
+                        sx * hw * 1.12f, topY + 0.12f,
+                        -hl * 0.84f, 0.045f, wingH * 0.72f, 0.36f,
+                        aeroDark[0], aeroDark[1], aeroDark[2], 1f, -0.60f
+                    )
+                }
+            }
+            BodyStyle.DRIFT_COUPE -> {
+                // Drift setup: wide side skirts, front canards and low stance details.
+                for (sx in listOf(-1f, 1f)) {
+                    acc.box(
+                        sx * hw * 1.02f, baseY + 0.08f,
+                        0f, 0.16f, 0.08f, 2.05f,
+                        carbon[0], carbon[1], carbon[2], 1f, -0.62f
+                    )
+                    acc.box(
+                        sx * hw * 0.92f, baseY + 0.23f,
+                        hl * 0.82f, 0.28f, 0.08f, 0.42f,
+                        accent[0], accent[1], accent[2], 1f, 0.25f
+                    )
+                }
+            }
+            BodyStyle.RALLY_HATCH -> {
+                // Rally roof scoop, protective lower body and auxiliary lamps.
+                acc.box(
+                    0f, roofY + 0.07f, cabMidZ,
+                    0.48f, 0.16f, 0.62f,
+                    carbon[0], carbon[1], carbon[2], 1f, -0.62f
+                )
+                for (sx in listOf(-1f, 1f)) {
+                    acc.box(
+                        sx * hw * 1.02f, baseY + 0.10f,
+                        0f, 0.12f, 0.22f, 1.80f,
+                        aeroDark[0], aeroDark[1], aeroDark[2], 1f, -0.60f
+                    )
+                    acc.box(
+                        sx * hw * 0.42f, baseY + bodyH * 0.48f,
+                        hl * 1.01f, 0.18f, 0.15f, 0.07f,
+                        1f, 0.92f, 0.72f, 1f, 0.8f
+                    )
+                }
+            }
+            BodyStyle.ARMORED_SUV -> {
+                // Armored performance SUV: reinforced bumpers and side protection.
+                acc.box(
+                    0f, baseY + 0.12f, hl * 1.04f,
+                    width * 0.92f, 0.28f, 0.22f,
+                    aeroMetal[0], aeroMetal[1], aeroMetal[2], 1f, -0.66f
+                )
+                acc.box(
+                    0f, baseY + 0.12f, -hl * 1.04f,
+                    width * 0.92f, 0.28f, 0.22f,
+                    aeroMetal[0], aeroMetal[1], aeroMetal[2], 1f, -0.66f
+                )
+                for (sx in listOf(-1f, 1f)) {
+                    acc.box(
+                        sx * hw * 1.02f, baseY + 0.30f,
+                        0f, 0.15f, 0.34f, 2.10f,
+                        carbon[0], carbon[1], carbon[2], 1f, -0.62f
+                    )
+                    acc.box(
+                        sx * hw * 0.88f, roofY + 0.12f,
+                        cabMidZ, 0.07f, 0.08f, cabSpan,
+                        aeroMetal[0], aeroMetal[1], aeroMetal[2], 1f, -0.66f
+                    )
+                }
+            }
+            BodyStyle.FORMULA_OPEN -> {
+                // Open-wheel racing details and aerodynamic sidepods.
+                for (sx in listOf(-1f, 1f)) {
+                    acc.box(
+                        sx * width * 0.34f, baseY + 0.12f,
+                        -0.05f, 0.48f, 0.28f, 1.35f,
+                        p[0], p[1], p[2], 1f, -0.72f
+                    )
+                    acc.box(
+                        sx * width * 0.48f, baseY + 0.04f,
+                        hl * 1.04f, 0.12f, 0.07f, 0.48f,
+                        carbon[0], carbon[1], carbon[2], 1f, -0.62f
+                    )
+                }
+                acc.box(
+                    0f, baseY + 0.02f, -hl * 1.02f,
+                    width * 0.94f, 0.06f, 0.42f,
+                    carbon[0], carbon[1], carbon[2], 1f, -0.62f
+                )
+            }
         }
 
         return acc.build()

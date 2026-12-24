@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import com.example.data.BodyStyle
 import com.example.data.TrackId
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 import kotlin.math.PI
 import kotlin.math.exp
@@ -15,16 +16,20 @@ import kotlin.random.Random
 /**
  * Full procedural racing audio engine:
  * - Looping atmospheric synthwave soundtrack for menus
- * - 4 distinct high-tempo gameplay soundtracks (one per circuit)
+ * - Distinct high-tempo gameplay soundtracks per circuit
  * - Continuous per-car engine synthesis with BodyStyle-specific RPM, harmonics, turbo whine & drift tire screech
- * - Complete combat, racing, garage, and UI sound effects
+ * - Complete combat, racing, overtake, garage, and UI sound effects with anti-spam throttling & volume controls
  */
 class AudioEngine {
     @Volatile var isMuted: Boolean = false
     @Volatile var musicMuted: Boolean = false
     @Volatile var sfxMuted: Boolean = false
+    @Volatile var masterVolume: Float = 1.0f
+    @Volatile var musicVolume: Float = 1.0f
+    @Volatile var sfxVolume: Float = 1.0f
     @Volatile private var appPaused: Boolean = false
 
+    private val sfxCooldowns = ConcurrentHashMap<String, Long>()
     private val sampleRate = 22050
 
     // Music streaming state
@@ -511,7 +516,8 @@ class AudioEngine {
                 val bpm = if (isRace) score.bpm else 138.0
                 val stepDurSamples = (sampleRate * (60.0 / bpm / 4.0)).toInt().coerceAtLeast(1)
                 val intensity = musicIntensity.coerceIn(0f, 1f)
-                val masterGain = if (isRace) 0.16 else 0.195
+                val mVol = (masterVolume * musicVolume).coerceIn(0f, 1.5f)
+                val masterGain = (if (isRace) 0.16 else 0.195) * mVol
 
                 for (i in 0 until chunkSize) {
                     val globalStep = ((sampleCursor / stepDurSamples) % 64L).toInt()
@@ -725,7 +731,8 @@ class AudioEngine {
                     if (engineNitro) 28f else 0f
                 smoothedHz += (targetHz - smoothedHz) * 0.12
 
-                val rpmVol = (0.14f + spd.coerceAtMost(1f) * 0.16f + if (engineNitro) 0.08f else 0f)
+                val sVol = (masterVolume * sfxVolume).coerceIn(0f, 1.5f)
+                val rpmVol = (0.14f + spd.coerceAtMost(1f) * 0.16f + if (engineNitro) 0.08f else 0f) * sVol
                 val drifting = engineDrifting && spd > 0.25f
                 val scraping = engineWallScrape && spd > 0.18f
 
@@ -777,11 +784,22 @@ class AudioEngine {
 
     // --- ONE-SHOT ACTION & UI SFX ---
 
-    private fun canPlaySfx(): Boolean = !isMuted && !sfxMuted && !appPaused
+    private fun canPlaySfx(): Boolean = !isMuted && !sfxMuted && !appPaused && (masterVolume * sfxVolume) > 0.01f
+
+    private fun allowSfx(key: String, minGapMs: Long): Boolean {
+        if (!canPlaySfx()) return false
+        val now = System.currentTimeMillis()
+        val prev = sfxCooldowns[key] ?: 0L
+        if (now - prev < minGapMs) return false
+        sfxCooldowns[key] = now
+        return true
+    }
+
+    private fun scaledGain(base: Float): Float = (base * masterVolume * sfxVolume).coerceIn(0f, 0.95f)
 
     fun playUiClick() {
-        if (!canPlaySfx()) return
-        playTone(620.0, 920.0, 55, 0.14f)
+        if (!allowSfx("ui_click", 45L)) return
+        playTone(620.0, 920.0, 55, scaledGain(0.14f))
     }
 
     fun playNavSwoosh() {
@@ -882,14 +900,32 @@ class AudioEngine {
         }
     }
 
-    fun playImpact() {
-        if (!canPlaySfx()) return
-        playNoiseSweep(135.0, 34.0, 260, 0.42f)
+    fun playImpact(heavy: Boolean = false) {
+        if (!allowSfx(if (heavy) "impact_heavy" else "impact_light", 110L)) return
+        if (heavy) {
+            playNoiseSweep(155.0, 28.0, 320, scaledGain(0.48f))
+        } else {
+            playNoiseSweep(220.0, 62.0, 175, scaledGain(0.28f))
+        }
+    }
+
+    fun playOvertakeWhoosh() {
+        if (!allowSfx("overtake", 650L)) return
+        playNoiseSweep(920.0, 240.0, 210, scaledGain(0.20f))
+    }
+
+    fun playBestLap() {
+        if (!allowSfx("best_lap", 1500L)) return
+        thread(isDaemon = true) {
+            playSync(587.33, 85, scaledGain(0.20f))
+            playSync(880.00, 110, scaledGain(0.22f))
+            playSync(1174.66, 200, scaledGain(0.24f))
+        }
     }
 
     fun playTakedown() {
-        if (!canPlaySfx()) return
-        playNoiseSweep(165.0, 28.0, 440, 0.48f)
+        if (!allowSfx("takedown", 280L)) return
+        playNoiseSweep(165.0, 28.0, 440, scaledGain(0.48f))
     }
 
     fun playStarEarned(starIndex: Int) {
@@ -900,18 +936,28 @@ class AudioEngine {
             else -> 783.99
         }
         thread(isDaemon = true) {
-            playSync(base, 85, 0.20f)
-            playSync(base * 1.25, 160, 0.24f)
+            playSync(base, 85, scaledGain(0.20f))
+            playSync(base * 1.25, 160, scaledGain(0.24f))
         }
     }
 
     fun playVictory() {
-        if (!canPlaySfx()) return
+        if (!allowSfx("finish_fanfare", 2000L)) return
         thread(isDaemon = true) {
-            playSync(261.63, 140, 0.22f)
-            playSync(329.63, 140, 0.22f)
-            playSync(392.00, 180, 0.24f)
-            playSync(523.25, 420, 0.28f)
+            playSync(261.63, 140, scaledGain(0.22f))
+            playSync(329.63, 140, scaledGain(0.22f))
+            playSync(392.00, 180, scaledGain(0.24f))
+            playSync(523.25, 420, scaledGain(0.28f))
+        }
+    }
+
+    fun playDefeat() {
+        if (!allowSfx("finish_fanfare", 2000L)) return
+        thread(isDaemon = true) {
+            playSync(293.66, 170, scaledGain(0.22f))
+            playSync(261.63, 170, scaledGain(0.21f))
+            playSync(220.00, 220, scaledGain(0.20f))
+            playSync(174.61, 420, scaledGain(0.22f))
         }
     }
 

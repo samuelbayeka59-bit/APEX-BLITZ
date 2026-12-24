@@ -155,7 +155,7 @@ class TrackGeometry(val trackId: TrackId) {
         val controlPts = rawCtrl.map { Vec3(it.x * xzScale, it.y * 2.4f, it.z * xzScale) }
         val rawSamples = ArrayList<Vec3>()
         val n = controlPts.size
-        val subDivs = 26
+        val subDivs = 36
         for (i in 0 until n) {
             val p0 = controlPts[(i - 1 + n) % n]
             val p1 = controlPts[i]
@@ -165,6 +165,108 @@ class TrackGeometry(val trackId: TrackId) {
                 val t = j.toFloat() / subDivs
                 rawSamples.add(catmullRom(p0, p1, p2, p3, t))
             }
+        }
+
+        // Each circuit receives its own driving profile.
+        // Lateral waves create additional sweeping bends.
+        // Vertical waves create crests, dips and roller-coaster sections.
+        val profile = when (trackId) {
+            TrackId.NEON_BAY -> floatArrayOf(5.0f, 3.2f, 2.4f, 3.1f)
+            TrackId.CANYON_RUN -> floatArrayOf(7.0f, 5.0f, 4.5f, 2.8f)
+            TrackId.METRO_TUNNEL -> floatArrayOf(4.2f, 2.8f, 3.8f, 2.2f)
+            TrackId.SOLAR_DESERT -> floatArrayOf(6.5f, 4.0f, 3.5f, 2.5f)
+            TrackId.MIDNIGHT_DOCKS -> floatArrayOf(5.5f, 3.5f, 3.0f, 2.5f)
+            TrackId.SKY_BRIDGE -> floatArrayOf(4.0f, 2.5f, 6.0f, 3.5f)
+            TrackId.STORM_COAST -> floatArrayOf(7.0f, 4.5f, 5.0f, 3.0f)
+            TrackId.REDLINE_GORGE -> floatArrayOf(8.0f, 5.5f, 5.5f, 3.5f)
+            TrackId.SAKURA_PASS -> floatArrayOf(6.0f, 3.8f, 4.0f, 2.5f)
+            TrackId.EMERALD_JUNGLE -> floatArrayOf(5.5f, 4.0f, 4.5f, 3.0f)
+            TrackId.HIGHWAY_SIERRA -> floatArrayOf(7.0f, 4.0f, 5.0f, 3.0f)
+            TrackId.ALPINE_SNOW -> floatArrayOf(6.5f, 4.5f, 5.5f, 3.5f)
+            TrackId.REDWOOD_FOREST -> floatArrayOf(5.0f, 3.5f, 3.5f, 2.5f)
+            TrackId.CONTAINER_PORT -> floatArrayOf(4.5f, 3.0f, 2.8f, 2.0f)
+            TrackId.SUNSET_SUBURBS -> floatArrayOf(4.0f, 2.8f, 2.5f, 2.0f)
+        }
+        val lateralAmplitude1 = profile[0]
+        val lateralAmplitude2 = profile[1]
+        val verticalAmplitude1 = profile[2]
+        val verticalAmplitude2 = profile[3]
+        val sampleCount = rawSamples.size
+        val originalSamples = rawSamples.toList()
+        for (i in 0 until sampleCount) {
+            val previous = originalSamples[(i - 1 + sampleCount) % sampleCount]
+            val next = originalSamples[(i + 1) % sampleCount]
+            val forward = (next - previous).normalized()
+            val right = forward.cross(Vec3(0f, 1f, 0f)).normalized()
+            val progress = i.toFloat() / sampleCount.toFloat()
+            val angle = (2.0 * PI * progress).toFloat()
+            val lateral =
+                sin(angle * 2f + 0.35f) * lateralAmplitude1 +
+                    sin(angle * 5f + 1.15f) * lateralAmplitude2
+            val elevation =
+                sin(angle * 2f + 0.65f) * verticalAmplitude1 +
+                    sin(angle * 4f + 1.8f) * verticalAmplitude2
+            val original = originalSamples[i]
+            rawSamples[i] = Vec3(
+                original.x + right.x * lateral,
+                original.y + elevation,
+                original.z + right.z * lateral
+            )
+        }
+
+        // APEX BLITZ — ADVANCED TRACK FEATURES
+        // Add this block AFTER the first track-profile deformation block.
+        // Do not remove the existing branches, tunnels or bridges.
+        val featureProfile = when (trackId) {
+            TrackId.NEON_BAY -> floatArrayOf(12f, -10f, 8f, -7f, 5f, 4f)
+            TrackId.CANYON_RUN -> floatArrayOf(-17f, 15f, -12f, 11f, 9f, 7f)
+            TrackId.METRO_TUNNEL -> floatArrayOf(10f, -13f, 11f, -9f, 6f, 5f)
+            TrackId.SOLAR_DESERT -> floatArrayOf(15f, -12f, 9f, -14f, 8f, 6f)
+            TrackId.MIDNIGHT_DOCKS -> floatArrayOf(-13f, 11f, -10f, 8f, 7f, 5f)
+            TrackId.SKY_BRIDGE -> floatArrayOf(11f, -9f, 8f, -7f, 13f, 9f)
+            TrackId.STORM_COAST -> floatArrayOf(-16f, 13f, -11f, 14f, 10f, 8f)
+            TrackId.REDLINE_GORGE -> floatArrayOf(18f, -16f, 14f, -12f, 12f, 9f)
+            TrackId.SAKURA_PASS -> floatArrayOf(13f, -11f, 9f, -10f, 8f, 6f)
+            TrackId.EMERALD_JUNGLE -> floatArrayOf(-14f, 12f, -10f, 11f, 9f, 7f)
+            TrackId.HIGHWAY_SIERRA -> floatArrayOf(16f, -13f, 12f, -10f, 11f, 8f)
+            TrackId.ALPINE_SNOW -> floatArrayOf(-15f, 13f, -12f, 10f, 12f, 9f)
+            TrackId.REDWOOD_FOREST -> floatArrayOf(12f, -10f, 9f, -8f, 7f, 5f)
+            TrackId.CONTAINER_PORT -> floatArrayOf(-11f, 9f, -8f, 7f, 6f, 4f)
+            TrackId.SUNSET_SUBURBS -> floatArrayOf(10f, -8f, 7f, -6f, 5f, 4f)
+        }
+        val featureCount = rawSamples.size
+        val featureSource = rawSamples.toList()
+        val featureCenters = floatArrayOf(0.16f, 0.37f, 0.59f, 0.81f)
+        for (i in 0 until featureCount) {
+            val previous = featureSource[(i - 1 + featureCount) % featureCount]
+            val next = featureSource[(i + 1) % featureCount]
+            val forward = (next - previous).normalized()
+            val right = forward.cross(Vec3(0f, 1f, 0f)).normalized()
+            val progress = i.toFloat() / featureCount.toFloat()
+            var lateralOffset = 0f
+            var verticalOffset = 0f
+            for (j in 0 until 4) {
+                var distance = abs(progress - featureCenters[j])
+                distance = minOf(distance, 1f - distance)
+                val width = when (j) {
+                    0, 2 -> 0.035f
+                    else -> 0.025f
+                }
+                val influence = kotlin.math.exp(
+                    -(distance * distance) / (2f * width * width)
+                )
+                lateralOffset += featureProfile[j] * influence
+                verticalOffset += featureProfile[4] * influence *
+                    kotlin.math.sin(distance / width * PI.toFloat()).let {
+                        kotlin.math.max(0f, it)
+                    } * 0.35f
+            }
+            val original = featureSource[i]
+            rawSamples[i] = Vec3(
+                original.x + right.x * lateralOffset,
+                original.y + verticalOffset,
+                original.z + right.z * lateralOffset
+            )
         }
 
         val count = rawSamples.size
@@ -252,7 +354,33 @@ class TrackGeometry(val trackId: TrackId) {
             while (wrapped > PI) wrapped -= (2 * PI).toFloat()
             while (wrapped < -PI) wrapped += (2 * PI).toFloat()
             val curvature = wrapped * 16f
-            val bank = (curvature * 0.24f).coerceIn(-0.22f, 0.22f)
+            // APEX BLITZ — ADVANCED RACING BANKING SYSTEM
+            val bankingMultiplier = when (trackId) {
+                TrackId.NEON_BAY -> 1.45f
+                TrackId.CANYON_RUN -> 1.85f
+                TrackId.METRO_TUNNEL -> 1.35f
+                TrackId.SOLAR_DESERT -> 1.65f
+                TrackId.MIDNIGHT_DOCKS -> 1.45f
+                TrackId.SKY_BRIDGE -> 1.75f
+                TrackId.STORM_COAST -> 1.85f
+                TrackId.REDLINE_GORGE -> 2.0f
+                TrackId.SAKURA_PASS -> 1.65f
+                TrackId.EMERALD_JUNGLE -> 1.55f
+                TrackId.HIGHWAY_SIERRA -> 1.8f
+                TrackId.ALPINE_SNOW -> 1.9f
+                TrackId.REDWOOD_FOREST -> 1.5f
+                TrackId.CONTAINER_PORT -> 1.3f
+                TrackId.SUNSET_SUBURBS -> 1.25f
+            }
+            val curvatureStrength = abs(curvature)
+            val bankResponse = (curvatureStrength / 0.42f).coerceIn(0f, 1f)
+            val targetBank = (
+                curvature *
+                    0.34f *
+                    bankingMultiplier *
+                    (0.65f + 0.35f * bankResponse)
+                ).coerceIn(-0.48f, 0.48f)
+            val bank = targetBank
 
             val worldUp = Vec3(0f, 1f, 0f)
             val baseRight = forward.cross(worldUp).normalized()
