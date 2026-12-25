@@ -33,7 +33,12 @@ service cloud.firestore {
     }
 
     function isValidTrackId(trackId) {
-      return trackId in ['NEON_BAY', 'CANYON_RUN', 'MIDNIGHT_DOCKS', 'REDLINE_GORGE', 'METRO_TUNNEL', 'SKY_BRIDGE', 'SOLAR_DESERT', 'STORM_COAST'];
+      return trackId in [
+        'NEON_BAY', 'CANYON_RUN', 'MIDNIGHT_DOCKS', 'REDLINE_GORGE',
+        'METRO_TUNNEL', 'SKY_BRIDGE', 'SOLAR_DESERT', 'STORM_COAST',
+        'SAKURA_PASS', 'EMERALD_JUNGLE', 'HIGHWAY_SIERRA', 'ALPINE_SNOW',
+        'REDWOOD_FOREST', 'CONTAINER_PORT', 'SUNSET_SUBURBS'
+      ];
     }
 
     function isValidCarModelId(carId) {
@@ -86,9 +91,18 @@ service cloud.firestore {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.eventId is string && data.eventId.size() >= 1 && data.eventId.size() <= 40 &&
              data.eventId.matches('^[a-zA-Z0-9_\\-]+$') &&
-             data.bestPosition is int && data.bestPosition >= 1 && data.bestPosition <= 10 &&
+             data.bestPosition is int && data.bestPosition >= 1 && data.bestPosition <= 30 &&
              data.bestTimeMs is int && data.bestTimeMs >= 1000 && data.bestTimeMs <= 3600000 &&
              data.stars is int && data.stars >= 1 && data.stars <= 3;
+    }
+
+    function isValidRoomEmote(data) {
+      return data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 32 &&
+             data.roomId is string && isValidId(data.roomId) &&
+             data.stickerId is int && data.stickerId >= 0 && data.stickerId <= 9 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 10 &&
+             data.memberUids[0] is string;
     }
 
     function isValidOnlineRoom(data) {
@@ -200,6 +214,12 @@ service cloud.firestore {
 
     // --- ISOLATED APEX BLITZ GAME NAMESPACE ---
     match /games/apex_blitz {
+
+      // Global Broadcast Announcements (read-only for players; authored via Firebase Console)
+      match /announcements/{msgId} {
+        allow get, list: if isSignedIn();
+        allow write: if false;
+      }
 
       // Player Profiles (Strict Owner Isolation + Separate Game Player ID)
       match /players/{userId} {
@@ -480,6 +500,27 @@ service cloud.firestore {
                            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'carModelId', 'paintHex', 'rimHex', 'underglowHex', 'progress', 'lap', 'lateralOffset', 'speedKmh', 'heading', 'shieldActive', 'finished', 'finishTimeMs', 'memberUids', 'updatedAt']);
 
           allow delete: if isSignedIn() && isValidId(roomId) && isValidId(racerUid) && request.auth.uid == racerUid;
+        }
+
+        // Live In-Race Sticker / Emote Broadcast Subcollection (all online modes)
+        match /emotes/{emoteId} {
+          allow get: if isSignedIn() && isValidId(roomId) && isValidId(emoteId) && resource != null && request.auth.uid in existing().memberUids;
+          allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+          allow create: if isSignedIn() &&
+                           isValidId(roomId) &&
+                           isValidId(emoteId) &&
+                           isValidRoomEmote(incoming()) &&
+                           incoming().senderUid == request.auth.uid &&
+                           incoming().roomId == roomId &&
+                           request.auth.uid in incoming().memberUids &&
+                           incoming().keys().hasAll(['senderUid', 'senderName', 'roomId', 'stickerId', 'memberUids', 'createdAt']) &&
+                           incoming().keys().hasOnly(['senderUid', 'senderName', 'roomId', 'stickerId', 'memberUids', 'createdAt']) &&
+                           isRecentTimestamp(incoming().createdAt) &&
+                           exists(/databases/$(database)/documents/games/apex_blitz/onlineRooms/$(roomId));
+
+          allow update: if false;
+          allow delete: if isSignedIn() && isValidId(roomId) && isValidId(emoteId) && existing().senderUid == request.auth.uid;
         }
       }
 

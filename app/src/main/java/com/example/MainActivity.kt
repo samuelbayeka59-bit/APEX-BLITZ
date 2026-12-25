@@ -1,9 +1,13 @@
 package com.example
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -55,6 +59,7 @@ import com.example.ui.theme.CarbonSurface
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.TextPrimary
+import com.example.util.NotificationHelper
 import com.example.viewmodel.AppScreen
 import com.example.viewmodel.AppViewModel
 import com.google.firebase.Firebase
@@ -112,6 +117,26 @@ private fun ApexBlitzRoot() {
     }
 
     var splashDone by remember { mutableStateOf(false) }
+    var lastBackgroundMs by remember { mutableStateOf(0L) }
+    val bgLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(bgLifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> lastBackgroundMs = System.currentTimeMillis()
+                Lifecycle.Event.ON_RESUME -> {
+                    val awayMs = if (lastBackgroundMs > 0L) System.currentTimeMillis() - lastBackgroundMs else 0L
+                    if (lastBackgroundMs > 0L && awayMs >= 10L * 60_000L) {
+                        splashDone = false
+                        lastBackgroundMs = 0L
+                    }
+                }
+                else -> Unit
+            }
+        }
+        bgLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { bgLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val user = currentUser
     if (!splashDone) {
         SplashScreen(
@@ -184,12 +209,43 @@ private fun ApexBlitzAuthenticatedApp(
     val statusMsg by viewModel.statusMessage.collectAsStateWithLifecycle()
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
 
-    // Pause / resume continuous audio streams cleanly with Android lifecycle
+    // Request POST_NOTIFICATIONS runtime permission on Android 13+ once per launch
+    val notifPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted && isOnline) {
+            NotificationHelper.flushPendingNotifications(context)
+        }
+    }
+    LaunchedEffect(Unit) {
+        NotificationHelper.ensureChannel(context)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !NotificationHelper.hasNotificationPermission(context)
+        ) {
+            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    // Pause / resume audio streams AND force immediate connectivity check on resume!
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> viewModel.audioEngine.pauseAudio()
-                Lifecycle.Event.ON_RESUME -> viewModel.audioEngine.resumeAudio()
+                Lifecycle.Event.ON_PAUSE -> {
+                    viewModel.audioEngine.pauseAudio()
+                    NotificationHelper.triggerOrQueueEngagement(
+                        context = context,
+                        isOnline = viewModel.networkMonitor.checkCurrentlyOnline(),
+                        langCode = viewModel.languageCode.value
+                    )
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    viewModel.audioEngine.resumeAudio()
+                    viewModel.verifyFirebaseConnection()
+                    val nowOnline = viewModel.networkMonitor.checkCurrentlyOnline()
+                    if (nowOnline) {
+                        NotificationHelper.flushPendingNotifications(context)
+                    }
+                }
                 else -> Unit
             }
         }
@@ -262,7 +318,7 @@ private fun ApexBlitzAuthenticatedApp(
                 OfflineRequiredOverlay(
                     onRetry = {
                         viewModel.audioEngine.playUiClick()
-                        viewModel.networkMonitor.checkCurrentlyOnline()
+                        viewModel.verifyFirebaseConnection()
                     }
                 )
             }

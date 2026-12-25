@@ -1207,11 +1207,15 @@ object MeshBuilder {
                     addOrientedBox(acc, base + Vec3(0f, h + 0.3f, 0f), right, forward, prop.width * 0.92f, 1.25f, 1.02f, prop.accentRgb, 1.0f)
                 }
                 10 -> {
+                    // Lower sturdy poles + larger clearly visible LED advertising panel
                     val h = prop.height
-                    addOrientedBox(acc, base - right * 2.4f + Vec3(0f, h * 0.42f, 0f), right, forward, 0.55f, h * 0.84f, 0.55f, floatArrayOf(0.28f, 0.31f, 0.36f), -1.04f)
-                    addOrientedBox(acc, base + right * 2.4f + Vec3(0f, h * 0.42f, 0f), right, forward, 0.55f, h * 0.84f, 0.55f, floatArrayOf(0.28f, 0.31f, 0.36f), -1.04f)
-                    addOrientedBox(acc, base + Vec3(0f, h * 0.78f, 0f), right, forward, prop.width, 4.4f, prop.depth, prop.colorRgb, -0.25f)
-                    addOrientedBox(acc, base + Vec3(0f, h * 0.78f, 0f), right, forward, prop.width * 0.90f, 3.4f, prop.depth + 0.12f, prop.accentRgb, 0.88f)
+                    val panelH = 6.1f
+                    val panelY = h * 0.56f
+                    val poleX = prop.width * 0.28f
+                    addOrientedBox(acc, base - right * poleX + Vec3(0f, panelY * 0.5f, 0f), right, forward, 0.62f, panelY, 0.62f, floatArrayOf(0.24f, 0.27f, 0.32f), -1.04f)
+                    addOrientedBox(acc, base + right * poleX + Vec3(0f, panelY * 0.5f, 0f), right, forward, 0.62f, panelY, 0.62f, floatArrayOf(0.24f, 0.27f, 0.32f), -1.04f)
+                    addOrientedBox(acc, base + Vec3(0f, panelY, 0f), right, forward, prop.width, panelH, prop.depth, prop.colorRgb, -0.25f)
+                    addOrientedBox(acc, base + Vec3(0f, panelY, 0f), right, forward, prop.width * 0.94f, panelH * 0.90f, prop.depth + 0.10f, prop.accentRgb, 0.62f)
                 }
                 11 -> {
                     val h = prop.height
@@ -1475,6 +1479,24 @@ object MeshBuilder {
                     }
                     // Clerestory bright safety band along upper facade
                     addOrientedBox(acc, base + Vec3(0f, h - 1.5f, 0f), right, forward, w + 0.16f, 1.1f, d + 0.16f, prop.accentRgb, 0.28f)
+                }
+                30 -> {
+                    // Wide overhead TV screen gantry for Atelier des Merveilles
+                    val w = prop.width
+                    val h = prop.height
+                    val halfSpan = w * 0.50f
+                    val steel = floatArrayOf(0.18f, 0.21f, 0.26f)
+                    addOrientedBox(acc, base - right * halfSpan + Vec3(0f, h * 0.5f, 0f), right, forward, 1.1f, h, 1.1f, steel, -1.04f)
+                    addOrientedBox(acc, base + right * halfSpan + Vec3(0f, h * 0.5f, 0f), right, forward, 1.1f, h, 1.1f, steel, -1.04f)
+                    addOrientedBox(acc, base + Vec3(0f, h * 0.94f, 0f), right, forward, w + 1.4f, 0.85f, 1.25f, steel, -1.04f)
+                    // TV housing frame hanging cleanly above road clearance
+                    addOrientedBox(acc, base + Vec3(0f, h * 0.82f, 0f), right, forward, w * 0.86f, 5.2f, prop.depth, prop.colorRgb, -0.25f)
+                    addOrientedBox(acc, base + Vec3(0f, h * 0.82f, 0f), right, forward, w * 0.82f, 4.7f, prop.depth + 0.08f, prop.accentRgb, 0.55f)
+                }
+                31 -> {
+                    // Low stadium-style perimeter LED board backing along track edges
+                    addOrientedBox(acc, base + Vec3(0f, prop.height * 0.5f, 0f), right, forward, prop.width, prop.height, prop.depth, prop.colorRgb, -0.25f)
+                    addOrientedBox(acc, base + Vec3(0f, prop.height + 0.05f, 0f), right, forward, prop.width, 0.10f, prop.depth + 0.08f, prop.accentRgb, 0.72f)
                 }
                 else -> {
                     addOrientedBox(acc, base + Vec3(0f, prop.height * 0.5f, 0f), right, forward, prop.width, prop.height, prop.depth, prop.colorRgb, -1.04f)

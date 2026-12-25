@@ -110,7 +110,9 @@ fun GarageScreen(
     }
     var infoTab by remember { mutableIntStateOf(0) } // 0 = STATS, 1 = INFOS
 
+    val lang by viewModel.currentLanguage.collectAsStateWithLifecycle()
     val spec = GameCatalog.cars[selectedCarIdx]
+    val carClass = remember(spec) { GameCatalog.carClass(spec) }
     val owned = ownedCars.firstOrNull { it.carModelId == spec.id }
     val isOwned = owned != null
     val isEquipped = profile.selectedCarId == spec.id
@@ -226,13 +228,13 @@ fun GarageScreen(
                     }
                     Column(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xCC0E2236))
-                            .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xD80A1826))
+                            .border(1.dp, Color(carClass.hexColor).copy(alpha = 0.55f), RoundedCornerShape(10.dp))
                             .padding(horizontal = 12.dp, vertical = 4.dp)
                     ) {
-                        Text("SHOWROOM 3D", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
-                        Text("${ownedCars.size}/${GameCatalog.cars.size} VÉHICULES", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                        Text("${lang.garage.uppercase()} SHOWROOM 3D", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                        Text("${ownedCars.size}/${GameCatalog.cars.size} VÉHICULES", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = Color.White)
                     }
                 }
 
@@ -241,6 +243,19 @@ fun GarageScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(carClass.hexColor).copy(alpha = 0.25f))
+                            .border(1.5.dp, Color(carClass.hexColor), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = carClass.label.uppercase(),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = Color.White
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
@@ -258,19 +273,23 @@ fun GarageScreen(
                             color = if (isEquipped) ObsidianBg else NitroAmber
                         )
                     }
-                    HeaderStatPill("CRÉDITS", "${profile.credits} CR", NitroAmber)
+                    HeaderStatPill(lang.credits.uppercase(), "${profile.credits} CR", NitroAmber)
                 }
             }
 
-            // LEFT FLOATING TRANSLUCENT GLASS STAT PANEL (Screenshot 7!)
+            // LEFT FLOATING PREMIUM GLASS STAT CARD
             Column(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .padding(top = 8.dp, bottom = 14.dp)
-                    .width(216.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xC2132536))
-                    .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(10.dp))
+                    .width(226.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xD80A1726), Color(0xCC08101C))
+                        )
+                    )
+                    .border(1.2.dp, Color(carClass.hexColor).copy(alpha = 0.55f), RoundedCornerShape(14.dp))
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
@@ -287,30 +306,38 @@ fun GarageScreen(
                         ) {
                             Text(
                                 text = carName.uppercase(),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                                 color = Color.White,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = carCat,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = NeonCyan
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(carClass.hexColor).copy(alpha = 0.25f))
+                                    .border(1.dp, Color(carClass.hexColor), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = carClass.shortLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                                    color = Color.White
+                                )
+                            }
                         }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .background(Color(0xFF0A1622))
-                                .border(1.dp, NitroAmber.copy(alpha = 0.28f), RoundedCornerShape(6.dp))
+                                .border(1.dp, NitroAmber.copy(alpha = 0.34f), RoundedCornerShape(8.dp))
                                 .padding(horizontal = 8.dp, vertical = 5.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("NOTE", style = MaterialTheme.typography.labelSmall, color = NitroAmber)
+                            Text(carCat.uppercase(), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = NeonCyan)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Icon(Icons.Filled.Star, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(14.dp))
                                 Text("$rating", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = Color.White)
@@ -381,7 +408,7 @@ fun GarageScreen(
                 onClick = { stepCar(-1) },
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .padding(start = 224.dp)
+                    .padding(start = 236.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(Color(0xB80E2236))
                     .border(1.dp, NitroAmber.copy(alpha = 0.8f), RoundedCornerShape(8.dp))
@@ -492,20 +519,31 @@ fun GarageScreen(
                                     .testTag("garage_car_${item.id}"),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    if (!itemOwned) {
-                                        Icon(Icons.Filled.Lock, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(13.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        val itemClass = GameCatalog.carClass(item)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .clip(RoundedCornerShape(5.dp))
+                                                .background(Color(itemClass.hexColor).copy(alpha = 0.25f))
+                                                .border(1.dp, Color(itemClass.hexColor), RoundedCornerShape(5.dp)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(itemClass.shortLabel, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Black), color = Color.White)
+                                        }
+                                        if (!itemOwned) {
+                                            Icon(Icons.Filled.Lock, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(13.dp))
+                                        }
+                                        Column {
+                                            Text(item.name, style = MaterialTheme.typography.labelMedium, color = if (selected) NeonCyan else Color.White, maxLines = 1)
+                                            Text(
+                                                text = if (itemOwned) item.category else "${item.unlockCost} CR",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (itemOwned) NeonEmerald else NitroAmber,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
-                                    Column {
-                                        Text(item.name, style = MaterialTheme.typography.labelMedium, color = if (selected) NeonCyan else Color.White, maxLines = 1)
-                                        Text(
-                                            text = if (itemOwned) item.category else "${item.unlockCost} CR",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (itemOwned) NeonEmerald else NitroAmber,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
                             }
                         }
                     }

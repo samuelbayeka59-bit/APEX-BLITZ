@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.WaterDrop
@@ -68,8 +69,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.CarSpec
@@ -91,6 +94,9 @@ import com.example.ui.theme.PlasmaMagenta
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.util.AppLanguage
+import com.example.util.AppLocale
+import com.example.util.NotificationHelper
 import com.example.viewmodel.AppScreen
 import com.example.viewmodel.AppViewModel
 
@@ -106,6 +112,8 @@ fun HomeHubScreen(
     val musicMuted by viewModel.musicMuted.collectAsStateWithLifecycle()
     val sfxMuted by viewModel.sfxMuted.collectAsStateWithLifecycle()
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
+    val lang by viewModel.currentLanguage.collectAsStateWithLifecycle()
+    val langCode by viewModel.languageCode.collectAsStateWithLifecycle()
 
     val profile = (profileState as? UiState.Success)?.data ?: PlayerProfile()
     val nexus = (nexusState as? UiState.Success)?.data
@@ -117,6 +125,7 @@ fun HomeHubScreen(
 
     var selectedTrackForLaunch by remember { mutableStateOf<TrackId?>(null) }
     var showEditPseudoDialog by remember { mutableStateOf(false) }
+    var showSettingsDialog by remember { mutableStateOf(false) }
 
     val hubPulse = rememberInfiniteTransition(label = "hub_pulse")
     val playScale by hubPulse.animateFloat(
@@ -268,9 +277,9 @@ fun HomeHubScreen(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                HeaderStatPill("Crédits", "${profile.credits} CR", NitroAmber)
-                HeaderStatPill("Fans", "${profile.fans}", PlasmaMagenta)
-                HeaderStatPill("Vict.", "${profile.wins}", NeonEmerald)
+                HeaderStatPill(lang.credits, "${profile.credits} CR", NitroAmber)
+                HeaderStatPill(lang.fans, "${profile.fans}", PlasmaMagenta)
+                HeaderStatPill(lang.wins, "${profile.wins}", NeonEmerald)
                 IconButton(
                     onClick = { viewModel.toggleMusic() },
                     modifier = Modifier.testTag("home_music_button")
@@ -291,6 +300,16 @@ fun HomeHubScreen(
                         tint = if (sfxMuted) TextMuted else NeonCyan
                     )
                 }
+                IconButton(
+                    onClick = { showSettingsDialog = true },
+                    modifier = Modifier.testTag("home_settings_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Settings,
+                        contentDescription = lang.settings,
+                        tint = NeonCyan
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .height(48.dp)
@@ -305,12 +324,12 @@ fun HomeHubScreen(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Logout,
-                        contentDescription = "Changer de compte",
+                        contentDescription = lang.account,
                         tint = NitroAmber,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Compte",
+                        text = lang.account,
                         style = MaterialTheme.typography.labelSmall,
                         color = TextPrimary,
                         maxLines = 1
@@ -439,9 +458,9 @@ fun HomeHubScreen(
                                 }
                             }
                             Column {
-                                Text("CARRIÈRE", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                Text(lang.career.uppercase(), style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                                 Text(
-                                    if (isOnline) "50 Secteurs • 150 Épreuves" else "Internet requis",
+                                    if (isOnline) "5 Modes • 50 Secteurs • 30J" else lang.offlineRequired,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (isOnline) NitroAmber else PlasmaMagenta,
                                     maxLines = 1
@@ -556,7 +575,23 @@ fun HomeHubScreen(
                             }
                             Spacer(Modifier.width(10.dp))
                             Column {
-                                Text(carSpec.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(carSpec.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1)
+                                    val cClass = GameCatalog.carClass(carSpec)
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(Color(cClass.hexColor).copy(alpha = 0.24f))
+                                            .border(1.dp, Color(cClass.hexColor), RoundedCornerShape(5.dp))
+                                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                                    ) {
+                                        Text(
+                                            text = cClass.label.uppercase(),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.ExtraBold),
+                                            color = Color.White
+                                        )
+                                    }
+                                }
                                 Text(
                                     "$carsOwnedCount/${GameCatalog.cars.size} • ${GameCatalog.topSpeedKmh(stats)} km/h",
                                     style = MaterialTheme.typography.labelSmall,
@@ -564,7 +599,7 @@ fun HomeHubScreen(
                                 )
                             }
                         }
-                        Text("GARAGE", style = MaterialTheme.typography.labelLarge, color = NeonCyan)
+                        Text(lang.garage.uppercase(), style = MaterialTheme.typography.labelLarge, color = NeonCyan)
                     }
                     Spacer(Modifier.weight(1f))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -606,6 +641,164 @@ fun HomeHubScreen(
             }
         )
     }
+
+    if (showSettingsDialog) {
+        SettingsLanguageDialog(
+            lang = lang,
+            selectedCode = langCode,
+            musicMuted = musicMuted,
+            sfxMuted = sfxMuted,
+            onToggleMusic = { viewModel.toggleMusic() },
+            onToggleSfx = { viewModel.toggleSfx() },
+            onSelectLanguage = { code -> viewModel.setLanguage(code) },
+            onDismiss = { showSettingsDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun SettingsLanguageDialog(
+    lang: AppLanguage,
+    selectedCode: String,
+    musicMuted: Boolean,
+    sfxMuted: Boolean,
+    onToggleMusic: () -> Unit,
+    onToggleSfx: () -> Unit,
+    onSelectLanguage: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val notifGranted = remember { NotificationHelper.hasNotificationPermission(context) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CarbonElevated,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = lang.settings.uppercase(),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = NeonCyan
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50.dp))
+                        .background(ObsidianBg.copy(alpha = 0.85f))
+                        .border(1.dp, NeonCyan.copy(alpha = 0.45f), RoundedCornerShape(50.dp))
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = com.example.BuildConfig.VERSION_NAME,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White
+                    )
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (!musicMuted) NeonCyan.copy(alpha = 0.16f) else ObsidianBg)
+                            .border(1.dp, if (!musicMuted) NeonCyan else CarbonBorder, RoundedCornerShape(10.dp))
+                            .clickable(onClick = onToggleMusic)
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(if (musicMuted) Icons.Filled.MusicOff else Icons.Filled.MusicNote, contentDescription = null, tint = if (musicMuted) TextMuted else NeonCyan, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(lang.music, style = MaterialTheme.typography.labelSmall, color = TextPrimary, maxLines = 1)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (!sfxMuted) NitroAmber.copy(alpha = 0.16f) else ObsidianBg)
+                            .border(1.dp, if (!sfxMuted) NitroAmber else CarbonBorder, RoundedCornerShape(10.dp))
+                            .clickable(onClick = onToggleSfx)
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(if (sfxMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, tint = if (sfxMuted) TextMuted else NitroAmber, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(lang.soundFx, style = MaterialTheme.typography.labelSmall, color = TextPrimary, maxLines = 1)
+                    }
+                }
+                Text(
+                    text = "${lang.notifications} : ${if (notifGranted) "ON" else "OFF"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (notifGranted) NeonEmerald else TextMuted
+                )
+                Text(
+                    text = "${lang.language.uppercase()} (20)",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = NitroAmber
+                )
+                val rows = remember { AppLocale.supportedLanguages.chunked(2) }
+                rows.forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        pair.forEach { option ->
+                            val isSelected = option.code == selectedCode
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isSelected) NeonCyan.copy(alpha = 0.20f) else ObsidianBg.copy(alpha = 0.72f))
+                                    .border(1.dp, if (isSelected) NeonCyan else CarbonBorder, RoundedCornerShape(10.dp))
+                                    .clickable { onSelectLanguage(option.code) }
+                                    .padding(horizontal = 10.dp)
+                                    .testTag("lang_option_${option.code}"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = option.nativeName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) NeonCyan else TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (isSelected) {
+                                    Icon(Icons.Filled.Check, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(15.dp))
+                                }
+                            }
+                        }
+                        if (pair.size == 1) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(lang.close, color = NeonCyan)
+            }
+        }
+    )
 }
 
 @Composable

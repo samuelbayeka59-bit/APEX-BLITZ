@@ -905,7 +905,7 @@ class TrackGeometry(val trackId: TrackId) {
         var h = hintDist % totalLength
         if (h < 0f) h += totalLength
         val approxIdx = ((h / totalLength) * n).toInt().coerceIn(0, n - 1)
-        val searchHalf = 26
+        val searchHalf = 42
 
         var bestIdx = approxIdx
         var bestDistSq = Float.MAX_VALUE
@@ -920,7 +920,8 @@ class TrackGeometry(val trackId: TrackId) {
                 bestIdx = idx
             }
         }
-        if (bestDistSq > 6400f) {
+        // Only fall back to a global search if genuinely very far off the road (>125m) to avoid teleporting at close crossings
+        if (bestDistSq > 15625f) {
             for (i in 0 until n) {
                 val p = samples[i].pos
                 val dx = worldX - p.x
@@ -1360,15 +1361,15 @@ class TrackGeometry(val trackId: TrackId) {
             return true
         }
 
-        // Prominent NFG / APEX BLITZ / ATELIER DES MERVEILLES advertising billboards across ALL 15 tracks!
-        val bbStep = if (id == TrackId.NEON_BAY || id == TrackId.SUNSET_SUBURBS || id == TrackId.HIGHWAY_SIERRA || id == TrackId.CONTAINER_PORT) 10 else 14
+        // Prominent lower & larger NFG / APEX BLITZ / ATELIER DES MERVEILLES advertising billboards across ALL 15 tracks!
+        val bbStep = if (id == TrackId.NEON_BAY || id == TrackId.SUNSET_SUBURBS || id == TrackId.HIGHWAY_SIERRA || id == TrackId.CONTAINER_PORT || id == TrackId.MIDNIGHT_DOCKS) 9 else 12
         for (i in 4 until pts.size step bbStep) {
             val s = pts[i]
             if (s.inTunnel || s.onBridge || s.shortcutSide != 0) continue
             val side = if ((i / bbStep) % 2 == 0) -1f else 1f
-            val bp = s.pos + s.right * (side * (roadHalfWidth + 11.2f))
-            if (!clearOfBranches(bp, 17f) || !clearOfMainRoad(bp, roadHalfWidth + 6.5f)) continue
-            val yaw = atan2(s.forward.x, s.forward.z) + (if (side < 0f) 0.30f else -0.30f)
+            val bp = s.pos + s.right * (side * (roadHalfWidth + 8.4f))
+            if (!clearOfBranches(bp, 14f) || !clearOfMainRoad(bp, roadHalfWidth + 4.8f)) continue
+            val yaw = atan2(s.forward.x, s.forward.z) + (if (side < 0f) 0.24f else -0.24f)
             val accent = when ((i / bbStep) % 3) {
                 0 -> floatArrayOf(0.0f, 0.88f, 1.0f)
                 1 -> floatArrayOf(1.0f, 0.72f, 0.14f)
@@ -1376,10 +1377,68 @@ class TrackGeometry(val trackId: TrackId) {
             }
             list.add(
                 SceneryProp(
-                    Vec3(bp.x, bp.y - 0.5f, bp.z), yaw, 13.6f, 13.4f, 0.8f,
+                    Vec3(bp.x, bp.y - 0.35f, bp.z), yaw, 17.8f, 8.6f, 0.95f,
                     floatArrayOf(0.09f, 0.12f, 0.18f), accent, 10
                 )
             )
+        }
+
+        // Giant overhead TV advertising arches showcasing Atelier des Merveilles logo + left text
+        val tvFracs = listOf(0.08f, 0.28f, 0.50f, 0.72f, 0.90f)
+        for (frac in tvFracs) {
+            val idx = (pts.size * frac).toInt().coerceIn(3, pts.lastIndex - 3)
+            val s = pts[idx]
+            if (s.inTunnel || s.shortcutSide != 0) continue
+            val yaw = atan2(s.forward.x, s.forward.z)
+            list.add(
+                SceneryProp(
+                    pos = s.pos,
+                    yaw = yaw,
+                    width = roadHalfWidth * 2.15f,
+                    height = 9.4f,
+                    depth = 1.1f,
+                    colorRgb = floatArrayOf(0.07f, 0.10f, 0.16f),
+                    accentRgb = floatArrayOf(1.0f, 0.78f, 0.24f),
+                    kind = 30
+                )
+            )
+        }
+
+        // Football-stadium-style animated perimeter LED advertising boards along deserving stretches
+        val hasStadiumBoards = id in setOf(
+            TrackId.NEON_BAY, TrackId.SUNSET_SUBURBS, TrackId.HIGHWAY_SIERRA,
+            TrackId.CONTAINER_PORT, TrackId.MIDNIGHT_DOCKS, TrackId.SKY_BRIDGE,
+            TrackId.STORM_COAST, TrackId.SAKURA_PASS, TrackId.REDLINE_GORGE,
+            TrackId.SOLAR_DESERT
+        )
+        if (hasStadiumBoards) {
+            val boardRanges = listOf(0..14, (pts.size / 3)..(pts.size / 3 + 14), (2 * pts.size / 3)..(2 * pts.size / 3 + 14))
+            for (range in boardRanges) {
+                for (i in range) {
+                    if (i < 1 || i >= pts.size - 1) continue
+                    val s = pts[i]
+                    if (s.inTunnel || s.shortcutSide != 0) continue
+                    val segLen = (pts[(i + 1) % pts.size].pos - s.pos).length().coerceIn(5.5f, 14.5f)
+                    val yaw = atan2(s.forward.x, s.forward.z)
+                    for (side in listOf(-1f, 1f)) {
+                        if (s.ravineSide == side.toInt()) continue
+                        val lp = s.pos + s.right * (side * (roadHalfWidth + 0.85f))
+                        if (!clearOfBranches(lp, 2.8f)) continue
+                        list.add(
+                            SceneryProp(
+                                pos = Vec3(lp.x, lp.y + 0.1f, lp.z),
+                                yaw = yaw + (if (side < 0f) PI.toFloat() * 0.5f else -PI.toFloat() * 0.5f),
+                                width = segLen * 0.96f,
+                                height = 1.95f,
+                                depth = 0.28f,
+                                colorRgb = floatArrayOf(0.05f, 0.08f, 0.14f),
+                                accentRgb = floatArrayOf(0.0f, 0.90f, 1.0f),
+                                kind = 31
+                            )
+                        )
+                    }
+                }
+            }
         }
 
         // Iconic Giant Shipping Cranes for MIDNIGHT_DOCKS, STORM_COAST & CONTAINER_PORT

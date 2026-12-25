@@ -660,7 +660,11 @@ class RacePhysicsAndRulesTest {
         val secondCar = GameCatalog.cars[1]
         assertTrue("Second car should cost >= 10000 CR (was ${secondCar.unlockCost})", secondCar.unlockCost >= 10000)
         assertTrue("Starting credits default should be tight (<= 500 CR)", com.example.data.PlayerProfile().credits <= 500L)
-        assertTrue("First career event credit reward should be tight (<= 100 CR)", GameCatalog.careerEvents.first().rewardCredits <= 100)
+        val firstReward = GameCatalog.careerEvents.first().rewardCredits
+        assertTrue("First career event should reward ~400..700 CR so ~20 wins buys car #2 (was $firstReward)", firstReward in 400..700)
+        assertEquals("5 Career modes must exist", 5, com.example.data.CareerMode.entries.size)
+        assertTrue("30-racer career events must exist", GameCatalog.careerEvents.any { it.totalRacers == 30 })
+        assertEquals("Top car must be Class S", com.example.data.CarClass.S, GameCatalog.carClass(GameCatalog.cars.last()))
     }
 
     @Test

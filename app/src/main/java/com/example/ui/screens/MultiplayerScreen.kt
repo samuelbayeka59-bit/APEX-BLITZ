@@ -111,7 +111,8 @@ fun MultiplayerScreen(
     val roomRacers = (roomRacersState as? UiState.Success)?.data ?: emptyList()
     val friends = (friendsState as? UiState.Success)?.data ?: emptyList()
     val incomingInvites = (incomingInvitesState as? UiState.Success)?.data ?: emptyList()
-    val myCode = (myFriendCodeState as? UiState.Success)?.data?.code
+    val myFriendCode = (myFriendCodeState as? UiState.Success)?.data
+    val myCode = myFriendCode?.code
 
     // 0 = Monde (10J), 1 = Amis & Amical
     var activeTab by remember { mutableIntStateOf(0) }
@@ -319,6 +320,7 @@ fun MultiplayerScreen(
             // FRIENDS & INVITE TAB (live En ligne / Hors ligne status + auto-created rooms upon invite accept!)
             FriendsAndFriendlyTab(
                 myCode = myCode,
+                myCodeExpiresAtMs = myFriendCode?.expiresAtMs ?: 0L,
                 friends = friends,
                 friendPresence = friendPresence,
                 incomingInvites = incomingInvites,
@@ -385,6 +387,7 @@ private fun ModeTabPill(
 @Composable
 private fun FriendsAndFriendlyTab(
     myCode: String?,
+    myCodeExpiresAtMs: Long,
     friends: List<FriendEntry>,
     friendPresence: Map<String, Boolean>,
     incomingInvites: List<FriendInvite>,
@@ -400,6 +403,32 @@ private fun FriendsAndFriendlyTab(
     val clipboard = LocalClipboardManager.current
     var codeInput by remember { mutableStateOf("") }
     var copiedNotice by remember { mutableStateOf(false) }
+    var remainingSec by remember(myCode, myCodeExpiresAtMs) {
+        mutableIntStateOf(
+            if (myCodeExpiresAtMs > 0L) ((myCodeExpiresAtMs - System.currentTimeMillis()) / 1000L).toInt().coerceAtLeast(0)
+            else 0
+        )
+    }
+
+    LaunchedEffect(myCode, myCodeExpiresAtMs) {
+        copiedNotice = false
+        if (myCode == null || myCodeExpiresAtMs <= 0L) {
+            remainingSec = 0
+            return@LaunchedEffect
+        }
+        while (true) {
+            val left = ((myCodeExpiresAtMs - System.currentTimeMillis()) / 1000L).toInt().coerceAtLeast(0)
+            remainingSec = left
+            if (left <= 0) break
+            kotlinx.coroutines.delay(1000L)
+        }
+    }
+    val codeIsExpired = myCode != null && myCodeExpiresAtMs > 0L && remainingSec <= 0
+    val countdownLabel = remember(remainingSec) {
+        val m = remainingSec / 60
+        val s = remainingSec % 60
+        "%02d:%02d".format(m, s)
+    }
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -420,7 +449,7 @@ private fun FriendsAndFriendlyTab(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Partagez ce code à votre ami pour qu'il vous ajoute instantanément.",
+                    "Chaque code est unique et expire automatiquement après 5 minutes.",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSecondary
                 )
@@ -431,46 +460,62 @@ private fun FriendsAndFriendlyTab(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .background(ObsidianBg.copy(alpha = 0.85f))
-                            .border(1.dp, NitroAmber.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                            .border(
+                                1.dp,
+                                if (codeIsExpired) DangerCrimson.copy(alpha = 0.7f) else NitroAmber.copy(alpha = 0.7f),
+                                RoundedCornerShape(12.dp)
+                            )
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = myCode,
-                            style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = 4.sp, fontWeight = FontWeight.Bold),
-                            color = NitroAmber
-                        )
-                        Row(
-                            modifier = Modifier
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(NitroAmber.copy(alpha = 0.2f))
-                                .clickable {
-                                    clipboard.setText(AnnotatedString(myCode))
-                                    copiedNotice = true
-                                    onNotifyCopied()
-                                }
-                                .padding(horizontal = 10.dp)
-                                .testTag("copy_friend_code_button"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Filled.ContentCopy, contentDescription = "Copier", tint = NitroAmber, modifier = Modifier.size(16.dp))
-                            Text(if (copiedNotice) "Copié !" else "Copier", style = MaterialTheme.typography.labelSmall, color = NitroAmber)
+                        Column {
+                            Text(
+                                text = myCode,
+                                style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = 4.sp, fontWeight = FontWeight.Bold),
+                                color = if (codeIsExpired) TextMuted else NitroAmber
+                            )
+                            if (myCodeExpiresAtMs > 0L) {
+                                Text(
+                                    text = if (codeIsExpired) "Expiré — générez un nouveau code" else "Valide : $countdownLabel",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (codeIsExpired) DangerCrimson else NeonEmerald,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        if (!codeIsExpired) {
+                            Row(
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(NitroAmber.copy(alpha = 0.2f))
+                                    .clickable {
+                                        clipboard.setText(AnnotatedString(myCode))
+                                        copiedNotice = true
+                                        onNotifyCopied()
+                                    }
+                                    .padding(horizontal = 10.dp)
+                                    .testTag("copy_friend_code_button"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Filled.ContentCopy, contentDescription = "Copier", tint = NitroAmber, modifier = Modifier.size(16.dp))
+                                Text(if (copiedNotice) "Copié !" else "Copier", style = MaterialTheme.typography.labelSmall, color = NitroAmber)
+                            }
                         }
                     }
-                } else {
-                    NeonActionButton(
-                        text = "Générer un code",
-                        icon = Icons.Filled.Add,
-                        accent = NeonCyan,
-                        secondaryAccent = NitroAmber,
-                        testTag = "generate_friend_code_button",
-                        onClick = onGenerateCode,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Spacer(Modifier.height(8.dp))
                 }
+                NeonActionButton(
+                    text = if (myCode == null) "Générer un code" else "Nouveau code (5 min)",
+                    icon = Icons.Filled.Add,
+                    accent = if (codeIsExpired || myCode == null) NeonCyan else NitroAmber,
+                    secondaryAccent = NeonEmerald,
+                    testTag = "generate_friend_code_button",
+                    onClick = onGenerateCode,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = NitroAmber) {

@@ -74,8 +74,11 @@ class Race3DRenderer(
     private var nfgApexTexId = 0
     private var nfgAtelierTexId = 0
     private var nfgStudioTexId = 0
+    private var atelierOverheadTexId = 0
     private var plateTexId = 0
     private val billboardProps by lazy { track?.scenery?.filter { it.kind == 10 } ?: emptyList() }
+    private val overheadTvProps by lazy { track?.scenery?.filter { it.kind == 30 } ?: emptyList() }
+    private val stadiumBoardProps by lazy { track?.scenery?.filter { it.kind == 31 } ?: emptyList() }
 
     private var trackMesh: GlMesh? = null
     private var structuresMesh: GlMesh? = null
@@ -217,6 +220,7 @@ class Race3DRenderer(
             accentColor = Color.rgb(255, 222, 150),
             line1Size = 48f
         )
+        atelierOverheadTexId = createAtelierOverheadTvTexture()
         plateTexId = createLicensePlateTexture()
 
         // Prebuild all 10 distinct 3D power-up emblem meshes!
@@ -381,11 +385,12 @@ class Race3DRenderer(
             desiredLook = pPos + pFwd * 0.35f + upVec * 1.12f
             lerp = 0.24f
         } else {
-            val camDistBack = (if (inAnyTunnel) 4.65f else 6.10f) + (if (p.nitroTimer > 0f) 0.72f else 0f)
-            val camHeight = (if (inAnyTunnel) 1.72f else 2.38f) + (if (aspect < 1f) 0.30f else 0f)
-            desiredCam = pPos - pFwd * camDistBack + upVec * camHeight + pRight * (-p.steeringInput * 0.42f)
-            desiredLook = pPos + pFwd * 16f + upVec * (if (inAnyTunnel) 0.88f else 0.96f) + pRight * (p.steeringInput * 0.35f)
-            lerp = if (inAnyTunnel) 0.38f else 0.20f
+            // Closer heroic chase camera so the player clearly sees their car (matching the crisp tunnel framing!)
+            val camDistBack = (if (inAnyTunnel) 4.15f else 4.65f) + (if (p.nitroTimer > 0f) 0.55f else 0f)
+            val camHeight = (if (inAnyTunnel) 1.56f else 1.82f) + (if (aspect < 1f) 0.22f else 0f)
+            desiredCam = pPos - pFwd * camDistBack + upVec * camHeight + pRight * (-p.steeringInput * 0.32f)
+            desiredLook = pPos + pFwd * 15f + upVec * (if (inAnyTunnel) 0.88f else 0.94f) + pRight * (p.steeringInput * 0.28f)
+            lerp = if (inAnyTunnel) 0.40f else 0.28f
         }
 
         if ((smoothCamPos - desiredCam).length() > 40f) {
@@ -503,23 +508,25 @@ class Race3DRenderer(
             }
         }
 
-        // Draw 10 DISTINCT spinning 3D Apex Blitz combat weapon pods!
+        // Draw 10 DISTINCT spinning 3D Apex Blitz combat weapon pods (hidden on "Sans pouvoirs" career events!)
         val ring = ringMesh
-        for (sp in track.powerUpSpawns) {
-            if (cooldownSnap.contains(sp.id)) continue
-            val wp = track.worldPos(sp.s, sp.lane, 1.55f + sin(timeSec * 3.5f + sp.id) * 0.25f)
-            if ((wp - camPos).length() > 175f) continue
-            val pMesh = powerUpMeshes[sp.type] ?: continue
-            val rgb = hexLongToRgb(sp.type.hexColor)
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, wp.x, wp.y, wp.z)
-            Matrix.rotateM(modelMatrix, 0, timeSec * 115f + sp.id * 35f, 0f, 1f, 0f)
-            drawMesh(pMesh, modelMatrix)
-            if (ring != null) {
+        if (engine.config.eventDef?.noPowerUps != true) {
+            for (sp in track.powerUpSpawns) {
+                if (cooldownSnap.contains(sp.id)) continue
+                val wp = track.worldPos(sp.s, sp.lane, 1.55f + sin(timeSec * 3.5f + sp.id) * 0.25f)
+                if ((wp - camPos).length() > 175f) continue
+                val pMesh = powerUpMeshes[sp.type] ?: continue
+                val rgb = hexLongToRgb(sp.type.hexColor)
                 Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, wp.x, wp.y - 1.38f, wp.z)
-                Matrix.scaleM(modelMatrix, 0, 1.65f, 1f, 1.65f)
-                drawMeshTinted(ring, modelMatrix, rgb[0], rgb[1], rgb[2], 0.72f)
+                Matrix.translateM(modelMatrix, 0, wp.x, wp.y, wp.z)
+                Matrix.rotateM(modelMatrix, 0, timeSec * 115f + sp.id * 35f, 0f, 1f, 0f)
+                drawMesh(pMesh, modelMatrix)
+                if (ring != null) {
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, wp.x, wp.y - 1.38f, wp.z)
+                    Matrix.scaleM(modelMatrix, 0, 1.65f, 1f, 1.65f)
+                    drawMeshTinted(ring, modelMatrix, rgb[0], rgb[1], rgb[2], 0.72f)
+                }
             }
         }
 
@@ -587,8 +594,9 @@ class Race3DRenderer(
             val driftVisualDeg = -Math.toDegrees((r.driftSlip * 0.55f).toDouble()).toFloat()
             val bankDeg = if (r.activeBranchId > 0) 0f else Math.toDegrees(s.bank.toDouble()).toFloat()
             val dmgRatio = (1f - (r.integrity / r.maxIntegrity)).coerceIn(0f, 1f)
+            val dmgIdleShudder = if (dmgRatio > 0.35f) sin(timeSec * (16f + dmgRatio * 18f) + r.worldX) * dmgRatio * 1.6f else 0f
             val wobble = if (r.damageWobble > 0.01f) sin(timeSec * 36f) * r.damageWobble * 3.8f else 0f
-            val rollDeg = r.suspRollDeg + (dmgRatio * 2.4f) + wobble
+            val rollDeg = r.suspRollDeg + (dmgRatio * 3.6f) + dmgIdleShudder + wobble
             val slopePitchDeg = -Math.toDegrees(r.worldPitchRad.toDouble()).toFloat()
             val pitchDeg = slopePitchDeg + r.suspPitchDeg
 
@@ -677,7 +685,7 @@ class Race3DRenderer(
                 }
                 val distFromCam = (wp - camPos).length()
                 if (r.isPlayer || distFromCam < 110f) {
-                    val roofPt = projectToScreen(wp + Vec3(0f, if (r.isPlayer) 2.48f else 2.66f, 0f))
+                    val roofPt = projectToScreen(wp + Vec3(0f, if (r.isPlayer) 1.48f else 1.58f, 0f))
                     if (roofPt != null) {
                         val held = if (!r.isPlayer) r.aiSlots.firstOrNull()?.type else null
                         rawNameTags?.add(
@@ -970,17 +978,20 @@ class Race3DRenderer(
                 )
             }
         }
-        // COLLISION SPARKS AND WRECK EFFECTS
+        // PROGRESSIVE VISUAL DAMAGE (smoke -> dark smoke -> flames + heavy sparks) & WRECK FX
         for (r in racers) {
-            if (r.wreckTimer <= 0f && r.damageWobble <= 0.08f) continue
+            val dmgRatio = (1f - (r.integrity / r.maxIntegrity)).coerceIn(0f, 1f)
+            if (r.wreckTimer <= 0f && r.damageWobble <= 0.08f && dmgRatio < 0.25f) continue
             val fx = sin(r.headingRad)
             val fz = cos(r.headingRad)
             val rx = -cos(r.headingRad)
             val rz = sin(r.headingRad)
             val wreckPower = (r.wreckTimer / 2.5f).coerceIn(0f, 1f)
-            val damagePower = r.damageWobble.coerceIn(0f, 1f)
+            val damagePower = maxOf(r.damageWobble.coerceIn(0f, 1f), dmgRatio)
             val power = maxOf(wreckPower, damagePower)
-            if (Random.nextFloat() < 0.75f) {
+
+            // Sparks on fresh impacts or heavy body damage
+            if ((r.damageWobble > 0.08f || dmgRatio > 0.55f || r.wreckTimer > 0f) && Random.nextFloat() < (0.45f + power * 0.42f)) {
                 val side = if (Random.nextBoolean()) 1f else -1f
                 val forward = Random.nextFloat() * 2.4f - 0.8f
                 val lateral = side * (0.45f + Random.nextFloat() * 0.75f)
@@ -989,24 +1000,52 @@ class Race3DRenderer(
                 val sz = r.worldZ + fz * forward + rz * lateral
                 renderOne(
                     sx, sy, sz,
-                    0.12f + power * 0.12f,
-                    0.045f + power * 0.045f,
+                    0.12f + power * 0.14f,
+                    0.045f + power * 0.055f,
                     1.0f, 0.62f, 0.16f,
                     0.65f + power * 0.30f,
                     2f
                 )
             }
-            if (r.wreckTimer > 0f) {
+
+            // Stage 1: light hood smoke (> 25% damage) -> Stage 2: thick dark smoke (> 50% damage)
+            if (dmgRatio >= 0.25f || r.wreckTimer > 0f) {
+                val hoodX = r.worldX + fx * 1.15f + rx * (sin(timeSec * 6f + r.worldX) * 0.16f)
+                val hoodZ = r.worldZ + fz * 1.15f + rz * (sin(timeSec * 6f + r.worldZ) * 0.16f)
                 val smokePulse = 0.65f + 0.35f * sin(timeSec * 7f + r.worldX)
+                val smokeLum = when {
+                    r.wreckTimer > 0f || dmgRatio >= 0.68f -> 0.14f
+                    dmgRatio >= 0.48f -> 0.30f
+                    else -> 0.68f
+                }
+                val smokeSize = 0.28f + dmgRatio * 0.56f + wreckPower * 0.36f
                 renderOne(
-                    r.worldX,
-                    r.worldY + 1.05f,
-                    r.worldZ,
-                    0.48f + wreckPower * 0.35f,
-                    0.62f + wreckPower * 0.40f,
-                    0.24f, 0.25f, 0.28f,
-                    wreckPower * smokePulse * 0.42f,
+                    hoodX,
+                    r.worldY + 0.96f + smokePulse * 0.24f,
+                    hoodZ,
+                    smokeSize,
+                    smokeSize * 1.25f,
+                    smokeLum, smokeLum, smokeLum + 0.02f,
+                    (0.24f + dmgRatio * 0.38f + wreckPower * 0.28f).coerceAtMost(0.76f) * smokePulse,
                     0f
+                )
+            }
+
+            // Stage 3: bright flickering engine flames (> 72% damage or wrecked!)
+            if (dmgRatio >= 0.72f || r.wreckTimer > 0f) {
+                val flamePower = maxOf(wreckPower, ((dmgRatio - 0.65f) / 0.35f).coerceIn(0f, 1f))
+                val hoodX = r.worldX + fx * 1.20f
+                val hoodZ = r.worldZ + fz * 1.20f
+                val flick = 0.75f + 0.25f * sin(timeSec * 28f + r.worldX)
+                renderOne(
+                    hoodX,
+                    r.worldY + 0.86f + Random.nextFloat() * 0.24f,
+                    hoodZ,
+                    0.26f + flamePower * 0.30f,
+                    0.34f + flamePower * 0.36f,
+                    1.0f, 0.44f + flick * 0.28f, 0.06f,
+                    (0.58f + flamePower * 0.34f) * flick,
+                    1f
                 )
             }
         }
@@ -1213,7 +1252,9 @@ class Race3DRenderer(
     private fun drawTexturedQuads(plateDraws: List<FloatArray>, camPos: Vec3) {
         val buf = texQuadBuf ?: return
         val hasBillboards = billboardProps.isNotEmpty() && (nfgApexTexId != 0 || nfgAtelierTexId != 0 || nfgStudioTexId != 0)
-        if (plateDraws.isEmpty() && !hasBillboards) return
+        val hasOverhead = overheadTvProps.isNotEmpty() && atelierOverheadTexId != 0
+        val hasStadium = stadiumBoardProps.isNotEmpty() && (nfgApexTexId != 0 || nfgAtelierTexId != 0 || nfgStudioTexId != 0)
+        if (plateDraws.isEmpty() && !hasBillboards && !hasOverhead && !hasStadium) return
 
         GLES20.glUseProgram(texturedProgram)
         buf.position(0)
@@ -1237,18 +1278,44 @@ class Race3DRenderer(
             }
         }
 
-        // Roadside brand billboards rotating across APEX BLITZ / ATELIER DES MERVEILLES / NFG STUDIO (both faces)
+        val textures = intArrayOf(nfgApexTexId, nfgAtelierTexId, nfgStudioTexId)
+
+        // Lower & larger roadside brand billboards rotating across APEX BLITZ / ATELIER DES MERVEILLES / NFG STUDIO
         if (hasBillboards) {
-            val textures = intArrayOf(nfgApexTexId, nfgAtelierTexId, nfgStudioTexId)
             GLES20.glUniform1f(tAlpha, 1.0f)
-            GLES20.glUniform1f(tGlow, 1.18f)
+            GLES20.glUniform1f(tGlow, 1.24f)
             for ((idx, prop) in billboardProps.withIndex()) {
-                if ((prop.pos - camPos).length() > 240f) continue
+                if ((prop.pos - camPos).length() > 340f) continue
                 val tid = textures[idx % textures.size]
                 if (tid == 0) continue
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tid)
                 val yawDeg = Math.toDegrees(prop.yaw.toDouble()).toFloat()
-                val cy = prop.pos.y + prop.height * 0.78f
+                val cy = prop.pos.y + prop.height * 0.56f
+                val faceOff = prop.depth * 0.5f + 0.14f
+                for (sign in listOf(-1f, 1f)) {
+                    Matrix.setIdentityM(faceMat, 0)
+                    Matrix.translateM(faceMat, 0, prop.pos.x, cy, prop.pos.z)
+                    Matrix.rotateM(faceMat, 0, yawDeg, 0f, 1f, 0f)
+                    Matrix.translateM(faceMat, 0, 0f, 0f, sign * faceOff)
+                    if (sign < 0f) Matrix.rotateM(faceMat, 0, 180f, 0f, 1f, 0f)
+                    Matrix.scaleM(faceMat, 0, prop.width * 0.96f, 5.75f, 1f)
+                    Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, faceMat, 0)
+                    GLES20.glUniformMatrix4fv(tMVP, 1, false, mvpMatrix, 0)
+                    GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+                }
+            }
+        }
+
+        // Giant overhead TV screens showing Atelier des Merveilles logo BIG with left title
+        if (hasOverhead) {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, atelierOverheadTexId)
+            GLES20.glUniform1f(tAlpha, 1.0f)
+            val pulseGlow = 1.22f + 0.10f * sin(timeSec * 3.2f)
+            GLES20.glUniform1f(tGlow, pulseGlow)
+            for (prop in overheadTvProps) {
+                if ((prop.pos - camPos).length() > 380f) continue
+                val yawDeg = Math.toDegrees(prop.yaw.toDouble()).toFloat()
+                val cy = prop.pos.y + prop.height * 0.82f
                 val faceOff = prop.depth * 0.5f + 0.16f
                 for (sign in listOf(-1f, 1f)) {
                     Matrix.setIdentityM(faceMat, 0)
@@ -1256,11 +1323,36 @@ class Race3DRenderer(
                     Matrix.rotateM(faceMat, 0, yawDeg, 0f, 1f, 0f)
                     Matrix.translateM(faceMat, 0, 0f, 0f, sign * faceOff)
                     if (sign < 0f) Matrix.rotateM(faceMat, 0, 180f, 0f, 1f, 0f)
-                    Matrix.scaleM(faceMat, 0, prop.width * 0.94f, 4.1f, 1f)
+                    Matrix.scaleM(faceMat, 0, prop.width * 0.84f, 4.75f, 1f)
                     Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, faceMat, 0)
                     GLES20.glUniformMatrix4fv(tMVP, 1, false, mvpMatrix, 0)
                     GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
                 }
+            }
+        }
+
+        // Football-stadium-style animated perimeter LED boards cycling live across Apex Blitz / Atelier / NFG!
+        if (hasStadium) {
+            GLES20.glUniform1f(tAlpha, 1.0f)
+            val ledPhase = (timeSec * 0.55f).toInt()
+            for ((idx, prop) in stadiumBoardProps.withIndex()) {
+                if ((prop.pos - camPos).length() > 220f) continue
+                val tid = textures[(idx + ledPhase) % textures.size]
+                if (tid == 0) continue
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tid)
+                val ledPulse = 1.18f + 0.14f * sin(timeSec * 5.0f + idx * 0.7f)
+                GLES20.glUniform1f(tGlow, ledPulse)
+                val yawDeg = Math.toDegrees(prop.yaw.toDouble()).toFloat()
+                val cy = prop.pos.y + prop.height * 0.52f
+                val faceOff = prop.depth * 0.5f + 0.10f
+                Matrix.setIdentityM(faceMat, 0)
+                Matrix.translateM(faceMat, 0, prop.pos.x, cy, prop.pos.z)
+                Matrix.rotateM(faceMat, 0, yawDeg, 0f, 1f, 0f)
+                Matrix.translateM(faceMat, 0, 0f, 0f, faceOff)
+                Matrix.scaleM(faceMat, 0, prop.width * 0.98f, prop.height * 0.90f, 1f)
+                Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, faceMat, 0)
+                GLES20.glUniformMatrix4fv(tMVP, 1, false, mvpMatrix, 0)
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
             }
         }
 
@@ -1351,6 +1443,65 @@ class Race3DRenderer(
             c.drawText(line1, 224f, 110f, titlePaint)
             c.drawText(line2, 226f, 150f, subPaint)
         }
+        val id = uploadBitmapTexture(bmp)
+        bmp.recycle()
+        return id
+    }
+
+    /** Wide overhead highway TV screen with "Atelier des merveilles" on the left and the official logo BIG on the right. */
+    private fun createAtelierOverheadTvTexture(): Int {
+        val w = 1024
+        val h = 256
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(8, 18, 36))
+        val grad = android.graphics.LinearGradient(
+            0f, 0f, w.toFloat(), 0f,
+            Color.rgb(6, 16, 36), Color.rgb(18, 36, 68),
+            android.graphics.Shader.TileMode.CLAMP
+        )
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), Paint().apply { shader = grad })
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(255, 200, 56)
+            style = Paint.Style.STROKE
+            strokeWidth = 10f
+        }
+        c.drawRect(6f, 6f, w - 6f, h - 6f, borderPaint)
+
+        // Left side: crisp bold title "Atelier des merveilles"
+        val topPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 66f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC)
+        }
+        val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(255, 212, 86)
+            textSize = 72f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC)
+        }
+        c.drawText("Atelier des", 48f, 112f, topPaint)
+        c.drawText("merveilles", 48f, 198f, subPaint)
+
+        // Right side: BIG official logo_atelier emblem with rounded gold frame
+        val badgeRect = RectF(748f, 18f, 998f, 238f)
+        val badgeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(6, 14, 28) }
+        c.drawRoundRect(badgeRect, 22f, 22f, badgeBg)
+        val ctx = context
+        val logo = if (ctx != null) runCatching { BitmapFactory.decodeResource(ctx.resources, R.drawable.logo_atelier) }.getOrNull() else null
+        if (logo != null) {
+            val inner = RectF(badgeRect.left + 6f, badgeRect.top + 6f, badgeRect.right - 6f, badgeRect.bottom - 6f)
+            val clipPath = android.graphics.Path().apply { addRoundRect(inner, 18f, 18f, android.graphics.Path.Direction.CW) }
+            c.save()
+            c.clipPath(clipPath)
+            c.drawBitmap(logo, Rect(0, 0, logo.width, logo.height), inner, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            c.restore()
+            logo.recycle()
+        }
+        c.drawRoundRect(badgeRect, 22f, 22f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(255, 200, 56)
+            style = Paint.Style.STROKE
+            strokeWidth = 5f
+        })
         val id = uploadBitmapTexture(bmp)
         bmp.recycle()
         return id

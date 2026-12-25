@@ -1,6 +1,7 @@
 package com.example.game
 
 import com.example.data.BodyStyle
+import com.example.data.EventType
 import com.example.data.GameCatalog
 import com.example.data.OnlineRacer
 import com.example.data.PowerUpType
@@ -393,12 +394,57 @@ class RaceEngine(
                     racers.add(ent)
                 }
             } else {
-                // Quick Race & Career: exactly 10 fixed AI names + diverse cars from ALL 50 models!
-                val aiCount = (config.totalRacersCount.coerceIn(2, 10) - 1)
+                // Quick Race & Career: progressive difficulty scaling by Career Sector (1..50)!
+                val aiCount = (config.totalRacersCount.coerceIn(2, 30) - 1)
                 val fixedNames = RacerNameGenerator.fixedAiNames
-                val seedBase = (config.trackId.ordinal * 7 + (config.eventDef?.id?.hashCode() ?: 3)).let { abs(it) }
+                val careerDef = config.eventDef
+                val sector = careerDef?.chapter ?: 1
+                val sectorProgress = ((sector - 1) / 49f).coerceIn(0f, 1f)
+                val seedBase = (config.trackId.ordinal * 7 + (careerDef?.id?.hashCode() ?: 3)).let { abs(it) }
+                // Sort cars from weakest to strongest so higher sectors genuinely demand faster cars!
+                val sortedCars = GameCatalog.cars.sortedBy { it.baseSpeed + it.baseAccel }
+                val minTierIdx = if (careerDef != null) ((sortedCars.size - 10) * sectorProgress).toInt().coerceIn(0, (sortedCars.size - 6).coerceAtLeast(0)) else 0
+                val strongRivalCount = if (careerDef != null) (2 + (sectorProgress * 7f).toInt()).coerceIn(2, aiCount) else 4
+                val isBossEvent = careerDef?.type == EventType.BOSS
+
                 for (i in 0 until aiCount) {
-                    val model = rivalPool[(seedBase + i * 5) % rivalPool.size]
+                    val isStrongRival = i >= (aiCount - strongRivalCount)
+                    val model = if (careerDef != null) {
+                        val bandStart = if (isStrongRival) (minTierIdx + 3).coerceAtMost(sortedCars.lastIndex) else minTierIdx
+                        val bandSpan = (sortedCars.size - bandStart).coerceAtLeast(1)
+                        sortedCars[(bandStart + ((seedBase + i * 3) % bandSpan)).coerceIn(0, sortedCars.lastIndex)]
+                    } else {
+                        rivalPool[(seedBase + i * 5) % rivalPool.size]
+                    }
+
+                    // In Career, AI speed/accel is anchored to SECTOR power (NOT purely relative to player car!),
+                    // so upgrading your car pays off and higher sectors genuinely require buying faster cars.
+                    val aiMaxSpeed: Float
+                    val aiAccel: Float
+                    val aiSkillVal: Float
+                    val aiPersonalityVal: AiPersonality
+                    if (careerDef != null) {
+                        val modelMaxMs = 29f + (model.baseSpeed * 0.34f)
+                        val modelAccel = 3.9f + (model.baseAccel * 0.048f)
+                        val sectorMult = 0.88f + sectorProgress * 0.28f + (if (isBossEvent && i == aiCount - 1) 0.06f else 0f)
+                        val rankSpread = 0.90f + (i.toFloat() / aiCount.coerceAtLeast(1)) * 0.14f
+                        aiMaxSpeed = (modelMaxMs * sectorMult * rankSpread).coerceIn(28f, 68f)
+                        aiAccel = (modelAccel * sectorMult * rankSpread).coerceIn(3.6f, 11.2f)
+                        aiSkillVal = (0.80f + sectorProgress * 0.26f + (i * 0.012f)).coerceIn(0.78f, 1.12f)
+                        // More aggressive rivals in higher sectors!
+                        aiPersonalityVal = when {
+                            sector >= 25 && isStrongRival && i % 2 == 0 -> AiPersonality.AGRESSIF
+                            sector >= 12 && isStrongRival && i % 3 == 0 -> AiPersonality.AGRESSIF
+                            isBossEvent && i == aiCount - 1 -> AiPersonality.AGRESSIF
+                            else -> AiPersonality.entries[(seedBase + i) % AiPersonality.entries.size]
+                        }
+                    } else {
+                        aiMaxSpeed = player.maxSpeedMs * (0.88f + i * 0.018f)
+                        aiAccel = player.accelRate * (0.90f + i * 0.015f)
+                        aiSkillVal = 0.86f + i * 0.019f
+                        aiPersonalityVal = AiPersonality.entries[(seedBase + i) % AiPersonality.entries.size]
+                    }
+
                     val ent = RacerEntity(
                         id = "ai_$i",
                         name = fixedNames[i % fixedNames.size],
@@ -410,10 +456,10 @@ class RaceEngine(
                         rimHex = model.defaultRim,
                         underglowHex = model.defaultUnderglow,
                         liveryIndex = (i % 3) + 1,
-                        maxSpeedMs = player.maxSpeedMs * (0.88f + i * 0.018f),
-                        accelRate = player.accelRate * (0.90f + i * 0.015f),
-                        gripFactor = 2.65f,
-                        maxIntegrity = 210f
+                        maxSpeedMs = aiMaxSpeed,
+                        accelRate = aiAccel,
+                        gripFactor = 2.65f + (if (careerDef != null) sectorProgress * 0.35f else 0f),
+                        maxIntegrity = 210f + (if (careerDef != null) sectorProgress * 75f else 0f)
                     )
                     val row = (i + 1) / 2
                     val col = when (i % 3) {
@@ -423,11 +469,11 @@ class RaceEngine(
                     }
                     ent.bodyStyle = model.bodyStyle
                     ent.massFactor = massForBodyStyle(model.bodyStyle)
-                    ent.aiPersonality = AiPersonality.entries[(seedBase + i) % AiPersonality.entries.size]
+                    ent.aiPersonality = aiPersonalityVal
                     ent.totalDistance = 11f + row * 8.2f
                     ent.lateral = col
                     ent.aiTargetLane = col
-                    ent.aiSkill = 0.86f + i * 0.019f
+                    ent.aiSkill = aiSkillVal
                     placeOnTrackWorld(ent)
                     racers.add(ent)
                 }
@@ -947,10 +993,10 @@ class RaceEngine(
                 r.worldBankRad = 0f
                 r.lateral = bp.lateralNorm.coerceIn(-1.2f, 1.2f)
 
-                val wallLimB = activeBranch.roadHalfWidth - 1.38f
+                val wallLimB = activeBranch.roadHalfWidth - 1.48f
                 if (abs(bp.lateralMeters) > wallLimB) {
                     val bFrac = (bp.s / activeBranch.totalLength.coerceAtLeast(1f)).coerceIn(0f, 1f)
-                    val openSide = (bFrac < 0.14f || bFrac > 0.86f) &&
+                    val openSide = (bFrac < 0.06f || bFrac > 0.94f) &&
                         ((bp.lateralMeters > 0f && activeBranch.sideSign < 0) || (bp.lateralMeters < 0f && activeBranch.sideSign > 0))
                     if (!openSide) {
                         val sideSign = if (bp.lateralMeters > 0f) 1f else -1f
@@ -1079,11 +1125,11 @@ class RaceEngine(
 
                 // Outer wall / cliff ravine checks (only while still on main track!)
                 if (r.activeBranchId < 0) {
-                    val hasEntryHere = inShortcutOpening && track.branches.any { it.sideSign == sideInt && abs(proj.s - it.entryS) < 110f }
+                    val hasEntryHere = inShortcutOpening && track.branches.any { it.sideSign == sideInt && abs(proj.s - it.entryS) < 62f }
                     val wallLimitMeters = when {
                         inRavineOpening -> Float.MAX_VALUE
-                        hasEntryHere -> effHalfW + 5.2f
-                        else -> effHalfW - 1.45f
+                        hasEntryHere -> effHalfW + 1.6f
+                        else -> effHalfW - 1.50f
                     }
                     if (inRavineOpening && abs(proj.lateralMeters) > effHalfW + 1.4f) {
                         r.worldY = proj.sample.pos.y - 6.0f
@@ -1130,7 +1176,8 @@ class RaceEngine(
                                 applyDamage(r, if (hardImpact) 6f else 2.2f, pushLateral = 0f, isWall = true)
                                 r.lastHitCooldown = 0.62f
                                 if (r.isPlayer) {
-                                    shakeIntensity = maxOf(shakeIntensity, if (hardImpact) 0.42f else 0.16f)
+                                    shakeIntensity = maxOf(shakeIntensity, if (hardImpact) 0.48f else 0.20f)
+                                    emitHaptic(if (hardImpact) HapticKind.HIT else HapticKind.COLLISION)
                                     audio.playImpact(heavy = hardImpact)
                                 }
                             } else {
@@ -1170,9 +1217,9 @@ class RaceEngine(
                 }
             }
 
-            // FAIR weapon pickups: BOTH player AND AI rivals must drive through glowing pods (vanish on touch, respawn later)!
+            // FAIR weapon pickups: BOTH player AND AI rivals must drive through glowing pods (disabled on "Sans pouvoirs" events!)
             val targetBag = if (r.isPlayer) slots else r.aiSlots
-            if (targetBag.size < 3 && !r.finished && !r.isRemoteOnline && r.activeBranchId < 0) {
+            if (config.eventDef?.noPowerUps != true && targetBag.size < 3 && !r.finished && !r.isRemoteOnline && r.activeBranchId < 0) {
                 for (sp in track.powerUpSpawns) {
                     if (spawnCooldowns.containsKey(sp.id)) continue
                     if (abs(dMod - sp.s) < 6.8f && abs(r.lateral - sp.lane) < 0.34f) {
@@ -2427,26 +2474,26 @@ class RaceEngine(
             4, 5 -> 0.36f
             else -> 0.22f
         }
-        // Challenging economy: every new car requires real racing effort & podium finishes
+        // Balanced rewarding economy: ~20 wins lets the player purchase their 2nd car (12,000 CR) without endless grinding
         val baseCredits = when {
             ev != null -> ev.rewardCredits
-            config.onlineRoomId != null && !config.isFriendlyRace -> 220
-            config.isFriendlyRace -> 50
-            else -> 35
+            config.onlineRoomId != null && !config.isFriendlyRace -> 780
+            config.isFriendlyRace -> 240
+            else -> 580
         }
         val baseFans = when {
             ev != null -> ev.rewardFans
-            config.onlineRoomId != null && !config.isFriendlyRace -> 240
-            config.isFriendlyRace -> 50
-            else -> 40
+            config.onlineRoomId != null && !config.isFriendlyRace -> 260
+            config.isFriendlyRace -> 65
+            else -> 65
         }
         val baseXp = when {
             ev != null -> ev.rewardXp
-            config.onlineRoomId != null && !config.isFriendlyRace -> 180
-            config.isFriendlyRace -> 55
-            else -> 42
+            config.onlineRoomId != null && !config.isFriendlyRace -> 210
+            config.isFriendlyRace -> 70
+            else -> 75
         }
-        val tdBonus = if (isQuickRace) takedowns * 5 else takedowns * 10
+        val tdBonus = if (isQuickRace) takedowns * 40 else takedowns * 65
         return RaceOutcome(
             position = pos,
             totalRacers = racers.size,

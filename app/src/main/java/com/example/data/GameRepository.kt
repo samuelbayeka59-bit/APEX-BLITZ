@@ -11,8 +11,15 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
@@ -35,6 +42,8 @@ class GameRepository(
     private val nexusDb: FirebaseFirestore? = null,
     private val auth: FirebaseAuth = Firebase.auth
 ) {
+    private val bgSyncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     constructor(context: Context) : this(
         db = FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
@@ -54,6 +63,7 @@ class GameRepository(
     private fun leaderboardCol() = gameDoc().collection("leaderboard")
     private fun friendCodesCol() = gameDoc().collection("friendCodes")
     private fun invitesCol() = gameDoc().collection("friendInvites")
+    private fun announcementsCol() = gameDoc().collection("announcements")
     private fun friendsCol(userId: String) = playersCol().document(userId).collection("friends")
 
     private fun requireUserId(): String =
@@ -301,10 +311,13 @@ class GameRepository(
             val uid = requireUserId()
             check(uid == userId) { "Session Compte Nexus modifiée." }
 
-            // 1. Check BOTH the shared Nexus database (users/{uid}) and Apex Blitz mirror
-            val sharedDoc = fetchSharedNexusDoc(uid)
+            // 1. Check BOTH the shared Nexus database (users/{uid}) and Apex Blitz mirror IN PARALLEL for instant login!
             val ref = nexusRef(uid)
-            val localSnap = ref.get().await()
+            val (sharedDoc, localSnap) = coroutineScope {
+                val sharedDeferred = async { fetchSharedNexusDoc(uid) }
+                val localDeferred = async { ref.get().await() }
+                sharedDeferred.await() to localDeferred.await()
+            }
 
             if (sharedDoc == null && !localSnap.exists()) {
                 return NexusAuthCheckResult.AccountNotFound
@@ -352,6 +365,7 @@ class GameRepository(
                 linkedGames = updatedGames
             )
 
+            // Sync mirror & shared DB in the background so returning players enter the game immediately!
             if (!localSnap.exists()) {
                 ref.set(
                     mapOf(
@@ -363,29 +377,33 @@ class GameRepository(
                         "linkedGames" to updatedGames,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
-                    )
+                    ),
+                    SetOptions.merge()
                 ).await()
             } else if (updatedGames.size != localAccount?.linkedGames?.size) {
-                ref.update(
-                    mapOf(
-                        "linkedGames" to updatedGames,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+                bgSyncScope.launch {
+                    runCatching {
+                        ref.set(
+                            mapOf("linkedGames" to updatedGames, "updatedAt" to FieldValue.serverTimestamp()),
+                            SetOptions.merge()
+                        ).await()
+                    }
+                }
             }
 
-            // Initialize strictly isolated Apex Blitz save & AB-... ID
-            ensurePlayerInitialized(uid, linkedAccount).getOrThrow()
-
-            // Best-effort link under users/{uid}/games/apex_blitz on the shared Nexus DB
-            tryLinkSharedNexusGame(
-                uid = uid,
-                nexusId = resolvedNexusId,
-                gamePlayerId = gamePlayerId,
-                displayName = resolvedName,
-                email = resolvedEmail,
-                createUserDocIfMissing = false
-            )
+            bgSyncScope.launch {
+                runCatching { ensurePlayerInitialized(uid, linkedAccount) }
+                runCatching {
+                    tryLinkSharedNexusGame(
+                        uid = uid,
+                        nexusId = resolvedNexusId,
+                        gamePlayerId = gamePlayerId,
+                        displayName = resolvedName,
+                        email = resolvedEmail,
+                        createUserDocIfMissing = false
+                    )
+                }
+            }
 
             NexusAuthCheckResult.Success(linkedAccount)
         } catch (e: CancellationException) {
@@ -499,110 +517,65 @@ class GameRepository(
             val uid = requireUserId()
             check(uid == userId)
 
-            // 1. Global uniqueness check across public leaderboard AND shared Nexus users (case-insensitive)
-            val lbAll = try {
-                leaderboardCol().whereEqualTo("visibility", "public").get().await()
+            val playerRef = playersCol().document(uid)
+            val nexusDocRef = nexusRef(uid)
+            val lbRef = leaderboardCol().document(uid)
+
+            // Fast targeted uniqueness check (no full collection scan blocking the UI!)
+            val lbMatch = try {
+                leaderboardCol().whereEqualTo("displayName", safeName).limit(2).get().await()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 null
             }
-            val takenInLeaderboard = lbAll?.documents?.any { doc ->
-                doc.id != uid && doc.getString("displayName")?.trim()?.lowercase(Locale.ROOT) == targetLower
-            } == true
-            if (takenInLeaderboard) {
+            if (lbMatch?.documents?.any { it.id != uid } == true) {
                 return Result.failure(IllegalStateException("Ce pseudo est déjà pris, réessayez."))
             }
 
-            val sharedTaken = try {
-                val allUsers = nexusDb?.collection("users")?.get()?.await()
-                allUsers?.documents?.any { doc ->
-                    if (doc.id == uid) return@any false
-                    listOf("displayName", "pseudo", "username", "name").any { key ->
-                        doc.getString(key)?.trim()?.lowercase(Locale.ROOT) == targetLower
-                    }
-                } == true
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                false
-            }
-            if (sharedTaken) {
-                return Result.failure(IllegalStateException("Ce pseudo est déjà pris, réessayez."))
-            }
-
-            val playerRef = playersCol().document(uid)
-            val nexusDocRef = nexusRef(uid)
-            val lbRef = leaderboardCol().document(uid)
-
-            val nexusSnap = nexusDocRef.get().await()
-            val playerSnap = playerRef.get().await()
-            val lbSnap = lbRef.get().await()
-
-            val batch = db.batch()
-            var hasWrites = false
+            // Single fast atomic merge batch — no extra sequential .get() round-trips!
             val updates = mapOf(
                 "displayName" to safeName,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            if (nexusSnap.exists()) {
-                batch.update(nexusDocRef, updates)
-                hasWrites = true
-            }
-            if (playerSnap.exists()) {
-                batch.update(playerRef, updates)
-                hasWrites = true
-            }
-            if (lbSnap.exists()) {
-                batch.update(lbRef, updates)
-                hasWrites = true
-            }
-            if (hasWrites) {
-                batch.commit().await()
-            } else {
-                ensurePlayerInitialized(uid)
-                val retryBatch = db.batch()
-                retryBatch.update(playerRef, updates)
-                retryBatch.update(nexusDocRef, updates)
-                retryBatch.commit().await()
-            }
+            val batch = db.batch()
+            batch.set(playerRef, updates, SetOptions.merge())
+            batch.set(nexusDocRef, updates, SetOptions.merge())
+            batch.set(lbRef, updates + ("visibility" to "public"), SetOptions.merge())
+            batch.commit().await()
 
-            // Keep own friendCodes ownerName in sync (allowed by firestore.rules)
-            try {
-                val myCodes = friendCodesCol().whereEqualTo("ownerUid", uid).get().await()
-                if (!myCodes.isEmpty) {
-                    val codeBatch = db.batch()
-                    for (doc in myCodes.documents) {
-                        codeBatch.update(
-                            doc.reference,
-                            mapOf("ownerName" to safeName, "updatedAt" to FieldValue.serverTimestamp())
-                        )
-                    }
-                    codeBatch.commit().await()
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                android.util.Log.w("NexusSync", "Sync ownerName friendCodes ignorée : ${e.message}")
-            }
-
-            // Cross-game shared Nexus database sync across ALL common field keys so every linked game updates immediately!
-            sharedUsersRef(uid)?.let { sharedRef ->
+            // Sync friend codes & cross-game shared Nexus database asynchronously in the background
+            bgSyncScope.launch {
                 try {
-                    sharedRef.set(
-                        mapOf(
-                            "displayName" to safeName,
-                            "pseudo" to safeName,
-                            "username" to safeName,
-                            "name" to safeName,
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        ),
-                        SetOptions.merge()
-                    ).await()
-                } catch (e: CancellationException) {
-                    throw e
+                    val myCodes = friendCodesCol().whereEqualTo("ownerUid", uid).get().await()
+                    if (!myCodes.isEmpty) {
+                        val codeBatch = db.batch()
+                        for (doc in myCodes.documents) {
+                            codeBatch.update(
+                                doc.reference,
+                                mapOf("ownerName" to safeName, "updatedAt" to FieldValue.serverTimestamp())
+                            )
+                        }
+                        codeBatch.commit().await()
+                    }
                 } catch (e: Exception) {
-                    android.util.Log.w("NexusSync", "Sync pseudo sur la base partagée ignorée : ${e.message}")
+                    android.util.Log.w("NexusSync", "Sync ownerName friendCodes ignorée : ${e.message}")
+                }
+                sharedUsersRef(uid)?.let { sharedRef ->
+                    try {
+                        sharedRef.set(
+                            mapOf(
+                                "displayName" to safeName,
+                                "pseudo" to safeName,
+                                "username" to safeName,
+                                "name" to safeName,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            ),
+                            SetOptions.merge()
+                        ).await()
+                    } catch (e: Exception) {
+                        android.util.Log.w("NexusSync", "Sync pseudo sur la base partagée ignorée : ${e.message}")
+                    }
                 }
             }
             Result.success(Unit)
@@ -812,9 +785,11 @@ class GameRepository(
 
             val batch = db.batch()
             val playerRef = playersCol().document(uid)
-            batch.update(
+            // Use SetOptions.merge() everywhere so a missing doc (e.g. leaderboard) NEVER aborts saving careerResults!
+            batch.set(
                 playerRef,
                 mapOf(
+                    "userId" to uid,
                     "credits" to newCredits,
                     "fans" to newFans,
                     "xp" to newXp,
@@ -822,12 +797,14 @@ class GameRepository(
                     "wins" to newWins,
                     "racesPlayed" to newRaces,
                     "updatedAt" to FieldValue.serverTimestamp()
-                )
+                ),
+                SetOptions.merge()
             )
             val lbRef = leaderboardCol().document(uid)
-            batch.update(
+            batch.set(
                 lbRef,
                 mapOf(
+                    "userId" to uid,
                     "displayName" to sanitizeName(profile.displayName),
                     "fans" to newFans,
                     "wins" to newWins,
@@ -835,42 +812,50 @@ class GameRepository(
                     "carName" to outcome.config.carSpec.name,
                     "visibility" to "public",
                     "updatedAt" to FieldValue.serverTimestamp()
-                )
+                ),
+                SetOptions.merge()
             )
 
             val eventDef = outcome.config.eventDef
-            if (eventDef != null) {
+            if (eventDef != null && !outcome.forfeitedOffline) {
                 val resRef = playerRef.collection("careerResults").document(eventDef.id)
                 val existing = resRef.get().await()
-                val starsEarned = eventDef.evaluateStars(outcome).coerceIn(1L, 3L)
-                val safeTime = outcome.raceTimeMs.coerceIn(1000L, 3_600_000L)
-                val safePos = outcome.position.coerceIn(1, 10).toLong()
-                if (!existing.exists()) {
-                    batch.set(
-                        resRef,
-                        mapOf(
-                            "userId" to uid,
-                            "eventId" to eventDef.id,
-                            "bestPosition" to safePos,
-                            "bestTimeMs" to safeTime,
-                            "stars" to starsEarned,
-                            "createdAt" to FieldValue.serverTimestamp(),
-                            "updatedAt" to FieldValue.serverTimestamp()
+                val starsEarned = eventDef.evaluateStars(outcome).coerceIn(0L, 3L)
+                // Firestore rules require stars >= 1 on careerResults — skip writing when mustFinishFirst failed!
+                if (starsEarned >= 1L) {
+                    val safeTime = outcome.raceTimeMs.coerceIn(1000L, 3_600_000L)
+                    val safePos = outcome.position.coerceIn(1, 30).toLong()
+                    if (!existing.exists()) {
+                        batch.set(
+                            resRef,
+                            mapOf(
+                                "userId" to uid,
+                                "eventId" to eventDef.id,
+                                "bestPosition" to safePos,
+                                "bestTimeMs" to safeTime,
+                                "stars" to starsEarned,
+                                "createdAt" to FieldValue.serverTimestamp(),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            ),
+                            SetOptions.merge()
                         )
-                    )
-                } else {
-                    val prevPos = existing.getLong("bestPosition") ?: 8L
-                    val prevTime = existing.getLong("bestTimeMs") ?: safeTime
-                    val prevStars = existing.getLong("stars") ?: 1L
-                    batch.update(
-                        resRef,
-                        mapOf(
-                            "bestPosition" to minOf(prevPos, safePos),
-                            "bestTimeMs" to minOf(prevTime, safeTime),
-                            "stars" to maxOf(prevStars, starsEarned),
-                            "updatedAt" to FieldValue.serverTimestamp()
+                    } else {
+                        val prevPos = existing.getLong("bestPosition") ?: 30L
+                        val prevTime = existing.getLong("bestTimeMs") ?: safeTime
+                        val prevStars = existing.getLong("stars") ?: 1L
+                        batch.set(
+                            resRef,
+                            mapOf(
+                                "userId" to uid,
+                                "eventId" to eventDef.id,
+                                "bestPosition" to minOf(prevPos, safePos),
+                                "bestTimeMs" to minOf(prevTime, safeTime),
+                                "stars" to maxOf(prevStars, starsEarned),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            ),
+                            SetOptions.merge()
                         )
-                    )
+                    }
                 }
             }
             batch.commit().await()
@@ -1329,34 +1314,33 @@ class GameRepository(
         return try {
             val uid = requireUserId()
             check(uid == userId)
-            val existingSnap = friendCodesCol().whereEqualTo("ownerUid", uid).limit(1).get().await()
             val safeName = sanitizeName(displayName)
             val safeGameId = gamePlayerId.ifBlank { generateTaggedId("AB", uid) }.take(40)
             val safeCar = carName.ifBlank { "APEX GT-R" }.take(40)
-            val existingDoc = existingSnap.documents.firstOrNull()
-            if (existingDoc != null) {
-                val existingCode = existingDoc.getString("code") ?: existingDoc.id
-                existingDoc.reference.update(
-                    mapOf(
-                        "ownerName" to safeName,
-                        "carName" to safeCar,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-                return Result.success(existingCode)
-            }
+            // ALWAYS generate a fresh unique code valid for 5 minutes and retire any previous codes owned by uid!
+            val existingSnap = friendCodesCol().whereEqualTo("ownerUid", uid).get().await()
             val code = buildUniqueFriendCode()
-            friendCodesCol().document(code).set(
+            val expiresAtMs = System.currentTimeMillis() + 5L * 60_000L
+            val batch = db.batch()
+            for (oldDoc in existingSnap.documents) {
+                if (oldDoc.id != code) {
+                    batch.delete(oldDoc.reference)
+                }
+            }
+            batch.set(
+                friendCodesCol().document(code),
                 mapOf(
                     "code" to code,
                     "ownerUid" to uid,
                     "ownerName" to safeName,
                     "gamePlayerId" to safeGameId,
                     "carName" to safeCar,
+                    "expiresAtMs" to expiresAtMs,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            )
+            batch.commit().await()
             Result.success(code)
         } catch (e: CancellationException) {
             throw e
@@ -1383,6 +1367,9 @@ class GameRepository(
             val codeDoc = snap.toObject(FriendCode::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 ?: throw IllegalStateException("Code ami illisible.")
             require(codeDoc.ownerUid != uid) { "Vous ne pouvez pas ajouter votre propre code." }
+            if (codeDoc.expiresAtMs > 0L && System.currentTimeMillis() > codeDoc.expiresAtMs) {
+                return Result.failure(IllegalStateException("Ce code ami a expiré (5 min). Demandez un nouveau code."))
+            }
 
             val safeMyName = sanitizeName(displayName)
             val safeMyCar = carName.ifBlank { "APEX GT-R" }.take(40)
@@ -1544,6 +1531,95 @@ class GameRepository(
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
+        }
+    }
+
+    // --- IN-RACE EMOTES / STICKERS (WORLD & FRIENDLY ONLINE MODES) ---
+
+    fun observeRoomEmotes(roomId: String, userId: String): Flow<List<RoomEmote>> = flow {
+        val path = "games/$gameSlug/onlineRooms/$roomId/emotes"
+        emitAll(
+            roomsCol().document(roomId).collection("emotes")
+                .whereArrayContains("memberUids", userId)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(RoomEmote::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                        .take(5)
+                }
+                .catch { error ->
+                    logStreamError(error, OperationType.LIST, path, userId)
+                    emit(emptyList())
+                }
+        )
+    }
+
+    suspend fun sendRoomEmote(
+        userId: String,
+        roomId: String,
+        memberUids: List<String>,
+        senderName: String,
+        stickerId: Int
+    ): Result<Unit> {
+        val emoteId = "em_" + UUID.randomUUID().toString().replace("-", "").take(12)
+        val path = "games/$gameSlug/onlineRooms/$roomId/emotes/$emoteId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            val members = (memberUids + uid).distinct().take(10)
+            roomsCol().document(roomId).collection("emotes").document(emoteId).set(
+                mapOf(
+                    "senderUid" to uid,
+                    "senderName" to sanitizeName(senderName),
+                    "roomId" to roomId,
+                    "stickerId" to stickerId.coerceIn(0, 9).toLong(),
+                    "memberUids" to members,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    // --- GLOBAL BROADCAST ANNOUNCEMENTS (Firebase Console -> games/apex_blitz/announcements) ---
+
+    fun observeGlobalAnnouncements(userId: String): Flow<List<GlobalAnnouncement>> = flow {
+        val path = "games/$gameSlug/announcements"
+        emitAll(
+            announcementsCol()
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(GlobalAnnouncement::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .filter { it.active && it.body.isNotBlank() }
+                        .sortedByDescending { it.updatedAt?.seconds ?: 0L }
+                        .take(3)
+                }
+                .catch { error ->
+                    logStreamError(error, OperationType.LIST, path, userId)
+                    emit(emptyList())
+                }
+        )
+    }
+
+    /** Verifies real end-to-end Internet reachability via a Firebase server round-trip (no cached read). */
+    suspend fun verifyFirebaseOnline(userId: String): Boolean {
+        return try {
+            val ref = if (userId.isNotBlank()) playersCol().document(userId) else announcementsCol().document("ping")
+            ref.get(Source.SERVER).await()
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseFirestoreException) {
+            // If server responds with PERMISSION_DENIED or NOT_FOUND, we ARE genuinely online!
+            e.code != FirebaseFirestoreException.Code.UNAVAILABLE &&
+                e.code != FirebaseFirestoreException.Code.DEADLINE_EXCEEDED
+        } catch (_: Exception) {
+            false
         }
     }
 

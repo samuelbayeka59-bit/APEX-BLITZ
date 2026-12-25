@@ -107,6 +107,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.ControlMode
+import com.example.data.GameCatalog
 import com.example.data.RaceConfig
 import com.example.data.UiState
 import com.example.game.Race3DRenderer
@@ -181,6 +182,26 @@ fun RaceScreen(
     var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
     var quitBannerText by remember { mutableStateOf<String?>(null) }
     val seenQuitUids = remember(config.raceSessionId) { HashSet<String>() }
+    val roomEmotes by viewModel.activeRoomEmotes.collectAsStateWithLifecycle()
+    val seenEmoteIds = remember(config.raceSessionId) { HashSet<String>() }
+    var activeEmoteBanner by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showStickerDrawer by remember { mutableStateOf(false) }
+
+    LaunchedEffect(roomEmotes) {
+        if (config.onlineRoomId == null) return@LaunchedEffect
+        val latest = roomEmotes.firstOrNull() ?: return@LaunchedEffect
+        if (latest.id.isNotBlank() && seenEmoteIds.add(latest.id)) {
+            val sIdx = latest.stickerId.toInt().coerceIn(0, GameCatalog.stickers.lastIndex)
+            val (emoji, label) = GameCatalog.stickers[sIdx]
+            activeEmoteBanner = emoji to "${latest.senderName} • $label"
+        }
+    }
+    LaunchedEffect(activeEmoteBanner) {
+        if (activeEmoteBanner != null) {
+            delay(3500L)
+            activeEmoteBanner = null
+        }
+    }
 
     // Enforce strict 60-second offline lockout for Career & Online modes:
     // ONLY the player's car locks/stops; ALL rivals keep advancing on track!
@@ -287,6 +308,9 @@ fun RaceScreen(
                     finishTimeMs = p.finishTimeMs
                 )
             }
+            if (config.requiresInternet && !hud.finished && (teleTimer % 990L < 33L)) {
+                viewModel.networkMonitor.checkCurrentlyOnline()
+            }
             delay(33L)
             teleTimer += 33L
         }
@@ -297,7 +321,13 @@ fun RaceScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> glViewRef?.onResume()
+                Lifecycle.Event.ON_RESUME -> {
+                    val onlineNow = viewModel.networkMonitor.checkCurrentlyOnline()
+                    if (config.requiresInternet && !onlineNow && !engine.player.finished) {
+                        engine.isPlayerLockedOffline = true
+                    }
+                    glViewRef?.onResume()
+                }
                 Lifecycle.Event.ON_PAUSE -> glViewRef?.onPause()
                 else -> Unit
             }
@@ -646,8 +676,10 @@ fun RaceScreen(
                                 )
                             }
                         }
-                        // Context badges: tunnel/bridge, online pack size
+                        // Context badges: car class, tunnel/bridge, online pack size
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val myClass = remember(config.carSpec) { GameCatalog.carClass(config.carSpec) }
+                            MiniBadge(myClass.label.uppercase(), Color(myClass.hexColor))
                             if (config.onlineRoomId != null) {
                                 MiniBadge(
                                     if (config.isFriendlyRace) "AMICAL • ${hud.totalRacers}"
@@ -734,6 +766,70 @@ fun RaceScreen(
                             .padding(horizontal = 16.dp, vertical = 6.dp)
                     ) {
                         Text(hud.fanPopup ?: "", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                    }
+                }
+                if (config.onlineRoomId != null && !hud.finished) {
+                    Spacer(Modifier.height(4.dp))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(50.dp))
+                                .background(ObsidianBg.copy(alpha = 0.78f))
+                                .border(1.dp, if (showStickerDrawer) NitroAmber else NeonCyan.copy(alpha = 0.72f), RoundedCornerShape(50.dp))
+                                .clickable { showStickerDrawer = !showStickerDrawer }
+                                .padding(horizontal = 14.dp)
+                                .testTag("online_sticker_toggle"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (showStickerDrawer) "✕ STICKERS" else "😂 STICKERS",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = Color.White
+                            )
+                        }
+                        if (showStickerDrawer) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(ObsidianBg.copy(alpha = 0.90f))
+                                    .border(1.dp, NeonCyan.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                GameCatalog.stickers.forEachIndexed { idx, (emoji, _) ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                viewModel.sendRoomSticker(config.onlineRoomId, config.onlineMemberUids, idx)
+                                                showStickerDrawer = false
+                                            }
+                                            .testTag("sticker_btn_$idx"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(text = emoji, fontSize = 20.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (activeEmoteBanner != null && !hud.finished) {
+                    Spacer(Modifier.height(6.dp))
+                    val (emoji, text) = activeEmoteBanner!!
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50.dp))
+                            .background(Color(0xE80C1B33))
+                            .border(1.5.dp, NeonCyan, RoundedCornerShape(50.dp))
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(emoji, fontSize = 22.sp)
+                        Text(text, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold), color = Color.White)
                     }
                 }
                 if (quitBannerText != null && !hud.finished) {

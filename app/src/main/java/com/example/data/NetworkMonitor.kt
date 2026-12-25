@@ -61,10 +61,22 @@ class NetworkMonitor(context: Context) {
         }
     }
 
+    private var lastServerVerifiedFailMs = 0L
+
+    fun markServerReachability(reachable: Boolean) {
+        if (reachable) {
+            lastServerVerifiedFailMs = 0L
+            _isOnline.value = true
+        } else {
+            lastServerVerifiedFailMs = System.currentTimeMillis()
+            _isOnline.value = false
+        }
+    }
+
     fun refresh(): Boolean {
         val status = checkCurrentlyOnline()
-        _isOnline.value = status
-        return status
+        _isOnline.value = status && (System.currentTimeMillis() - lastServerVerifiedFailMs > 4000L)
+        return _isOnline.value
     }
 
     fun release() {

@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.CarSpec
+import com.example.data.CareerMode
 import com.example.data.CareerResult
 import com.example.data.ControlMode
 import com.example.data.FriendCode
@@ -11,6 +12,7 @@ import com.example.data.FriendEntry
 import com.example.data.FriendInvite
 import com.example.data.GameCatalog
 import com.example.data.GameRepository
+import com.example.data.GlobalAnnouncement
 import com.example.data.LeaderboardEntry
 import com.example.data.MatchmakingSeat
 import com.example.data.NetworkMonitor
@@ -22,10 +24,14 @@ import com.example.data.PlayerProfile
 import com.example.data.RaceConfig
 import com.example.data.RaceOutcome
 import com.example.data.RacerNameGenerator
+import com.example.data.RoomEmote
 import com.example.data.TimeOfDayWeather
 import com.example.data.TrackId
 import com.example.data.UiState
 import com.example.game.AudioEngine
+import com.example.util.AppLanguage
+import com.example.util.AppLocale
+import com.example.util.NotificationHelper
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -34,6 +40,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -112,13 +119,37 @@ class AppViewModel(
 
     private var matchmakingJob: kotlinx.coroutines.Job? = null
 
+    private val _languageCode = MutableStateFlow(
+        networkMonitor.appContextOrNull?.let { AppLocale.getSavedLanguageCode(it) } ?: AppLocale.detectDeviceLanguageCode()
+    )
+    val languageCode: StateFlow<String> = _languageCode.asStateFlow()
+
+    val currentLanguage: StateFlow<AppLanguage> = _languageCode
+        .map { AppLocale.byCode(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AppLocale.byCode(_languageCode.value))
+
+    fun setLanguage(code: String) {
+        _languageCode.value = code
+        networkMonitor.appContextOrNull?.let { AppLocale.saveLanguageCode(it, code) }
+        audioEngine.playUiClick()
+    }
+
+    // Optimistic local overrides so career unlocks & nickname edits appear INSTANTLY before Firestore snapshot round-trips
+    private val _localCareerResults = MutableStateFlow<Map<String, CareerResult>>(emptyMap())
+    private val _optimisticDisplayName = MutableStateFlow<String?>(null)
+
     val nexusAccountState: StateFlow<UiState<NexusAccount?>> = repository.observeNexusAccount(currentUserId)
         .map<NexusAccount?, UiState<NexusAccount?>> { UiState.Success(it) }
         .catch { error -> unwrapOrRethrow(error, "observeNexusAccount") { emit(UiState.Error(it)) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
-    val profileState: StateFlow<UiState<PlayerProfile?>> = repository.observeProfile(currentUserId)
-        .map<PlayerProfile?, UiState<PlayerProfile?>> { UiState.Success(it) }
+    val profileState: StateFlow<UiState<PlayerProfile?>> = combine(
+        repository.observeProfile(currentUserId),
+        _optimisticDisplayName
+    ) { remote, optName ->
+        val merged = if (remote != null && !optName.isNullOrBlank()) remote.copy(displayName = optName) else remote
+        UiState.Success(merged) as UiState<PlayerProfile?>
+    }
         .catch { error -> unwrapOrRethrow(error, "observeProfile") { emit(UiState.Error(it)) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
@@ -127,8 +158,19 @@ class AppViewModel(
         .catch { error -> unwrapOrRethrow(error, "observeOwnedCars") { emit(UiState.Error(it)) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
-    val careerResultsState: StateFlow<UiState<List<CareerResult>>> = repository.observeCareerResults(currentUserId)
-        .map<List<CareerResult>, UiState<List<CareerResult>>> { UiState.Success(it) }
+    val careerResultsState: StateFlow<UiState<List<CareerResult>>> = combine(
+        repository.observeCareerResults(currentUserId),
+        _localCareerResults
+    ) { remoteList, localMap ->
+        val merged = remoteList.associateBy { it.eventId }.toMutableMap()
+        for ((evId, localRes) in localMap) {
+            val prev = merged[evId]
+            if (prev == null || localRes.stars > prev.stars || localRes.bestPosition < prev.bestPosition) {
+                merged[evId] = localRes
+            }
+        }
+        UiState.Success(merged.values.toList()) as UiState<List<CareerResult>>
+    }
         .catch { error -> unwrapOrRethrow(error, "observeCareerResults") { emit(UiState.Error(it)) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
@@ -175,14 +217,73 @@ class AppViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Success(emptyList()))
 
+    // Live in-race stickers / emotes across ALL online modes (world + friendly)
+    val activeRoomEmotes: StateFlow<List<RoomEmote>> = _activeRoomId
+        .flatMapLatest { roomId ->
+            if (roomId.isNullOrBlank()) flowOf(emptyList())
+            else repository.observeRoomEmotes(roomId, currentUserId)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
     // Live friend online presence map (friendUid -> isOnline)
     private val _friendPresence = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     val friendPresence: StateFlow<Map<String, Boolean>> = _friendPresence.asStateFlow()
+
+    fun verifyFirebaseConnection() {
+        viewModelScope.launch {
+            if (!networkMonitor.checkCurrentlyOnline()) {
+                networkMonitor.markServerReachability(false)
+                return@launch
+            }
+            val reachable = repository.verifyFirebaseOnline(currentUserId)
+            networkMonitor.markServerReachability(reachable)
+            if (reachable) {
+                networkMonitor.appContextOrNull?.let { ctx ->
+                    NotificationHelper.flushPendingNotifications(ctx)
+                }
+            }
+        }
+    }
+
+    fun sendRoomSticker(roomId: String, memberUids: List<String>, stickerId: Int) {
+        val profile = currentProfile()
+        viewModelScope.launch {
+            repository.sendRoomEmote(
+                userId = currentUserId,
+                roomId = roomId,
+                memberUids = memberUids,
+                senderName = profile.displayName,
+                stickerId = stickerId
+            ).onFailure {
+                _statusMessage.value = "Envoi du sticker impossible."
+            }
+        }
+    }
 
     init {
         viewModelScope.launch {
             repository.ensurePlayerInitialized(currentUserId)
                 .onFailure { _statusMessage.value = "Synchronisation profil indisponible." }
+            verifyFirebaseConnection()
+        }
+        // Listen for global broadcast announcements authored in Firebase Console (games/apex_blitz/announcements)
+        viewModelScope.launch {
+            repository.observeGlobalAnnouncements(currentUserId).collect { list ->
+                val latest = list.firstOrNull() ?: return@collect
+                val keyToken = "${latest.id}_${latest.version}_${latest.updatedAt?.seconds ?: 0L}"
+                val lastSeen = prefs?.getString("last_broadcast_key", null)
+                if (keyToken != lastSeen && latest.body.isNotBlank()) {
+                    prefs?.edit()?.putString("last_broadcast_key", keyToken)?.apply()
+                    networkMonitor.appContextOrNull?.let { ctx ->
+                        NotificationHelper.showBroadcastNotification(
+                            context = ctx,
+                            title = latest.title,
+                            body = latest.body,
+                            notifId = 8800 + (kotlin.math.abs(latest.id.hashCode()) % 50)
+                        )
+                    }
+                }
+            }
         }
         // Periodic online presence heartbeat + friend online status refresh
         viewModelScope.launch {
@@ -196,6 +297,18 @@ class AppViewModel(
                     }
                 }
                 kotlinx.coroutines.delay(20_000L)
+            }
+        }
+        // Flush any offline-queued notifications immediately when internet returns
+        viewModelScope.launch {
+            var wasOnline = networkMonitor.isOnline.value
+            networkMonitor.isOnline.collect { online ->
+                if (online && !wasOnline) {
+                    networkMonitor.appContextOrNull?.let { ctx ->
+                        NotificationHelper.flushPendingNotifications(ctx)
+                    }
+                }
+                wasOnline = online
             }
         }
         audioEngine.startMenuMusic()
@@ -326,10 +439,17 @@ class AppViewModel(
     private var nextRaceSessionId = 1L
 
     fun isCareerEventUnlocked(eventId: String, resultsMap: Map<String, CareerResult>): Boolean {
-        val idx = GameCatalog.careerEvents.indexOfFirst { it.id == eventId }
+        val target = GameCatalog.careerEvents.firstOrNull { it.id == eventId } ?: return false
+        val modeEvents = GameCatalog.careerEvents.filter { it.mode == target.mode }
+        val idx = modeEvents.indexOfFirst { it.id == eventId }
         if (idx <= 0) return idx == 0
-        val prevId = GameCatalog.careerEvents[idx - 1].id
-        return (resultsMap[prevId]?.stars ?: 0L) >= 1L
+        val prevEvent = modeEvents[idx - 1]
+        val prevRes = resultsMap[prevEvent.id] ?: return false
+        return if (prevEvent.mustFinishFirst) {
+            prevRes.bestPosition == 1L && prevRes.stars >= 1L
+        } else {
+            prevRes.stars >= 1L
+        }
     }
 
     fun launchQuickRace(trackId: TrackId = TrackId.NEON_BAY, weather: TimeOfDayWeather = TimeOfDayWeather.AUTO) {
@@ -381,6 +501,7 @@ class AppViewModel(
             ownedCar = owned,
             eventDef = event,
             playerName = profile.displayName,
+            totalRacersCount = event.totalRacers,
             weatherOverride = TimeOfDayWeather.AUTO,
             requiresInternet = true,
             raceSessionId = nextRaceSessionId++
@@ -433,6 +554,24 @@ class AppViewModel(
     fun submitRaceOutcome(outcome: RaceOutcome) {
         currentRaceFinished = true
         val profile = currentProfile()
+        val evDef = outcome.config.eventDef
+        if (evDef != null && !outcome.forfeitedOffline) {
+            val starsEarned = evDef.evaluateStars(outcome).coerceIn(0L, 3L)
+            val prev = _localCareerResults.value[evDef.id]
+            val bestPos = if (prev != null) minOf(prev.bestPosition, outcome.position.toLong()) else outcome.position.toLong()
+            val bestStars = if (prev != null) maxOf(prev.stars, starsEarned) else starsEarned
+            val bestTime = if (prev != null && prev.bestTimeMs > 0L) minOf(prev.bestTimeMs, outcome.raceTimeMs) else outcome.raceTimeMs
+            _localCareerResults.value = _localCareerResults.value + (
+                evDef.id to CareerResult(
+                    id = evDef.id,
+                    userId = currentUserId,
+                    eventId = evDef.id,
+                    bestPosition = bestPos,
+                    bestTimeMs = bestTime,
+                    stars = bestStars
+                )
+            )
+        }
         viewModelScope.launch {
             repository.recordRaceOutcome(currentUserId, profile, outcome)
                 .onFailure { _statusMessage.value = "Impossible de sauvegarder le résultat." }
@@ -891,6 +1030,9 @@ class AppViewModel(
             _statusMessage.value = "Le pseudo doit contenir au moins 3 caractères."
             return
         }
+        val previousName = _optimisticDisplayName.value
+        // Optimistic instant UI update so the user feels zero lag!
+        _optimisticDisplayName.value = clean
         viewModelScope.launch {
             _isBusy.value = true
             repository.updateDisplayName(currentUserId, clean)
@@ -899,6 +1041,7 @@ class AppViewModel(
                     _statusMessage.value = "Pseudo mis à jour : $clean (synchronisé sur tous vos jeux)"
                 }
                 .onFailure { err ->
+                    _optimisticDisplayName.value = previousName
                     val rawMsg = err.message.orEmpty()
                     if (rawMsg.contains("déjà pris", ignoreCase = true)) {
                         _statusMessage.value = rawMsg

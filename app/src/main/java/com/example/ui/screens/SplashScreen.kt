@@ -191,9 +191,9 @@ fun SplashScreen(
 
     val versionLabel = remember {
         try {
-            "v${BuildConfig.VERSION_NAME}"
+            BuildConfig.VERSION_NAME
         } catch (_: Throwable) {
-            "v2.5.0"
+            "1.0.0.1"
         }
     }
 
@@ -308,7 +308,7 @@ fun SplashScreen(
                             .background(NeonEmerald.copy(alpha = glowPulse))
                     )
                     Text(
-                        text = "VERSION $versionLabel",
+                        text = versionLabel,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontSize = 11.sp,
                             letterSpacing = 1.6.sp,

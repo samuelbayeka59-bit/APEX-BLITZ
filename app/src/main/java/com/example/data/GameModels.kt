@@ -73,6 +73,27 @@ enum class EventType(val label: String) {
     BOSS("Duel Boss")
 }
 
+enum class CarClass(val shortLabel: String, val label: String, val hexColor: Long) {
+    D("D", "Classe D", 0xFF94A3B8),
+    C("C", "Classe C", 0xFF22C55E),
+    B("B", "Classe B", 0xFF38BDF8),
+    A("A", "Classe A", 0xFFF59E0B),
+    S("S", "Classe S", 0xFFFF2D55)
+}
+
+enum class CareerMode(
+    val idPrefix: String,
+    val label: String,
+    val subtitle: String,
+    val accentHex: Long
+) {
+    HISTOIRE("ev", "Histoire", "Campagne complète • 50 secteurs", 0xFF00E5FF),
+    SPRINT_PUR("sp", "Sprint Pur", "Sans pouvoirs • 1er obligatoire", 0xFFFF4D6D),
+    ELIMINATION("el", "Destruction", "K.O. & combats intensifs", 0xFFB366FF),
+    GRILLE_30("g30", "Grille 30J", "30 pilotes simultanés", 0xFFFFB020),
+    LEGENDES("lg", "Légendes", "Défis ultimes • 3 tours", 0xFF00E676)
+}
+
 enum class ControlMode(val label: String) {
     TOUCH("Boutons G/D"),
     JOYSTICK("Joystick"),
@@ -136,10 +157,15 @@ data class CareerEventDef(
     val star3Label: String = "Remporter la 1re place",
     val star2MaxPos: Int = 3,
     val star3Takedowns: Int = 0,
-    val star3DriftScore: Int = 0
+    val star3DriftScore: Int = 0,
+    val mustFinishFirst: Boolean = false,
+    val noPowerUps: Boolean = false,
+    val mode: CareerMode = CareerMode.HISTOIRE,
+    val totalRacers: Int = 10
 ) {
     fun evaluateStarFlags(outcome: RaceOutcome): Triple<Boolean, Boolean, Boolean> {
         if (outcome.forfeitedOffline) return Triple(false, false, false)
+        if (mustFinishFirst && outcome.position != 1) return Triple(false, false, false)
         val s1 = true
         val s2 = when (type) {
             EventType.TIME_ATTACK -> (outcome.raceTimeMs / 1000L) <= targetTimeSec.toLong() || outcome.position <= star2MaxPos
@@ -295,6 +321,7 @@ data class FriendCode(
     val ownerName: String = "Pilote",
     val gamePlayerId: String = "",
     val carName: String = "APEX GT-R",
+    val expiresAtMs: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -325,6 +352,29 @@ data class FriendInvite(
     val laps: Long = 2L,
     val status: String = "pending", // pending, accepted, declined
     @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class RoomEmote(
+    @DocumentId val id: String = "",
+    val senderUid: String = "",
+    val senderName: String = "Pilote",
+    val roomId: String = "",
+    val stickerId: Long = 0L,
+    val memberUids: List<String> = emptyList(),
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class GlobalAnnouncement(
+    @DocumentId val id: String = "",
+    val title: String = "Apex Blitz",
+    val body: String = "",
+    val active: Boolean = true,
+    val version: Long = 1L,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 

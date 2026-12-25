@@ -7,16 +7,16 @@ import android.os.Vibrator
 import android.os.VibratorManager
 
 enum class HapticKind(val durationMs: Long, val amplitude: Int) {
-    PICKUP(28L, 120),
-    FIRE(42L, 175),
-    HIT(68L, 210),
-    COLLISION(52L, 185),
-    WRECK(180L, 255),
-    NITRO(36L, 150),
-    SHIELD(48L, 160),
-    REPAIR(40L, 130),
-    COUNTDOWN_TICK(22L, 100),
-    COUNTDOWN_GO(95L, 240)
+    PICKUP(16L, 55),          // Small gentle tap on pickup
+    FIRE(62L, 225),           // Strong kick when attacking
+    HIT(110L, 255),           // Hard punch when hit
+    COLLISION(88L, 240),      // Heavy jolt on collision
+    WRECK(240L, 255),         // Intense triple rumble on wreck
+    NITRO(44L, 165),
+    SHIELD(48L, 150),
+    REPAIR(32L, 100),
+    COUNTDOWN_TICK(20L, 90),
+    COUNTDOWN_GO(105L, 245)
 }
 
 class HapticManager(context: Context) {
@@ -41,10 +41,17 @@ class HapticManager(context: Context) {
         try {
             if (!vib.hasVibrator()) return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val effect = if (kind == HapticKind.WRECK) {
-                    VibrationEffect.createWaveform(longArrayOf(0, 70, 35, 110), intArrayOf(0, 240, 0, 255), -1)
-                } else {
-                    VibrationEffect.createOneShot(kind.durationMs, kind.amplitude.coerceIn(1, 255))
+                val effect = when (kind) {
+                    HapticKind.WRECK ->
+                        VibrationEffect.createWaveform(longArrayOf(0, 90, 35, 130, 40, 120), intArrayOf(0, 255, 0, 255, 0, 230), -1)
+                    HapticKind.HIT ->
+                        VibrationEffect.createWaveform(longArrayOf(0, 68, 28, 72), intArrayOf(0, 255, 0, 245), -1)
+                    HapticKind.COLLISION ->
+                        VibrationEffect.createWaveform(longArrayOf(0, 56, 22, 54), intArrayOf(0, 245, 0, 215), -1)
+                    HapticKind.FIRE ->
+                        VibrationEffect.createWaveform(longArrayOf(0, 46, 18, 36), intArrayOf(0, 235, 0, 190), -1)
+                    else ->
+                        VibrationEffect.createOneShot(kind.durationMs, kind.amplitude.coerceIn(1, 255))
                 }
                 vib.vibrate(effect)
             } else {

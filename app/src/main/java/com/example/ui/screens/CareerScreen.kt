@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.CareerMode
 import com.example.data.CareerResult
 import com.example.data.EventType
 import com.example.data.GameCatalog
@@ -97,9 +98,14 @@ fun CareerScreen(
     val resultsMap = ((resultsState as? UiState.Success)?.data ?: emptyList<CareerResult>())
         .associateBy { it.eventId }
 
+    val lang by viewModel.currentLanguage.collectAsStateWithLifecycle()
+    var selectedMode by remember { androidx.compose.runtime.mutableStateOf(CareerMode.HISTOIRE) }
+    val modeEvents = remember(selectedMode) {
+        GameCatalog.careerEvents.filter { it.mode == selectedMode }
+    }
     val resultsLoaded = resultsState !is UiState.Loading
-    val nextEvent = remember(resultsMap) {
-        GameCatalog.careerEvents.firstOrNull { (resultsMap[it.id]?.stars ?: 0L) < 1L }
+    val nextEvent = remember(resultsMap, modeEvents) {
+        modeEvents.firstOrNull { (resultsMap[it.id]?.stars ?: 0L) < 1L }
     }
     val nextSector = nextEvent?.chapter ?: 1
     val nextTier = (nextSector - 1) / 10
@@ -107,10 +113,13 @@ fun CareerScreen(
     var selectedTier by remember { mutableIntStateOf(nextTier) } // 0..4 (each has 10 sectors)
     var selectedSector by remember { mutableIntStateOf(nextSector) } // 1..50
 
-    LaunchedEffect(nextEvent?.id, resultsState is UiState.Success) {
+    LaunchedEffect(nextEvent?.id, selectedMode, resultsState is UiState.Success) {
         if (resultsState is UiState.Success && nextEvent != null) {
             selectedSector = nextEvent.chapter
             selectedTier = (nextEvent.chapter - 1) / 10
+        } else if (nextEvent == null) {
+            selectedSector = 1
+            selectedTier = 0
         }
     }
 
@@ -126,11 +135,11 @@ fun CareerScreen(
         val start = selectedTier * 10 + 1
         (start..(start + 9)).toList()
     }
-    val events = remember(selectedSector) {
-        GameCatalog.careerEvents.filter { it.chapter == selectedSector }
+    val events = remember(selectedSector, modeEvents) {
+        modeEvents.filter { it.chapter == selectedSector }
     }
-    val totalStars = resultsMap.values.sumOf { it.stars }
-    val maxStars = GameCatalog.careerEvents.size * 3
+    val totalStars = modeEvents.sumOf { resultsMap[it.id]?.stars ?: 0L }
+    val maxStars = modeEvents.size * 3
     val bannerRes = RacerNameGenerator.trackDrawableRes(events.firstOrNull()?.trackId ?: TrackId.NEON_BAY)
     val tierAccent = when (selectedTier) {
         0 -> NeonCyan
@@ -193,9 +202,9 @@ fun CareerScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "CARRIÈRE • 50 SECTEURS",
+                    "${lang.career.uppercase()} • ${selectedMode.label.uppercase()}",
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
-                    color = tierAccent
+                    color = Color(selectedMode.accentHex)
                 )
                 Row(
                     modifier = Modifier
@@ -209,7 +218,7 @@ fun CareerScreen(
                     Icon(Icons.Filled.Star, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(13.dp))
                     Text("$totalStars / $maxStars", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = NitroAmber)
                 }
-                Text("${profile.fans} Fans", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                Text("${profile.fans} ${lang.fans}", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!isOnline) {
@@ -226,11 +235,53 @@ fun CareerScreen(
                         Text("HORS LIGNE", style = MaterialTheme.typography.labelSmall, color = PlasmaMagenta)
                     }
                 }
-                HeaderStatPill("Crédits", "${profile.credits} CR", NitroAmber)
+                HeaderStatPill(lang.credits, "${profile.credits} CR", NitroAmber)
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
+
+        // 5 Career Modes Bar (each with 50 sectors x 3 events!)
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(CareerMode.entries) { mode ->
+                val isActiveMode = mode == selectedMode
+                val mAccent = Color(mode.accentHex)
+                Box(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isActiveMode) mAccent.copy(alpha = 0.24f) else ObsidianBg.copy(alpha = 0.72f))
+                        .border(if (isActiveMode) 1.5.dp else 1.dp, if (isActiveMode) mAccent else CarbonBorder, RoundedCornerShape(10.dp))
+                        .clickable {
+                            viewModel.audioEngine.playUiClick()
+                            selectedMode = mode
+                        }
+                        .padding(horizontal = 12.dp)
+                        .testTag("career_mode_${mode.name.lowercase()}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = mode.label.uppercase(),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = if (isActiveMode) Color.White else TextSecondary,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = if (mode == CareerMode.GRILLE_30) "30J • 50S" else "50 SECTEURS",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                            color = if (isActiveMode) mAccent else TextMuted,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
 
         // Championship Tier Selector Tabs (5 tiers × 10 sectors = 50 sectors!)
         LazyRow(
@@ -324,7 +375,7 @@ fun CareerScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             pair.forEach { sec ->
-                                val secEvents = GameCatalog.careerEvents.filter { it.chapter == sec }
+                                val secEvents = modeEvents.filter { it.chapter == sec }
                                 val secStars = secEvents.sumOf { resultsMap[it.id]?.stars ?: 0L }
                                 val secFirstEvent = secEvents.firstOrNull()
                                 val secUnlocked = secFirstEvent != null && viewModel.isCareerEventUnlocked(secFirstEvent.id, resultsMap)
@@ -505,6 +556,40 @@ fun CareerScreen(
                                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
                                                     color = if (completed) typeColor.copy(alpha = 0.72f) else typeColor
                                                 )
+                                            }
+                                            if (ev.totalRacers >= 30) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(5.dp))
+                                                        .background(NitroAmber.copy(alpha = 0.22f))
+                                                        .border(1.dp, NitroAmber.copy(alpha = 0.85f), RoundedCornerShape(5.dp))
+                                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                                ) {
+                                                    Text(
+                                                        "30 PILOTES",
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.ExtraBold),
+                                                        color = NitroAmber
+                                                    )
+                                                }
+                                            }
+                                            if (ev.mustFinishFirst || ev.noPowerUps) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(5.dp))
+                                                        .background(Color(0xFFFF4D6D).copy(alpha = 0.22f))
+                                                        .border(1.dp, Color(0xFFFF4D6D).copy(alpha = 0.75f), RoundedCornerShape(5.dp))
+                                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                                ) {
+                                                    Text(
+                                                        when {
+                                                            ev.mustFinishFirst && ev.noPowerUps -> "1ER • SANS POUVOIRS"
+                                                            ev.mustFinishFirst -> "1ER OBLIGATOIRE"
+                                                            else -> "SANS POUVOIRS"
+                                                        },
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.ExtraBold),
+                                                        color = Color(0xFFFFC1CC)
+                                                    )
+                                                }
                                             }
                                             if (isNextEvent) {
                                                 Box(
