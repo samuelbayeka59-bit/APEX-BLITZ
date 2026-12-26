@@ -12,13 +12,13 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 
-class GlMesh(data: FloatArray) {
-    val vertexCount: Int = data.size / FLOATS_PER_VERTEX
-    val buffer: FloatBuffer = ByteBuffer.allocateDirect(data.size * 4)
+class GlMesh(data: FloatArray, floatCount: Int = data.size) {
+    val vertexCount: Int = floatCount / FLOATS_PER_VERTEX
+    val buffer: FloatBuffer = ByteBuffer.allocateDirect(floatCount * 4)
         .order(ByteOrder.nativeOrder())
         .asFloatBuffer()
         .apply {
-            put(data)
+            if (floatCount > 0) put(data, 0, floatCount)
             position(0)
         }
 
@@ -29,14 +29,14 @@ class GlMesh(data: FloatArray) {
     }
 }
 
-class MeshAccumulator {
-    private var data = FloatArray(2048 * GlMesh.FLOATS_PER_VERTEX)
+class MeshAccumulator(initialVertices: Int = 2048) {
+    private var data = FloatArray(initialVertices * GlMesh.FLOATS_PER_VERTEX)
     private var size = 0
 
     private fun ensure(extra: Int) {
         if (size + extra > data.size) {
-            var next = data.size * 2
-            while (next < size + extra) next *= 2
+            var next = data.size + (data.size ushr 1)
+            if (next < size + extra) next = size + extra + 4096 * GlMesh.FLOATS_PER_VERTEX
             data = data.copyOf(next)
         }
     }
@@ -273,6 +273,8 @@ class MeshAccumulator {
         for (y in 0 until rings) {
             val phi0 = (-0.5f + y.toFloat() / rings) * PI.toFloat()
             val phi1 = (-0.5f + (y + 1).toFloat() / rings) * PI.toFloat()
+            val isBottomCap = (y == 0)
+            val isTopCap = (y == rings - 1)
             for (x in 0 until segs) {
                 val th0 = (x.toFloat() / segs) * 2f * PI.toFloat()
                 val th1 = ((x + 1).toFloat() / segs) * 2f * PI.toFloat()
@@ -280,12 +282,35 @@ class MeshAccumulator {
                 val (p1, n1) = lobePt(th1, phi0)
                 val (p2, n2) = lobePt(th1, phi1)
                 val (p3, n3) = lobePt(th0, phi1)
-                smoothQuad(p0, n0, shadeFor(n0), p1, n1, shadeFor(n1), p2, n2, shadeFor(n2), p3, n3, shadeFor(n3), 1f, emissive)
+                val c0 = shadeFor(n0)
+                val c1 = shadeFor(n1)
+                val c2 = shadeFor(n2)
+                val c3 = shadeFor(n3)
+                when {
+                    isBottomCap -> {
+                        vertex(p0.x, p0.y, p0.z, n0.x, n0.y, n0.z, c0[0], c0[1], c0[2], 1f, emissive)
+                        vertex(p2.x, p2.y, p2.z, n2.x, n2.y, n2.z, c2[0], c2[1], c2[2], 1f, emissive)
+                        vertex(p3.x, p3.y, p3.z, n3.x, n3.y, n3.z, c3[0], c3[1], c3[2], 1f, emissive)
+                    }
+                    isTopCap -> {
+                        vertex(p0.x, p0.y, p0.z, n0.x, n0.y, n0.z, c0[0], c0[1], c0[2], 1f, emissive)
+                        vertex(p1.x, p1.y, p1.z, n1.x, n1.y, n1.z, c1[0], c1[1], c1[2], 1f, emissive)
+                        vertex(p2.x, p2.y, p2.z, n2.x, n2.y, n2.z, c2[0], c2[1], c2[2], 1f, emissive)
+                    }
+                    else -> {
+                        smoothQuad(p0, n0, c0, p1, n1, c1, p2, n2, c2, p3, n3, c3, 1f, emissive)
+                    }
+                }
             }
         }
     }
 
-    fun build(): GlMesh = GlMesh(data.copyOf(size))
+    fun build(): GlMesh {
+        val mesh = GlMesh(data, size)
+        data = FloatArray(0)
+        size = 0
+        return mesh
+    }
 }
 
 object MeshBuilder {
@@ -1252,8 +1277,8 @@ object MeshBuilder {
                             addSculptedMountain(acc, base, right, forward, rx * 1.25f, rz * 1.15f, h, prop.colorRgb, prop.accentRgb, isMesa = true, isSnowCapped = false, seed = seed)
                         }
                         TrackId.REDLINE_GORGE, TrackId.ALPINE_SNOW -> {
-                            addSculptedMountain(acc, base, right, forward, rx * 1.45f, rz * 1.32f, h, prop.colorRgb, floatArrayOf(0.93f, 0.96f, 1.0f), isMesa = false, isSnowCapped = true, seed = seed)
-                            addSculptedMountain(acc, base + right * (rx * 0.56f), right, forward, rx * 0.92f, rz * 0.85f, h * 0.68f, prop.colorRgb, floatArrayOf(0.90f, 0.94f, 0.99f), isMesa = false, isSnowCapped = true, seed = seed + 2.3f)
+                            addSculptedMountain(acc, base, right, forward, rx * 1.48f, rz * 1.34f, h, prop.colorRgb, floatArrayOf(0.93f, 0.96f, 1.0f), isMesa = false, isSnowCapped = true, seed = seed)
+                            addSculptedMountain(acc, base + right * (rx * 0.56f), right, forward, rx * 0.92f, rz * 0.85f, h * 0.68f, prop.colorRgb, floatArrayOf(0.90f, 0.94f, 0.99f), isMesa = false, isSnowCapped = true, seed = seed + 2.3f, segs = 7, rings = 2)
                         }
                         TrackId.SAKURA_PASS -> {
                             addSculptedMountain(acc, base, right, forward, rx * 1.48f, rz * 1.34f, h, prop.colorRgb, floatArrayOf(0.86f, 0.90f, 0.95f), isMesa = false, isSnowCapped = true, seed = seed)
@@ -1427,12 +1452,12 @@ object MeshBuilder {
                     acc.cylinderY(base.x, base.y + h + 3.0f, base.z, 2.7f, 0.2f, 2.4f, 10, 0.14f, 0.16f, 0.20f, 1f, 0f)
                 }
                 20 -> {
-                    // Lush curved sunlit Palm Tree with gently arching drooping fronds
+                    // Lush curved sunlit Palm Tree with gently arching drooping fronds (compact mobile geometry)
                     val h = prop.height
-                    acc.cylinderY(base.x, base.y, base.z, 0.40f, 0.24f, h * 0.50f, 7, prop.accentRgb[0], prop.accentRgb[1], prop.accentRgb[2], 1f, -1.25f)
-                    acc.cylinderY(base.x + 0.14f, base.y + h * 0.48f, base.z - 0.10f, 0.25f, 0.16f, h * 0.40f, 7, prop.accentRgb[0] * 1.06f, prop.accentRgb[1] * 1.04f, prop.accentRgb[2] * 1.02f, 1f, -1.25f)
+                    acc.cylinderY(base.x, base.y, base.z, 0.40f, 0.24f, h * 0.50f, 5, prop.accentRgb[0], prop.accentRgb[1], prop.accentRgb[2], 1f, -1.25f)
+                    acc.cylinderY(base.x + 0.14f, base.y + h * 0.48f, base.z - 0.10f, 0.25f, 0.16f, h * 0.40f, 5, prop.accentRgb[0] * 1.06f, prop.accentRgb[1] * 1.04f, prop.accentRgb[2] * 1.02f, 1f, -1.25f)
                     val top = base + Vec3(0.14f, h * 0.87f, -0.10f)
-                    val frondCount = 9
+                    val frondCount = 7
                     for (f in 0 until frondCount) {
                         val ang = f * (2f * PI.toFloat() / frondCount) + 0.25f
                         val dir = Vec3(cos(ang), 0f, sin(ang))
@@ -1444,7 +1469,7 @@ object MeshBuilder {
                         acc.quad(top - side * 0.34f, top + side * 0.34f, pMid + side * 0.72f, pMid - side * 0.72f, lightG[0], lightG[1], lightG[2], 1f, 0f)
                         acc.tri(pMid - side * 0.68f, pMid + side * 0.68f, pTip, darkG[0], darkG[1], darkG[2], 1f, 0f)
                     }
-                    acc.sphere(top.x, top.y - 0.15f, top.z, 0.52f, 7, 5, 0.28f, 0.20f, 0.12f, 1f, 0f)
+                    acc.smoothEllipsoid(top.x, top.y - 0.15f, top.z, 0.50f, 0.45f, 0.50f, 5, 3, 0.28f, 0.20f, 0.12f, 0f, -0.25f)
                 }
                 21 -> {
                     // Overhead glass pedestrian skywalk spanning across urban boulevard
@@ -1484,21 +1509,19 @@ object MeshBuilder {
                     addBranchingTree(acc, base, prop.height, prop.width * 0.58f, prop.accentRgb, prop.colorRgb, isBlossom = false, seed = seed)
                 }
                 25 -> {
-                    // Iconic Desert Saguaro Cactus with twin curved upward arms
+                    // Iconic Desert Saguaro Cactus with twin curved upward arms (compact mobile geometry)
                     val h = prop.height
                     val g = prop.colorRgb
-                    acc.cylinderY(base.x, base.y, base.z, 0.42f, 0.38f, h, 8, g[0], g[1], g[2], 1f, -0.15f)
-                    acc.sphere(base.x, base.y + h, base.z, 0.38f, 8, 5, g[0], g[1], g[2], 1f, -0.15f)
+                    acc.cylinderY(base.x, base.y, base.z, 0.42f, 0.38f, h, 5, g[0], g[1], g[2], 1f, -0.15f)
+                    acc.cylinderY(base.x, base.y + h, base.z, 0.38f, 0.08f, 0.32f, 5, g[0], g[1], g[2], 1f, -0.15f)
                     // Right arm
                     val armRBase = base + right * 0.72f + Vec3(0f, h * 0.42f, 0f)
                     addOrientedBox(acc, base + right * 0.40f + Vec3(0f, h * 0.42f, 0f), right, forward, 0.78f, 0.52f, 0.52f, g, -0.15f)
-                    acc.cylinderY(armRBase.x, armRBase.y, armRBase.z, 0.28f, 0.26f, h * 0.36f, 8, g[0], g[1], g[2], 1f, -0.15f)
-                    acc.sphere(armRBase.x, armRBase.y + h * 0.36f, armRBase.z, 0.26f, 7, 4, g[0], g[1], g[2], 1f, -0.15f)
+                    acc.cylinderY(armRBase.x, armRBase.y, armRBase.z, 0.28f, 0.24f, h * 0.36f, 5, g[0], g[1], g[2], 1f, -0.15f)
                     // Left arm
                     val armLBase = base - right * 0.68f + Vec3(0f, h * 0.56f, 0f)
                     addOrientedBox(acc, base - right * 0.38f + Vec3(0f, h * 0.56f, 0f), right, forward, 0.72f, 0.48f, 0.48f, g, -0.15f)
-                    acc.cylinderY(armLBase.x, armLBase.y, armLBase.z, 0.26f, 0.24f, h * 0.28f, 8, g[0], g[1], g[2], 1f, -0.15f)
-                    acc.sphere(armLBase.x, armLBase.y + h * 0.28f, armLBase.z, 0.24f, 7, 4, g[0], g[1], g[2], 1f, -0.15f)
+                    acc.cylinderY(armLBase.x, armLBase.y, armLBase.z, 0.26f, 0.22f, h * 0.28f, 5, g[0], g[1], g[2], 1f, -0.15f)
                 }
                 26 -> {
                     // Ancient Mossy Stone Viaduct Arch spanning over tropical rainforest gorge
@@ -1608,16 +1631,15 @@ object MeshBuilder {
         return acc.build()
     }
 
-    /** Smooth 16-segment ridged organic mountain or stratified flat-topped mesa with per-vertex normals & elevation colors. */
+    /** Smooth ridged organic mountain or stratified flat-topped mesa with per-vertex normals & elevation colors. */
     private fun addSculptedMountain(
         acc: MeshAccumulator,
         base: Vec3, right: Vec3, forward: Vec3,
         rx: Float, rz: Float, h: Float,
         lowCol: FloatArray, highCol: FloatArray,
-        isMesa: Boolean, isSnowCapped: Boolean, seed: Float
+        isMesa: Boolean, isSnowCapped: Boolean, seed: Float,
+        segs: Int = 9, rings: Int = 3
     ) {
-        val segs = 16
-        val rings = 5
         val up = Vec3(0f, 1f, 0f)
         fun ringRadiusFactor(t: Float): Float = if (isMesa) {
             when {
@@ -1684,19 +1706,18 @@ object MeshBuilder {
         }
     }
 
-    /** Organic branching tree with curved tapered trunk, angled limbs & layered dappled foliage/blossom clusters. */
+    /** Organic branching tree with tapered trunk, angled limbs & layered dappled foliage/blossom clusters (mobile-budgeted). */
     private fun addBranchingTree(
         acc: MeshAccumulator,
         base: Vec3, h: Float, crownR: Float,
         trunkCol: FloatArray, leafCol: FloatArray,
         isBlossom: Boolean, seed: Float
     ) {
-        val leanX = sin(seed) * 0.35f
-        val leanZ = cos(seed * 1.3f) * 0.35f
-        acc.cylinderY(base.x, base.y, base.z, 0.44f, 0.28f, h * 0.38f, 8, trunkCol[0], trunkCol[1], trunkCol[2], 1f, -1.28f)
-        val mid = Vec3(base.x + leanX * 0.55f, base.y + h * 0.36f, base.z + leanZ * 0.55f)
-        acc.cylinderY(mid.x, mid.y, mid.z, 0.28f, 0.16f, h * 0.26f, 7, trunkCol[0] * 0.94f, trunkCol[1] * 0.94f, trunkCol[2] * 0.94f, 1f, -1.28f)
-        val branchCount = 4
+        val leanX = sin(seed) * 0.30f
+        val leanZ = cos(seed * 1.3f) * 0.30f
+        acc.cylinderY(base.x, base.y, base.z, 0.44f, 0.22f, h * 0.56f, 5, trunkCol[0], trunkCol[1], trunkCol[2], 1f, -1.28f)
+        val mid = Vec3(base.x + leanX * 0.45f, base.y + h * 0.46f, base.z + leanZ * 0.45f)
+        val branchCount = 3
         val brightCol = if (isBlossom) {
             floatArrayOf((leafCol[0] * 1.04f).coerceAtMost(1f), (leafCol[1] * 1.18f).coerceAtMost(1f), (leafCol[2] * 1.16f).coerceAtMost(1f))
         } else {
@@ -1710,50 +1731,44 @@ object MeshBuilder {
         for (bi in 0 until branchCount) {
             val ang = bi * (2f * PI.toFloat() / branchCount) + seed * 0.8f
             val dir = Vec3(cos(ang), 0.72f, sin(ang)).normalized()
-            val limbEnd = mid + dir * (crownR * 0.62f) + Vec3(0f, h * 0.16f, 0f)
-            val limbMid = (mid + limbEnd) * 0.5f
-            val rightAxis = Vec3(-sin(ang), 0f, cos(ang))
-            addOrientedBox(acc, limbMid, rightAxis, dir, 0.18f, 0.20f, crownR * 0.68f, trunkCol, -1.28f)
+            val limbEnd = mid + dir * (crownR * 0.62f) + Vec3(0f, h * 0.14f, 0f)
+            val rightAxis = Vec3(-sin(ang), 0f, cos(ang)) * 0.14f
+            val sideUp = Vec3(0f, 0.14f, 0f)
+            acc.quad(mid - rightAxis, mid + rightAxis, limbEnd + rightAxis * 0.6f, limbEnd - rightAxis * 0.6f, trunkCol[0], trunkCol[1], trunkCol[2], 1f, -1.28f)
+            acc.quad(mid - sideUp, mid + sideUp, limbEnd + sideUp * 0.6f, limbEnd - sideUp * 0.6f, trunkCol[0] * 0.88f, trunkCol[1] * 0.88f, trunkCol[2] * 0.88f, 1f, -1.28f)
             val puffCol = if (bi % 2 == 0) leafCol else shadeCol
             acc.smoothEllipsoid(
-                limbEnd.x, limbEnd.y + crownR * 0.14f, limbEnd.z,
-                crownR * 0.64f, crownR * 0.42f, crownR * 0.60f,
-                segs = 10, rings = 6,
+                limbEnd.x, limbEnd.y + crownR * 0.12f, limbEnd.z,
+                crownR * 0.74f, crownR * 0.48f, crownR * 0.70f,
+                segs = 6, rings = 3,
                 puffCol[0], puffCol[1], puffCol[2], seed + bi * 1.7f, -3.05f
-            )
-            val outer = limbEnd + Vec3(cos(ang) * crownR * 0.34f, crownR * 0.18f, sin(ang) * crownR * 0.34f)
-            acc.smoothEllipsoid(
-                outer.x, outer.y, outer.z,
-                crownR * 0.48f, crownR * 0.32f, crownR * 0.46f,
-                segs = 9, rings = 5,
-                brightCol[0], brightCol[1], brightCol[2], seed + bi * 2.9f + 0.5f, -3.05f
             )
         }
         // Full sunlit upper canopy crest bridging the limbs seamlessly
         acc.smoothEllipsoid(
             mid.x, base.y + h * 0.78f, mid.z,
-            crownR * 0.86f, crownR * 0.50f, crownR * 0.82f,
-            segs = 12, rings = 6,
+            crownR * 0.96f, crownR * 0.56f, crownR * 0.92f,
+            segs = 6, rings = 3,
             brightCol[0], brightCol[1], brightCol[2], seed + 4.1f, -3.05f
         )
     }
 
-    /** Organic 14-segment scalloped evergreen conifer pine with smooth blended normals & optional snow caps. */
+    /** Organic scalloped evergreen conifer pine with smooth blended normals & optional snow caps (mobile-budgeted). */
     private fun addSculptedPine(
         acc: MeshAccumulator,
         base: Vec3, h: Float, baseR: Float,
         trunkCol: FloatArray, leafCol: FloatArray,
         isSnowy: Boolean, seed: Float
     ) {
-        acc.cylinderY(base.x, base.y, base.z, 0.52f, 0.30f, h * 0.34f, 8, trunkCol[0], trunkCol[1], trunkCol[2], 1f, -1.28f)
-        val tiers = 4
-        val segs = 12
+        acc.cylinderY(base.x, base.y, base.z, 0.52f, 0.30f, h * 0.34f, 5, trunkCol[0], trunkCol[1], trunkCol[2], 1f, -1.28f)
+        val tiers = 3
+        val segs = 6
         val up = Vec3(0f, 1f, 0f)
         for (ti in 0 until tiers) {
             val frac = ti.toFloat() / tiers
-            val ty = base.y + h * (0.20f + frac * 0.54f)
-            val th = h * (0.36f - frac * 0.05f)
-            val rBot = baseR * (1.0f - frac * 0.24f)
+            val ty = base.y + h * (0.20f + frac * 0.50f)
+            val th = h * (0.40f - frac * 0.05f)
+            val rBot = baseR * (1.02f - frac * 0.26f)
             val rTop = if (ti == tiers - 1) 0.08f else rBot * 0.26f
             val tone = 0.84f + frac * 0.24f
             val col = floatArrayOf((leafCol[0] * tone).coerceAtMost(1f), (leafCol[1] * tone).coerceAtMost(1f), (leafCol[2] * tone).coerceAtMost(1f))
@@ -1762,8 +1777,8 @@ object MeshBuilder {
             for (si in 0 until segs) {
                 val a0 = (si.toFloat() / segs) * 2f * PI.toFloat()
                 val a1 = ((si + 1).toFloat() / segs) * 2f * PI.toFloat()
-                val s0 = 0.86f + 0.18f * sin(a0 * 5f + seed + ti * 1.2f)
-                val s1 = 0.86f + 0.18f * sin(a1 * 5f + seed + ti * 1.2f)
+                val s0 = 0.86f + 0.18f * sin(a0 * 3f + seed + ti * 1.2f)
+                val s1 = 0.86f + 0.18f * sin(a1 * 3f + seed + ti * 1.2f)
                 val p0 = Vec3(base.x + cos(a0) * rBot * s0, ty - 0.35f * (1f - s0), base.z + sin(a0) * rBot * s0)
                 val p1 = Vec3(base.x + cos(a1) * rBot * s1, ty - 0.35f * (1f - s1), base.z + sin(a1) * rBot * s1)
                 val q0 = Vec3(base.x + cos(a0) * rTop, ty + th, base.z + sin(a0) * rTop)

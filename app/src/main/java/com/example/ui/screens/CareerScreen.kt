@@ -622,7 +622,6 @@ fun CareerScreen(
                                                     )
                                                 }
                                             }
-                                            Text("${ev.laps}T • +${ev.rewardCredits} CR", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = if (completed) TextSecondary else NitroAmber)
                                             Spacer(Modifier.weight(1f))
                                             repeat(3) { idx ->
                                                 Icon(
@@ -633,18 +632,32 @@ fun CareerScreen(
                                                 )
                                             }
                                         }
-                                        Text(
-                                            ev.title,
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = when {
-                                                isNextEvent -> Color.White
-                                                completed -> TextSecondary
-                                                unlocked -> TextPrimary
-                                                else -> TextMuted
-                                            },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(
+                                                ev.title,
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = when {
+                                                    isNextEvent -> Color.White
+                                                    completed -> TextSecondary
+                                                    unlocked -> TextPrimary
+                                                    else -> TextMuted
+                                                },
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Text(
+                                                "${ev.laps}T • +${ev.rewardCredits} CR",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+                                                color = if (completed) TextSecondary else NitroAmber,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
                                         // Explicit 3-Star Conditions Strip
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             StarGoalChip(1, ev.star1Label, (result?.stars ?: 0L) >= 1L)

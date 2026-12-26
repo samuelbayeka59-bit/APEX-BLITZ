@@ -1758,8 +1758,8 @@ class TrackGeometry(val trackId: TrackId) {
                                 )
                             )
                         }
-                        if (!sideOpen) {
-                            val sp = s.pos + s.right * (side * (roadHalfWidth + 8.5f + nextRand() * 6.5f))
+                        if (!sideOpen && i % 2 == 0) {
+                            val sp = s.pos + s.right * (side * (roadHalfWidth + 8.5f + nextRand() * 7.5f))
                             if (clearOfBranches(sp, 14f) && clearOfMainRoad(sp, roadHalfWidth + 6.5f)) {
                                 val treeRoll = nextRand()
                                 when {
@@ -1768,15 +1768,15 @@ class TrackGeometry(val trackId: TrackId) {
                                         val r = 0.90f + nextRand() * 0.08f
                                         val g = 0.72f + nextRand() * 0.12f
                                         val b = 0.77f + nextRand() * 0.11f
-                                        list.add(SceneryProp(Vec3(sp.x, sp.y - 0.4f, sp.z), yaw + nextRand() * 1.5f, 6.4f + nextRand() * 2.2f, 9.5f + nextRand() * 4.5f, 6.4f, floatArrayOf(r, g, b), floatArrayOf(0.24f, 0.16f, 0.12f), 23))
+                                        list.add(SceneryProp(Vec3(sp.x, sp.y - 0.4f, sp.z), yaw + nextRand() * 1.5f, 7.6f + nextRand() * 2.4f, 10.5f + nextRand() * 4.5f, 7.6f, floatArrayOf(r, g, b), floatArrayOf(0.24f, 0.16f, 0.12f), 23))
                                     }
                                     treeRoll < 0.68f -> {
                                         // Deep Japanese cedar pine
-                                        list.add(SceneryProp(Vec3(sp.x, sp.y - 0.4f, sp.z), yaw, 5.2f + nextRand() * 1.2f, 12.5f + nextRand() * 7.0f, 5.2f, floatArrayOf(0.12f, 0.30f + nextRand() * 0.08f, 0.18f), floatArrayOf(0.25f, 0.17f, 0.12f), 4))
+                                        list.add(SceneryProp(Vec3(sp.x, sp.y - 0.4f, sp.z), yaw, 5.8f + nextRand() * 1.4f, 13.5f + nextRand() * 7.0f, 5.8f, floatArrayOf(0.12f, 0.30f + nextRand() * 0.08f, 0.18f), floatArrayOf(0.25f, 0.17f, 0.12f), 4))
                                     }
                                     else -> {
                                         // Rich emerald mountain broadleaf/maple
-                                        list.add(SceneryProp(Vec3(sp.x, sp.y - 0.4f, sp.z), yaw + nextRand() * 2.0f, 6.8f + nextRand() * 2.0f, 10.5f + nextRand() * 5.0f, 6.8f, floatArrayOf(0.18f, 0.38f + nextRand() * 0.10f, 0.18f), floatArrayOf(0.24f, 0.16f, 0.12f), 24))
+                                        list.add(SceneryProp(Vec3(sp.x, sp.y - 0.4f, sp.z), yaw + nextRand() * 2.0f, 7.8f + nextRand() * 2.2f, 11.2f + nextRand() * 5.0f, 7.8f, floatArrayOf(0.18f, 0.38f + nextRand() * 0.10f, 0.18f), floatArrayOf(0.24f, 0.16f, 0.12f), 24))
                                     }
                                 }
                             }
@@ -1802,11 +1802,11 @@ class TrackGeometry(val trackId: TrackId) {
                                 )
                             )
                         }
-                        if (!sideOpen) {
-                            val jp = s.pos + s.right * (side * (roadHalfWidth + 9.5f + nextRand() * 8.0f))
+                        if (!sideOpen && i % 2 == 0) {
+                            val jp = s.pos + s.right * (side * (roadHalfWidth + 9.5f + nextRand() * 8.5f))
                             if (clearOfBranches(jp, 14f) && clearOfMainRoad(jp, roadHalfWidth + 6.5f)) {
                                 val g = 0.34f + nextRand() * 0.18f
-                                list.add(SceneryProp(Vec3(jp.x, jp.y - 0.4f, jp.z), yaw + nextRand() * 2.0f, 7.2f + nextRand() * 3.2f, 12.0f + nextRand() * 7.5f, 7.2f, floatArrayOf(0.10f + nextRand() * 0.08f, g, 0.14f + nextRand() * 0.06f), floatArrayOf(0.26f, 0.19f, 0.13f), 24))
+                                list.add(SceneryProp(Vec3(jp.x, jp.y - 0.4f, jp.z), yaw + nextRand() * 2.0f, 8.6f + nextRand() * 3.4f, 12.8f + nextRand() * 7.5f, 8.6f, floatArrayOf(0.10f + nextRand() * 0.08f, g, 0.14f + nextRand() * 0.06f), floatArrayOf(0.26f, 0.19f, 0.13f), 24))
                             }
                         }
                         if (i % 3 == 0) {
@@ -1879,13 +1879,15 @@ class TrackGeometry(val trackId: TrackId) {
 
                     TrackId.REDWOOD_FOREST -> {
                         if (!sideOpen) {
-                            val fp = s.pos + s.right * (side * (roadHalfWidth + 8.5f + nextRand() * 6.5f))
-                            if (clearOfBranches(fp, 13f) && clearOfMainRoad(fp, roadHalfWidth + 6.0f)) {
-                                val isPine = nextRand() < 0.72f
-                                if (isPine) {
-                                    list.add(SceneryProp(Vec3(fp.x, fp.y - 0.5f, fp.z), yaw, 5.8f + nextRand() * 2.0f, 16f + nextRand() * 14f, 5.8f, floatArrayOf(0.11f, 0.32f + nextRand() * 0.10f, 0.16f), floatArrayOf(0.32f, 0.21f, 0.13f), 4))
-                                } else {
-                                    list.add(SceneryProp(Vec3(fp.x, fp.y - 0.5f, fp.z), yaw + nextRand(), 6.8f + nextRand() * 2.4f, 12f + nextRand() * 7f, 6.8f, floatArrayOf(0.15f, 0.40f + nextRand() * 0.12f, 0.16f), floatArrayOf(0.30f, 0.20f, 0.13f), 24))
+                            if (i % 2 == 0) {
+                                val fp = s.pos + s.right * (side * (roadHalfWidth + 8.5f + nextRand() * 7.0f))
+                                if (clearOfBranches(fp, 13f) && clearOfMainRoad(fp, roadHalfWidth + 6.0f)) {
+                                    val isPine = nextRand() < 0.72f
+                                    if (isPine) {
+                                        list.add(SceneryProp(Vec3(fp.x, fp.y - 0.5f, fp.z), yaw, 6.4f + nextRand() * 2.0f, 16f + nextRand() * 14f, 6.4f, floatArrayOf(0.11f, 0.32f + nextRand() * 0.10f, 0.16f), floatArrayOf(0.32f, 0.21f, 0.13f), 4))
+                                    } else {
+                                        list.add(SceneryProp(Vec3(fp.x, fp.y - 0.5f, fp.z), yaw + nextRand(), 7.8f + nextRand() * 2.6f, 12.5f + nextRand() * 7f, 7.8f, floatArrayOf(0.15f, 0.40f + nextRand() * 0.12f, 0.16f), floatArrayOf(0.30f, 0.20f, 0.13f), 24))
+                                    }
                                 }
                             }
                             if (i % 9 == 0) {

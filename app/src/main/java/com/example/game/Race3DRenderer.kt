@@ -119,7 +119,11 @@ class Race3DRenderer(
     private var timeSec = 0f
     private var lastFrameNs = 0L
 
+    private val vboCache = HashMap<GlMesh, Int>()
+    private val vboIdScratch = IntArray(1)
+
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        vboCache.clear()
         GLES20.glClearColor(0.03f, 0.05f, 0.09f, 1f)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glEnable(GLES20.GL_BLEND)
@@ -1199,26 +1203,69 @@ class Race3DRenderer(
         GLES20.glUniform1f(uTime, timeSec)
     }
 
+    private fun getOrCreateVbo(mesh: GlMesh): Int {
+        if (mesh.vertexCount <= 0) return -1
+        vboCache[mesh]?.let { return it }
+        vboIdScratch[0] = 0
+        GLES20.glGenBuffers(1, vboIdScratch, 0)
+        val id = vboIdScratch[0]
+        if (id <= 0) {
+            vboCache[mesh] = -1
+            return -1
+        }
+        val buf = mesh.buffer
+        buf.position(0)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, id)
+        GLES20.glBufferData(
+            GLES20.GL_ARRAY_BUFFER,
+            mesh.vertexCount * GlMesh.STRIDE_BYTES,
+            buf,
+            GLES20.GL_STATIC_DRAW
+        )
+        val err = GLES20.glGetError()
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        return if (err == GLES20.GL_NO_ERROR) {
+            vboCache[mesh] = id
+            id
+        } else {
+            vboIdScratch[0] = id
+            GLES20.glDeleteBuffers(1, vboIdScratch, 0)
+            vboCache[mesh] = -1
+            -1
+        }
+    }
+
     private fun drawMesh(mesh: GlMesh, model: FloatArray) {
+        if (mesh.vertexCount <= 0) return
         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, model, 0)
         GLES20.glUniformMatrix4fv(uMVP, 1, false, mvpMatrix, 0)
         GLES20.glUniformMatrix4fv(uModel, 1, false, model, 0)
 
-        val buf = mesh.buffer
-        buf.position(0)
+        val vbo = getOrCreateVbo(mesh)
         GLES20.glEnableVertexAttribArray(aPos)
-        GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, GlMesh.STRIDE_BYTES, buf)
-        buf.position(3)
         GLES20.glEnableVertexAttribArray(aNormal)
-        GLES20.glVertexAttribPointer(aNormal, 3, GLES20.GL_FLOAT, false, GlMesh.STRIDE_BYTES, buf)
-        buf.position(6)
         GLES20.glEnableVertexAttribArray(aColor)
-        GLES20.glVertexAttribPointer(aColor, 4, GLES20.GL_FLOAT, false, GlMesh.STRIDE_BYTES, buf)
-        buf.position(10)
         GLES20.glEnableVertexAttribArray(aEmissive)
-        GLES20.glVertexAttribPointer(aEmissive, 1, GLES20.GL_FLOAT, false, GlMesh.STRIDE_BYTES, buf)
-
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, mesh.vertexCount)
+        if (vbo > 0) {
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo)
+            GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, GlMesh.STRIDE_BYTES, 0)
+            GLES20.glVertexAttribPointer(aNormal, 3, GLES20.GL_FLOAT, false, GlMesh.STRIDE_BYTES, 12)
+            GLES20.glVertexAttribPointer(aColor, 4, GLES20.GL_FLOAT, false, GlMesh.STRIDE_BYTES, 24)
+            GLES20.glVertexAttribPointer(aEmissive, 1, GLES20.GL_FLOAT, false, GlMesh.STRIDE_BYTES, 40)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, mesh.vertexCount)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        } else {
+            val buf = mesh.buffer
+            buf.position(0)
+            GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, GlMesh.STRIDE_BYTES, buf)
+            buf.position(3)
+            GLES20.glVertexAttribPointer(aNormal, 3, GLES20.GL_FLOAT, false, GlMesh.STRIDE_BYTES, buf)
+            buf.position(6)
+            GLES20.glVertexAttribPointer(aColor, 4, GLES20.GL_FLOAT, false, GlMesh.STRIDE_BYTES, buf)
+            buf.position(10)
+            GLES20.glVertexAttribPointer(aEmissive, 1, GLES20.GL_FLOAT, false, GlMesh.STRIDE_BYTES, buf)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, mesh.vertexCount)
+        }
 
         GLES20.glDisableVertexAttribArray(aPos)
         GLES20.glDisableVertexAttribArray(aNormal)
@@ -1227,23 +1274,33 @@ class Race3DRenderer(
     }
 
     private fun drawMeshTinted(mesh: GlMesh, model: FloatArray, r: Float, g: Float, b: Float, a: Float) {
+        if (mesh.vertexCount <= 0) return
         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, model, 0)
         GLES20.glUniformMatrix4fv(uMVP, 1, false, mvpMatrix, 0)
         GLES20.glUniformMatrix4fv(uModel, 1, false, model, 0)
 
-        val buf = mesh.buffer
-        buf.position(0)
+        val vbo = getOrCreateVbo(mesh)
         GLES20.glEnableVertexAttribArray(aPos)
-        GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, GlMesh.STRIDE_BYTES, buf)
-        buf.position(3)
         GLES20.glEnableVertexAttribArray(aNormal)
-        GLES20.glVertexAttribPointer(aNormal, 3, GLES20.GL_FLOAT, false, GlMesh.STRIDE_BYTES, buf)
         GLES20.glDisableVertexAttribArray(aColor)
         GLES20.glVertexAttrib4f(aColor, r, g, b, a)
         GLES20.glDisableVertexAttribArray(aEmissive)
         GLES20.glVertexAttrib1f(aEmissive, 1.0f)
 
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, mesh.vertexCount)
+        if (vbo > 0) {
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo)
+            GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, GlMesh.STRIDE_BYTES, 0)
+            GLES20.glVertexAttribPointer(aNormal, 3, GLES20.GL_FLOAT, false, GlMesh.STRIDE_BYTES, 12)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, mesh.vertexCount)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        } else {
+            val buf = mesh.buffer
+            buf.position(0)
+            GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, GlMesh.STRIDE_BYTES, buf)
+            buf.position(3)
+            GLES20.glVertexAttribPointer(aNormal, 3, GLES20.GL_FLOAT, false, GlMesh.STRIDE_BYTES, buf)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, mesh.vertexCount)
+        }
 
         GLES20.glDisableVertexAttribArray(aPos)
         GLES20.glDisableVertexAttribArray(aNormal)

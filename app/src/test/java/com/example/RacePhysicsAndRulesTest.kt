@@ -969,4 +969,51 @@ class RacePhysicsAndRulesTest {
             engine.snapshot().incomingThreat
         )
     }
+
+    @Test
+    fun allTracksBuildCompactMeshesWithoutOverflowOrHang() {
+        val carSpec = GameCatalog.cars.first()
+        val ownedCar = OwnedCar(
+            carModelId = carSpec.id,
+            paintHex = "#D91E26",
+            rimHex = "#E2E8F0",
+            underglowHex = "#FFFFFF",
+            liveryIndex = 0
+        )
+        val audio = AudioEngine().apply { isMuted = true }
+        val overBudget = mutableListOf<String>()
+        for (trackId in TrackId.entries) {
+            val t0 = System.nanoTime()
+            val track = TrackGeometry(trackId)
+            val trackMesh = MeshBuilder.buildTrackMesh(track)
+            val structMesh = MeshBuilder.buildStructuresMesh(track)
+            val sceneryMesh = MeshBuilder.buildSceneryMesh(track)
+            val elapsedMs = (System.nanoTime() - t0) / 1_000_000L
+            val totalVerts = trackMesh.vertexCount + structMesh.vertexCount + sceneryMesh.vertexCount
+            val memMb = (totalVerts * 44L) / (1024.0 * 1024.0)
+            println("TRACK_MESH $trackId samples=${track.samples.size} props=${track.scenery.size} trackV=${trackMesh.vertexCount} structV=${structMesh.vertexCount} sceneryV=${sceneryMesh.vertexCount} totalV=$totalVerts memMB=${"%.1f".format(memMb)} ms=$elapsedMs")
+            // Verify DESTRUCTION / race engine initializes and steps cleanly on every track
+            val event = GameCatalog.careerEvents.firstOrNull { it.trackId == trackId }
+            val cfg = RaceConfig(
+                trackId = trackId,
+                laps = 2,
+                carSpec = carSpec,
+                ownedCar = ownedCar,
+                eventDef = event,
+                playerName = "TestDriver",
+                totalRacersCount = event?.totalRacers ?: 10,
+                requiresInternet = false
+            )
+            val engine = RaceEngine(cfg, track, audio, "test_uid")
+            engine.raceStarted = true
+            engine.countdownTimer = 0f
+            engine.throttleHeld = true
+            repeat(10) { engine.step(1f / 30f) }
+            assertTrue("Track $trackId player Y must stay finite", engine.player.worldY.isFinite())
+            if (totalVerts >= 350_000) {
+                overBudget.add("$trackId=$totalVerts(${"%.1f".format(memMb)}MB)")
+            }
+        }
+        assertTrue("Tracks over 350k total vertices: $overBudget", overBudget.isEmpty())
+    }
 }
