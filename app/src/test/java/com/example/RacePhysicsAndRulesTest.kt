@@ -753,6 +753,42 @@ class RacePhysicsAndRulesTest {
     }
 
     @Test
+    fun allTracksHaveCleanTunnelsAndContinuousBranchApproaches() {
+        for (id in TrackId.entries) {
+            val track = TrackGeometry(id)
+            for (i in track.samples.indices) {
+                val s = track.samples[i]
+                assertTrue(
+                    "Track $id idx=$i cannot be both inTunnel and onBridge",
+                    !(s.inTunnel && s.onBridge)
+                )
+                assertTrue(
+                    "Track $id idx=$i cannot have median inside tunnel",
+                    !(s.inTunnel && s.inDoubleRoad)
+                )
+                assertTrue(
+                    "Track $id idx=$i cannot have tunnel wall across open branch mouth",
+                    !(s.inTunnel && s.shortcutSide != 0)
+                )
+            }
+            for (br in track.branches) {
+                val eMain = track.samples[br.entryIdx]
+                val xMain = track.samples[br.exitIdx]
+                val bStart = br.samples.first()
+                val bEnd = br.samples.last()
+                assertTrue(
+                    "Branch ${br.name} on $id entry Y gap too large (startY=${bStart.pos.y}, mainY=${eMain.pos.y})",
+                    kotlin.math.abs(bStart.pos.y - eMain.pos.y) <= 0.8f
+                )
+                assertTrue(
+                    "Branch ${br.name} on $id exit Y gap too large (endY=${bEnd.pos.y}, mainY=${xMain.pos.y})",
+                    kotlin.math.abs(bEnd.pos.y - xMain.pos.y) <= 0.8f
+                )
+            }
+        }
+    }
+
+    @Test
     fun newPowerUpsRepairKitAndAegisShieldWorkCorrectly() {
         val engine = buildEngine(requiresInternet = false, isFriendlyRace = true)
         engine.raceStarted = true

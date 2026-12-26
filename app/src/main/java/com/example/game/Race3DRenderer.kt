@@ -1087,10 +1087,10 @@ class Race3DRenderer(
                 TrackId.ALPINE_SNOW -> Triple(floatArrayOf(0.12f, 0.48f, 0.94f), floatArrayOf(0.88f, 0.94f, 1.0f), floatArrayOf(1.0f, 0.99f, 0.98f))   // Crisp alpine winter daylight (215731!)
                 TrackId.METRO_TUNNEL -> Triple(floatArrayOf(0.01f, 0.03f, 0.10f), floatArrayOf(0.05f, 0.10f, 0.22f), floatArrayOf(0.0f, 0.90f, 1.0f))
                 TrackId.SKY_BRIDGE -> Triple(floatArrayOf(0.08f, 0.46f, 0.92f), floatArrayOf(0.68f, 0.86f, 1.0f), floatArrayOf(1.0f, 0.92f, 0.76f))
-                TrackId.SOLAR_DESERT -> Triple(floatArrayOf(0.42f, 0.36f, 0.66f), floatArrayOf(0.96f, 0.68f, 0.58f), floatArrayOf(1.0f, 0.80f, 0.52f))   // Golden-pink sunset highway
+                TrackId.SOLAR_DESERT -> Triple(floatArrayOf(0.28f, 0.42f, 0.72f), floatArrayOf(0.98f, 0.70f, 0.46f), floatArrayOf(1.0f, 0.84f, 0.48f))   // Vibrant golden sunset highway
                 TrackId.SUNSET_SUBURBS -> Triple(floatArrayOf(0.24f, 0.44f, 0.86f), floatArrayOf(0.92f, 0.82f, 0.76f), floatArrayOf(1.0f, 0.88f, 0.68f)) // Bright residential sunny-afternoon (215817!)
                 TrackId.STORM_COAST -> Triple(floatArrayOf(0.14f, 0.20f, 0.32f), floatArrayOf(0.36f, 0.44f, 0.56f), floatArrayOf(0.72f, 0.86f, 1.0f))
-                TrackId.SAKURA_PASS -> Triple(floatArrayOf(0.34f, 0.42f, 0.78f), floatArrayOf(0.98f, 0.78f, 0.84f), floatArrayOf(1.0f, 0.86f, 0.76f))    // Soft blush sakura dawn
+                TrackId.SAKURA_PASS -> Triple(floatArrayOf(0.18f, 0.40f, 0.78f), floatArrayOf(0.76f, 0.84f, 0.94f), floatArrayOf(1.0f, 0.88f, 0.78f))    // Crisp mountain dawn with soft sunrise warmth (zero pink wash!)
                 TrackId.EMERALD_JUNGLE -> Triple(floatArrayOf(0.10f, 0.48f, 0.62f), floatArrayOf(0.68f, 0.90f, 0.84f), floatArrayOf(1.0f, 0.96f, 0.78f)) // Humid sunlit tropical canopy sky
                 TrackId.REDWOOD_FOREST -> Triple(floatArrayOf(0.14f, 0.44f, 0.74f), floatArrayOf(0.74f, 0.88f, 0.80f), floatArrayOf(1.0f, 0.94f, 0.74f)) // Sunlit misty evergreen forest
             }
@@ -1130,10 +1130,10 @@ class Race3DRenderer(
                 TrackId.ALPINE_SNOW -> floatArrayOf(0.86f, 0.92f, 0.98f)
                 TrackId.METRO_TUNNEL -> floatArrayOf(0.05f, 0.09f, 0.20f)
                 TrackId.SKY_BRIDGE -> floatArrayOf(0.66f, 0.84f, 0.98f)
-                TrackId.SOLAR_DESERT -> floatArrayOf(0.88f, 0.66f, 0.58f)
+                TrackId.SOLAR_DESERT -> floatArrayOf(0.92f, 0.68f, 0.46f)
                 TrackId.SUNSET_SUBURBS -> floatArrayOf(0.84f, 0.78f, 0.76f)
                 TrackId.STORM_COAST -> floatArrayOf(0.32f, 0.40f, 0.52f)
-                TrackId.SAKURA_PASS -> floatArrayOf(0.92f, 0.76f, 0.82f)
+                TrackId.SAKURA_PASS -> floatArrayOf(0.74f, 0.82f, 0.90f)
                 TrackId.EMERALD_JUNGLE -> floatArrayOf(0.56f, 0.78f, 0.72f)
                 TrackId.REDWOOD_FOREST -> floatArrayOf(0.68f, 0.82f, 0.74f)
             }
@@ -1152,7 +1152,7 @@ class Race3DRenderer(
                 TrackId.SOLAR_DESERT -> floatArrayOf(1.0f, 0.86f, 0.70f)
                 TrackId.MIDNIGHT_DOCKS -> floatArrayOf(0.78f, 0.88f, 1.0f)
                 TrackId.STORM_COAST -> floatArrayOf(0.86f, 0.92f, 1.0f)
-                TrackId.SAKURA_PASS -> floatArrayOf(1.0f, 0.90f, 0.88f)
+                TrackId.SAKURA_PASS -> floatArrayOf(1.0f, 0.96f, 0.90f)
                 TrackId.EMERALD_JUNGLE, TrackId.REDWOOD_FOREST -> floatArrayOf(1.0f, 0.98f, 0.86f)
                 else -> floatArrayOf(0.78f, 0.88f, 1.0f)
             }
@@ -1171,7 +1171,7 @@ class Race3DRenderer(
                 TrackId.REDLINE_GORGE, TrackId.ALPINE_SNOW -> floatArrayOf(0.68f, 0.74f, 0.82f)
                 TrackId.MIDNIGHT_DOCKS -> floatArrayOf(0.28f, 0.34f, 0.48f)
                 TrackId.STORM_COAST -> floatArrayOf(0.44f, 0.50f, 0.58f)
-                TrackId.SAKURA_PASS -> floatArrayOf(0.64f, 0.58f, 0.64f)
+                TrackId.SAKURA_PASS -> floatArrayOf(0.56f, 0.62f, 0.70f)
                 TrackId.EMERALD_JUNGLE, TrackId.REDWOOD_FOREST -> floatArrayOf(0.52f, 0.64f, 0.56f)
                 else -> floatArrayOf(0.26f, 0.32f, 0.44f)
             }

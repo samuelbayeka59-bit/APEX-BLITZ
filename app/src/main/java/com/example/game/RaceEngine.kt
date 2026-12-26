@@ -996,7 +996,7 @@ class RaceEngine(
                 val wallLimB = activeBranch.roadHalfWidth - 1.48f
                 if (abs(bp.lateralMeters) > wallLimB) {
                     val bFrac = (bp.s / activeBranch.totalLength.coerceAtLeast(1f)).coerceIn(0f, 1f)
-                    val openSide = (bFrac < 0.06f || bFrac > 0.94f) &&
+                    val openSide = (bFrac < 0.14f || bFrac > 0.86f) &&
                         ((bp.lateralMeters > 0f && activeBranch.sideSign < 0) || (bp.lateralMeters < 0f && activeBranch.sideSign > 0))
                     if (!openSide) {
                         val sideSign = if (bp.lateralMeters > 0f) 1f else -1f
@@ -1018,16 +1018,21 @@ class RaceEngine(
                     }
                 }
 
-                // Exit merge back onto main road anchored to actual projected world position!
-                if (bp.s >= activeBranch.totalLength - 18f) {
-                    r.activeBranchId = -1
-                    r.branchS = 0f
-                    r.aiWantsBranchId = -1
+                // Exit merge back onto main road ONLY near the true physical merge ramp (never popping vertically!)
+                if (bp.s >= activeBranch.totalLength - 14f) {
                     val mergeProj = track.projectOntoTrack(r.worldX, r.worldZ, activeBranch.exitS)
-                    r.lastTrackS = mergeProj.s
-                    r.totalDistance = syncTotalDistToTrackS(r.totalDistance, mergeProj.s)
-                    r.prevMainLatSign = activeBranch.sideSign.toFloat()
-                    if (r.isPlayer) addFanBonus("RETOUR ROUTE", 60)
+                    val targetMainY = computeRoadSurfaceY(mergeProj.s, mergeProj.lateralMeters.coerceIn(-track.roadHalfWidth, track.roadHalfWidth))
+                    val bankTolExit = maxOf(3.2f, track.roadHalfWidth * abs(sin(mergeProj.sample.bank)) + 2.0f)
+                    if (abs(r.worldY - targetMainY) <= bankTolExit) {
+                        r.activeBranchId = -1
+                        r.branchS = 0f
+                        r.aiWantsBranchId = -1
+                        r.lastTrackS = mergeProj.s
+                        r.totalDistance = syncTotalDistToTrackS(r.totalDistance, mergeProj.s)
+                        r.worldY = r.worldY + (targetMainY - r.worldY) * 0.5f
+                        r.prevMainLatSign = activeBranch.sideSign.toFloat()
+                        if (r.isPlayer) addFanBonus("RETOUR ROUTE", 60)
+                    }
                 }
             } else {
                 // Project true world (x, z) back onto main track centerline
@@ -1049,21 +1054,26 @@ class RaceEngine(
                 val inShortcutOpening = proj.sample.shortcutSide != 0 && proj.sample.shortcutSide == sideInt
                 val inRavineOpening = proj.sample.ravineSide != 0 && proj.sample.ravineSide == sideInt
 
-                // Check entry into ANY physically separate BranchRoute mouth!
+                // Check entry into ANY physically separate BranchRoute mouth (ramp-matched window + lateral/vertical continuity eliminates teleporting onto bridges!)
                 if (inShortcutOpening && abs(proj.lateralMeters) > effHalfW - 1.55f) {
                     val matchBranch = track.branches.firstOrNull { br ->
-                        br.sideSign == sideInt && abs(proj.s - br.entryS) < 110f
+                        val dsEntry = abs(proj.s - br.entryS)
+                        val wrappedDs = minOf(dsEntry, track.totalLength - dsEntry)
+                        val entryWindow = (br.totalLength * 0.10f).coerceIn(68f, 140f)
+                        br.sideSign == sideInt && wrappedDs < entryWindow
                     }
                     if (matchBranch != null) {
                         val bp = track.projectOntoBranch(matchBranch, r.worldX, r.worldZ)
-                        if (bp.s < matchBranch.totalLength * 0.45f) {
+                        val entryWindow = (matchBranch.totalLength * 0.10f).coerceIn(68f, 140f)
+                        val targetY = computeBranchSurfaceY(matchBranch, bp.s, bp.lateralMeters.coerceIn(-matchBranch.roadHalfWidth + 1.15f, matchBranch.roadHalfWidth - 1.15f))
+                        val bankTol = maxOf(2.8f, effHalfW * abs(sin(proj.sample.bank)) + 1.8f)
+                        if (bp.s < minOf(entryWindow + 12f, matchBranch.totalLength * 0.14f) && abs(r.worldY - targetY) <= bankTol) {
                             r.activeBranchId = matchBranch.id
                             r.branchS = bp.s
-                            // Sync totalDistance seamlessly at entry using projected main corridor so ranking NEVER jumps ahead!
                             val branchMainS = branchMainProgressS(matchBranch, bp.s, r.worldX, r.worldZ)
                             r.totalDistance = syncTotalDistToTrackS(r.totalDistance, branchMainS)
                             r.lastTrackS = branchMainS
-                            r.worldY = computeBranchSurfaceY(matchBranch, bp.s, bp.lateralMeters.coerceIn(-matchBranch.roadHalfWidth + 1.15f, matchBranch.roadHalfWidth - 1.15f))
+                            r.worldY = r.worldY + (targetY - r.worldY) * 0.5f
                             if (r.isPlayer) {
                                 val label = when (matchBranch.kind) {
                                     BranchKind.UNDERGROUND_TUNNEL -> "SOUS-SOL !"
@@ -1125,7 +1135,11 @@ class RaceEngine(
 
                 // Outer wall / cliff ravine checks (only while still on main track!)
                 if (r.activeBranchId < 0) {
-                    val hasEntryHere = inShortcutOpening && track.branches.any { it.sideSign == sideInt && abs(proj.s - it.entryS) < 62f }
+                    val hasEntryHere = inShortcutOpening && track.branches.any { br ->
+                        val dsEntry = abs(proj.s - br.entryS)
+                        val entryWindow = (br.totalLength * 0.10f).coerceIn(68f, 140f)
+                        br.sideSign == sideInt && minOf(dsEntry, track.totalLength - dsEntry) < entryWindow
+                    }
                     val wallLimitMeters = when {
                         inRavineOpening -> Float.MAX_VALUE
                         hasEntryHere -> effHalfW + 1.6f
@@ -1354,7 +1368,12 @@ class RaceEngine(
         val effHalfW = track.roadHalfWidth * cos(proj.sample.bank).coerceAtLeast(0.75f)
         val sideInt = if (proj.lateralMeters >= 0f) 1 else -1
         val inShortcutOpening = proj.sample.shortcutSide != 0 && proj.sample.shortcutSide == sideInt &&
-            track.branches.any { it.sideSign == sideInt && abs(proj.s - it.entryS) < 110f }
+            track.branches.any { br ->
+                val dsEntry = abs(proj.s - br.entryS)
+                val dsExit = abs(proj.s - br.exitS)
+                val entryWindow = (br.totalLength * 0.10f).coerceIn(68f, 140f)
+                br.sideSign == sideInt && (minOf(dsEntry, track.totalLength - dsEntry) < entryWindow || minOf(dsExit, track.totalLength - dsExit) < entryWindow)
+            }
         val inRavineOpening = proj.sample.ravineSide != 0 && proj.sample.ravineSide == sideInt
         val flatRight = Vec3(proj.sample.right.x, 0f, proj.sample.right.z).normalized()
 

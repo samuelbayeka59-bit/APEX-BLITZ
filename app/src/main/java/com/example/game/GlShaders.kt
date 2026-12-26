@@ -10,8 +10,11 @@ object GlShaders {
     //  -0.84..-0.56   : metallic automotive clearcoat paint (calibrated so vivid colors NEVER blow white!)
     //  -0.98..-0.85   : glossy dark tinted car glass
     //  -1.10..-0.99   : ribbed corrugated steel / shipping containers / warehouses
-    //  -1.48..-1.12   : stratified natural rock / concrete cliff / vaulted tunnel masonry
+    //  -1.48..-1.34   : tiled highway tunnel concrete masonry (matching clean urban road tunnels)
+    //  -1.33..-1.12   : stratified natural rock / canyon sandstone / alpine granite cliff
     //  -2.50..-1.50   : modern architectural glass curtain-wall skyscraper (reflective in day, lit offices at night!)
+    //  -2.90..-2.60   : polished showroom concrete floor
+    //  < -2.95        : organic dappled tree foliage / cherry blossoms with soft backlit translucency
     private const val LIT_VERTEX_SHADER = """
         uniform mat4 uMVPMatrix;
         uniform mat4 uModelMatrix;
@@ -78,6 +81,18 @@ object GlShaders {
             if (vEmissive > 0.5) {
                 float pulse = 0.96 + 0.04 * sin(uTime * 4.5);
                 lit = base * (1.32 * pulse);
+            } else if (vEmissive < -2.95) {
+                // Organic dappled tree foliage / cherry blossoms with soft subsurface backlight & deep interior AO
+                float leafMacro = sin(vWorldPos.x * 1.9 + vWorldPos.y * 1.3) * cos(vWorldPos.z * 2.1 - vWorldPos.y * 1.1);
+                float leafMicro = (hash21(floor(vWorldPos.xz * 4.8 + vWorldPos.y * 3.4)) - 0.5) * 0.24;
+                float clusterShade = clamp(0.92 + leafMacro * 0.14 + leafMicro, 0.62, 1.24);
+                float verticalAo = mix(0.60, 1.12, smoothstep(-0.55, 0.85, n.y));
+                float wrapDiff = max((dot(n, l) + 0.45) / 1.45, 0.0);
+                float rimBack = pow(max(dot(-v, l), 0.0), 3.0) * pow(1.0 - ndotv, 1.6) * 0.28;
+                vec3 sunLeaf = base * clusterShade * verticalAo;
+                vec3 skyTint = uAmbientColor * (0.68 + 0.52 * hemi);
+                lit = sunLeaf * (skyTint + uLightColor * (wrapDiff * 0.98 + diffBack * 0.30))
+                    + mix(base, uLightColor, 0.55) * rimBack;
             } else if (vEmissive < -2.6) {
                 // Polished industrial showroom concrete floor with subtle panel seams & skylight sheen
                 float grain = (hash21(floor(vWorldPos.xz * 4.2)) - 0.5) * 0.035;
@@ -124,17 +139,35 @@ object GlShaders {
 
                 float nightGlowFactor = pane * officeLit * mix(0.78, 0.05, isDay) * (0.35 + 0.65 * hAo);
                 lit = mix(facade, officeCol, nightGlowFactor);
-            } else if (vEmissive < -1.11) {
-                // Stratified natural canyon sandstone / alpine granite rock with sunlit ridges!
+            } else if (vEmissive < -1.34) {
+                // Clean tiled concrete/masonry highway tunnel wall with subtle courses, mortar joints & grime near floor
                 float horiz = mix(vWorldPos.x, vWorldPos.z, abs(n.x));
-                float warp = sin(horiz * 0.07) * 2.2 + cos(vWorldPos.z * 0.05) * 1.4;
-                float strata = sin(vWorldPos.y * 0.55 + warp) * 0.15 + sin(vWorldPos.y * 1.35 + warp * 1.5) * 0.08;
-                float grain = (hash21(floor(vec2(horiz * 0.85, vWorldPos.y * 0.95))) - 0.5) * 0.14;
-                float ridge = pow(max(n.y, 0.0), 2.5) * 0.14;
-                float bandShade = clamp(1.0 + strata + grain + ridge, 0.68, 1.32);
-                float ao = mix(0.66, 1.04, smoothstep(-0.3, 0.85, n.y * 0.5 + 0.5));
-                vec3 skyTint = uAmbientColor * (0.72 + 0.46 * hemi);
-                lit = base * bandShade * ao * (skyTint + uLightColor * diff * 1.12 + uLightColor * diffBack * 0.44);
+                float row = floor(vWorldPos.y * 0.95);
+                float stagger = mod(row, 2.0) * 0.5;
+                vec2 tileUv = vec2(fract(horiz * 0.42 + stagger), fract(vWorldPos.y * 0.95));
+                float jointX = smoothstep(0.0, 0.05, tileUv.x) * smoothstep(1.0, 0.95, tileUv.x);
+                float jointY = smoothstep(0.0, 0.07, tileUv.y) * smoothstep(1.0, 0.93, tileUv.y);
+                float mortar = mix(0.68, 1.0, jointX * jointY);
+                float blockTone = 0.90 + 0.16 * hash21(vec2(floor(horiz * 0.42 + stagger), row));
+                float fineGrain = (hash21(floor(vec2(horiz * 5.2, vWorldPos.y * 4.5))) - 0.5) * 0.07;
+                float ceilAO = 0.80 + 0.22 * smoothstep(-0.85, 0.25, n.y);
+                vec3 tunnelBase = clamp(base * blockTone * mortar + fineGrain, 0.06, 0.92);
+                vec3 skyTint = uAmbientColor * (0.76 + 0.36 * hemi);
+                lit = tunnelBase * ceilAO * (skyTint + uLightColor * (diff * 0.85 + 0.26) + vec3(0.96, 0.98, 1.0) * 0.14);
+            } else if (vEmissive < -1.11) {
+                // Enriched stratified natural canyon sandstone / alpine granite rock with vertical cracks & sunlit ridges
+                float horiz = mix(vWorldPos.x, vWorldPos.z, abs(n.x));
+                float warp = sin(horiz * 0.055) * 2.8 + cos(vWorldPos.z * 0.042 + vWorldPos.x * 0.03) * 1.9;
+                float strataBig = sin(vWorldPos.y * 0.38 + warp) * 0.18;
+                float strataMid = sin(vWorldPos.y * 1.15 + warp * 1.6) * 0.10;
+                float strataFine = sin(vWorldPos.y * 2.85 + horiz * 0.12) * 0.05;
+                float fissure = smoothstep(0.84, 0.96, sin(horiz * 0.48 + vWorldPos.y * 0.09) * cos(horiz * 0.23)) * 0.18;
+                float grain = (hash21(floor(vec2(horiz * 0.95, vWorldPos.y * 1.05))) - 0.5) * 0.12;
+                float ridge = pow(max(n.y, 0.0), 2.2) * 0.18;
+                float bandShade = clamp(1.0 + strataBig + strataMid + strataFine + grain + ridge - fissure, 0.58, 1.38);
+                float ao = mix(0.62, 1.06, smoothstep(-0.35, 0.85, n.y * 0.5 + 0.5));
+                vec3 skyTint = uAmbientColor * (0.70 + 0.48 * hemi);
+                lit = base * bandShade * ao * (skyTint + uLightColor * diff * 1.16 + uLightColor * diffBack * 0.44);
             } else if (vEmissive < -0.985) {
                 // Corrugated steel / architectural metal truss / bridge girder
                 float horiz = mix(vWorldPos.x, vWorldPos.z, abs(n.x));

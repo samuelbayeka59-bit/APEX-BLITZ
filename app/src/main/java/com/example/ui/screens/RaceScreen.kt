@@ -192,8 +192,8 @@ fun RaceScreen(
         val latest = roomEmotes.firstOrNull() ?: return@LaunchedEffect
         if (latest.id.isNotBlank() && seenEmoteIds.add(latest.id)) {
             val sIdx = latest.stickerId.toInt().coerceIn(0, GameCatalog.stickers.lastIndex)
-            val (emoji, label) = GameCatalog.stickers[sIdx]
-            activeEmoteBanner = emoji to "${latest.senderName} • $label"
+            val (emoji, _) = GameCatalog.stickers[sIdx]
+            activeEmoteBanner = emoji to latest.senderName
         }
     }
     LaunchedEffect(activeEmoteBanner) {
@@ -568,6 +568,82 @@ fun RaceScreen(
                             .padding(horizontal = 6.dp, vertical = 1.dp)
                     )
                 }
+                // Compact Top-Center Status / Sticker Banner anchored tightly BELOW the rear-view mirror (never hides the car!)
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = mYDp + mHDp + 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (hud.countdownValue >= 0) {
+                        Text(
+                            text = if (hud.countdownValue == 0) "GO !" else "${hud.countdownValue}",
+                            style = MaterialTheme.typography.displayLarge.copy(fontSize = 62.sp),
+                            color = if (hud.countdownValue == 0) NeonEmerald else NitroAmber
+                        )
+                    } else if (hud.isWrecked) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50.dp))
+                                .background(DangerCrimson.copy(alpha = 0.90f))
+                                .padding(horizontal = 16.dp, vertical = 5.dp)
+                        ) {
+                            Text("VÉHICULE DÉTRUIT • RELANCE...", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                        }
+                    } else if (activeEmoteBanner != null) {
+                        val (emoji, senderPseudo) = activeEmoteBanner!!
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50.dp))
+                                .background(Color(0xE80C1B33))
+                                .border(1.5.dp, NeonCyan, RoundedCornerShape(50.dp))
+                                .padding(horizontal = 14.dp, vertical = 4.dp)
+                                .testTag("active_sticker_banner"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(emoji, fontSize = 20.sp)
+                            Text(senderPseudo, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold), color = Color.White, maxLines = 1)
+                        }
+                    } else if (hud.fanPopup != null) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50.dp))
+                                .background(PlasmaMagenta.copy(alpha = 0.88f))
+                                .padding(horizontal = 14.dp, vertical = 4.dp)
+                        ) {
+                            Text(hud.fanPopup ?: "", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+                        }
+                    }
+                    if (quitBannerText != null) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50.dp))
+                                .background(Color(0xE0101D33))
+                                .border(1.dp, NitroAmber.copy(alpha = 0.85f), RoundedCornerShape(50.dp))
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Filled.Warning, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(quitBannerText ?: "", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                        }
+                    }
+                    if (hud.incomingThreat) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50.dp))
+                                .background(DangerCrimson.copy(alpha = 0.88f))
+                                .padding(horizontal = 12.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Filled.Warning, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("DANGER !", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                        }
+                    }
+                }
             }
         }
 
@@ -734,131 +810,56 @@ fun RaceScreen(
                         ) {
                             Icon(Icons.Filled.Pause, contentDescription = stringResource(R.string.pause), tint = TextPrimary)
                         }
-                    }
-                }
-            }
-
-            // Center Countdown OR Fan Combo Popup OR Incoming Threat Warning (neatly below rear-view mirror!)
-            Column(
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 104.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                if (hud.countdownValue >= 0) {
-                    Text(
-                        text = if (hud.countdownValue == 0) "GO !" else "${hud.countdownValue}",
-                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 68.sp),
-                        color = if (hud.countdownValue == 0) NeonEmerald else NitroAmber
-                    )
-                } else if (hud.isWrecked) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50.dp))
-                            .background(DangerCrimson.copy(alpha = 0.90f))
-                            .padding(horizontal = 18.dp, vertical = 7.dp)
-                    ) {
-                        Text("VÉHICULE DÉTRUIT • RELANCE...", style = MaterialTheme.typography.labelLarge, color = Color.White)
-                    }
-                } else if (hud.fanPopup != null) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50.dp))
-                            .background(PlasmaMagenta.copy(alpha = 0.88f))
-                            .padding(horizontal = 16.dp, vertical = 6.dp)
-                    ) {
-                        Text(hud.fanPopup ?: "", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
-                    }
-                }
-                if (config.onlineRoomId != null && !hud.finished) {
-                    Spacer(Modifier.height(4.dp))
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(50.dp))
-                                .background(ObsidianBg.copy(alpha = 0.78f))
-                                .border(1.dp, if (showStickerDrawer) NitroAmber else NeonCyan.copy(alpha = 0.72f), RoundedCornerShape(50.dp))
-                                .clickable { showStickerDrawer = !showStickerDrawer }
-                                .padding(horizontal = 14.dp)
-                                .testTag("online_sticker_toggle"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = if (showStickerDrawer) "✕ STICKERS" else "😂 STICKERS",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = Color.White
-                            )
-                        }
-                        if (showStickerDrawer) {
-                            Row(
+                        if (config.onlineRoomId != null && !hud.finished) {
+                            IconButton(
+                                onClick = { showStickerDrawer = !showStickerDrawer },
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(ObsidianBg.copy(alpha = 0.90f))
-                                    .border(1.dp, NeonCyan.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
-                                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    .clip(CircleShape)
+                                    .background(ObsidianBg.copy(alpha = 0.74f))
+                                    .border(1.dp, if (showStickerDrawer) NitroAmber else NeonCyan.copy(alpha = 0.75f), CircleShape)
+                                    .testTag("online_sticker_toggle")
                             ) {
-                                GameCatalog.stickers.forEachIndexed { idx, (emoji, _) ->
-                                    Box(
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .clip(CircleShape)
-                                            .clickable {
-                                                viewModel.sendRoomSticker(config.onlineRoomId, config.onlineMemberUids, idx)
-                                                showStickerDrawer = false
-                                            }
-                                            .testTag("sticker_btn_$idx"),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(text = emoji, fontSize = 20.sp)
-                                    }
-                                }
+                                Text(
+                                    text = GameCatalog.stickers.first().first,
+                                    fontSize = 22.sp
+                                )
                             }
                         }
                     }
                 }
-                if (activeEmoteBanner != null && !hud.finished) {
-                    Spacer(Modifier.height(6.dp))
-                    val (emoji, text) = activeEmoteBanner!!
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50.dp))
-                            .background(Color(0xE80C1B33))
-                            .border(1.5.dp, NeonCyan, RoundedCornerShape(50.dp))
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(emoji, fontSize = 22.sp)
-                        Text(text, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold), color = Color.White)
-                    }
-                }
-                if (quitBannerText != null && !hud.finished) {
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50.dp))
-                            .background(Color(0xE0101D33))
-                            .border(1.dp, NitroAmber.copy(alpha = 0.85f), RoundedCornerShape(50.dp))
-                            .padding(horizontal = 14.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Filled.Warning, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(quitBannerText ?: "", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color.White)
-                    }
-                }
-                if (hud.incomingThreat && !hud.finished) {
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50.dp))
-                            .background(DangerCrimson.copy(alpha = 0.88f))
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Filled.Warning, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("DANGER !", style = MaterialTheme.typography.labelSmall, color = Color.White)
+            }
+
+            // Compact Top-Right Unfolding Sticker Drawer (2 rows × 5 emojis, zero obstruction over road/car!)
+            if (config.onlineRoomId != null && !hud.finished && showStickerDrawer) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 112.dp, end = 54.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(ObsidianBg.copy(alpha = 0.92f))
+                        .border(1.dp, NeonCyan.copy(alpha = 0.70f), RoundedCornerShape(16.dp))
+                        .padding(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    GameCatalog.stickers.chunked(5).forEachIndexed { rowIdx, rowItems ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            rowItems.forEachIndexed { colIdx, (emoji, _) ->
+                                val idx = rowIdx * 5 + colIdx
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            viewModel.sendRoomSticker(config.onlineRoomId, config.onlineMemberUids, idx)
+                                            showStickerDrawer = false
+                                        }
+                                        .testTag("sticker_btn_$idx"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(text = emoji, fontSize = 22.sp)
+                                }
+                            }
+                        }
                     }
                 }
             }
