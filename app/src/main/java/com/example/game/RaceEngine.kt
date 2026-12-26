@@ -998,11 +998,11 @@ class RaceEngine(
                     val bFrac = (bp.s / activeBranch.totalLength.coerceAtLeast(1f)).coerceIn(0f, 1f)
                     val openSide = (bFrac < 0.14f || bFrac > 0.86f) &&
                         ((bp.lateralMeters > 0f && activeBranch.sideSign < 0) || (bp.lateralMeters < 0f && activeBranch.sideSign > 0))
-                    if (!openSide) {
+                    if (!openSide || abs(bp.lateralMeters) > activeBranch.roadHalfWidth + 6.5f) {
                         val sideSign = if (bp.lateralMeters > 0f) 1f else -1f
                         val flatRight = Vec3(bp.sample.right.x, 0f, bp.sample.right.z).normalized()
                         val flatFwd = Vec3(bp.sample.forward.x, 0f, bp.sample.forward.z).normalized()
-                        val pen = abs(bp.lateralMeters) - wallLimB
+                        val pen = abs(bp.lateralMeters) - (if (openSide) activeBranch.roadHalfWidth + 6.5f else wallLimB)
                         r.worldX -= flatRight.x * (pen * sideSign)
                         r.worldZ -= flatRight.z * (pen * sideSign)
                         val vIntoWall = (r.velX * flatRight.x + r.velZ * flatRight.z) * sideSign
@@ -1018,18 +1018,22 @@ class RaceEngine(
                     }
                 }
 
-                // Exit merge back onto main road ONLY near the true physical merge ramp (never popping vertically!)
+                // Exit merge back onto main road cleanly at the merge ramp (and force-merge at end so car can NEVER drive into the void!)
                 if (bp.s >= activeBranch.totalLength - 14f) {
                     val mergeProj = track.projectOntoTrack(r.worldX, r.worldZ, activeBranch.exitS)
                     val targetMainY = computeRoadSurfaceY(mergeProj.s, mergeProj.lateralMeters.coerceIn(-track.roadHalfWidth, track.roadHalfWidth))
                     val bankTolExit = maxOf(3.2f, track.roadHalfWidth * abs(sin(mergeProj.sample.bank)) + 2.0f)
-                    if (abs(r.worldY - targetMainY) <= bankTolExit) {
+                    if (abs(r.worldY - targetMainY) <= bankTolExit || bp.s >= activeBranch.totalLength - 2f) {
                         r.activeBranchId = -1
                         r.branchS = 0f
                         r.aiWantsBranchId = -1
                         r.lastTrackS = mergeProj.s
                         r.totalDistance = syncTotalDistToTrackS(r.totalDistance, mergeProj.s)
-                        r.worldY = r.worldY + (targetMainY - r.worldY) * 0.5f
+                        r.worldY = if (abs(r.worldY - targetMainY) <= bankTolExit) {
+                            r.worldY + (targetMainY - r.worldY) * 0.5f
+                        } else {
+                            targetMainY
+                        }
                         r.prevMainLatSign = activeBranch.sideSign.toFloat()
                         if (r.isPlayer) addFanBonus("RETOUR ROUTE", 60)
                     }
@@ -1402,6 +1406,17 @@ class RaceEngine(
         if (!inRavineOpening || abs(proj.lateralMeters) <= effHalfW + 1.4f) {
             val clampedM = proj.lateralMeters.coerceIn(-effHalfW + 1.2f, effHalfW - 1.2f)
             r.worldY = computeRoadSurfaceY(proj.s, clampedM)
+        }
+        // Global void-rescue safety net: never leave an active car stuck below the road or far off-map in empty space!
+        if (r.wreckTimer <= 0f) {
+            val roadFloorY = proj.sample.pos.y
+            val offMapVoid = (!inRavineOpening && abs(proj.lateralMeters) > effHalfW + 14f) ||
+                r.worldY < track.waterLevelY + 1.5f ||
+                (!inRavineOpening && r.worldY < roadFloorY - 5.5f)
+            if (offMapVoid) {
+                r.lateral = if (proj.sample.inDoubleRoad) 0.50f else 0f
+                placeOnTrackWorld(r)
+            }
         }
     }
 

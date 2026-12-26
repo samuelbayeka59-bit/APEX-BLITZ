@@ -115,7 +115,7 @@ fun HomeHubScreen(
     val lang by viewModel.currentLanguage.collectAsStateWithLifecycle()
     val langCode by viewModel.languageCode.collectAsStateWithLifecycle()
 
-    val profile = (profileState as? UiState.Success)?.data ?: PlayerProfile()
+    val profile = (profileState as? UiState.Success)?.data ?: viewModel.currentProfile()
     val nexus = (nexusState as? UiState.Success)?.data
     val ownedCars = (ownedCarsState as? UiState.Success)?.data ?: emptyList()
     val (carSpec, ownedCar) = viewModel.currentSelectedCarPair()

@@ -60,7 +60,7 @@ class AppViewModel(
     private val repository: GameRepository,
     val networkMonitor: NetworkMonitor,
     val currentUserId: String,
-    initialDisplayName: String?
+    private val initialDisplayName: String?
 ) : ViewModel() {
 
     val isOnline: StateFlow<Boolean> = networkMonitor.isOnline
@@ -418,7 +418,11 @@ class AppViewModel(
     }
 
     fun currentProfile(): PlayerProfile =
-        (profileState.value as? UiState.Success)?.data ?: PlayerProfile(userId = currentUserId)
+        (profileState.value as? UiState.Success)?.data
+            ?: PlayerProfile(
+                userId = currentUserId,
+                displayName = initialDisplayName?.takeIf { it.isNotBlank() } ?: "Pilote"
+            )
 
     fun currentOwnedCars(): List<OwnedCar> =
         (ownedCarsState.value as? UiState.Success)?.data ?: emptyList()

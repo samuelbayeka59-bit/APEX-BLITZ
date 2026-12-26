@@ -39,7 +39,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,7 +62,6 @@ import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.data.GameRepository
 import com.example.data.NexusAuthCheckResult
-import com.example.data.attemptAutoSignIn
 import com.example.data.launchNexusEmailPicker
 import com.example.data.signOutImmediately
 import com.example.game.AudioEngine
@@ -89,8 +87,8 @@ fun AuthScreen(
     val repository = remember { GameRepository(context) }
     val menuAudio = remember { AudioEngine() }
 
-    // 0 = Créer un compte, 1 = Se connecter
-    var activeTab by remember { mutableIntStateOf(0) }
+    // 0 = Créer un compte, 1 = Se connecter (par défaut sur Se connecter pour éviter les créations accidentelles)
+    var activeTab by remember { mutableIntStateOf(1) }
     var pseudo by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
@@ -101,26 +99,6 @@ fun AuthScreen(
         onDispose {
             menuAudio.release()
         }
-    }
-
-    LaunchedEffect(Unit) {
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthenticatedUser = { user ->
-                scope.launch {
-                    when (val res = repository.verifyAndLinkExistingNexusAccount(user.uid)) {
-                        is NexusAuthCheckResult.Success -> onAuthSuccess(res.account.displayName)
-                        is NexusAuthCheckResult.AccountNotFound -> {
-                            signOutImmediately(credentialManager)
-                        }
-                        else -> Unit
-                    }
-                }
-            },
-            onUnauthenticated = { },
-            scope = scope
-        )
     }
 
     Box(
@@ -422,11 +400,22 @@ fun AuthScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     if (isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            color = NitroAmber,
-                            strokeWidth = 2.5.dp
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = NitroAmber,
+                                strokeWidth = 2.5.dp
+                            )
+                            Text(
+                                text = "Connexion en cours...",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = TextPrimary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(

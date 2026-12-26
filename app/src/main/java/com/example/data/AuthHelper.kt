@@ -17,12 +17,14 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
+import com.example.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -47,12 +49,11 @@ fun attemptAutoSignIn(
         return
     }
     val clientId = try {
-        val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
-        if (resId != 0) context.getString(resId) else ""
+        context.getString(R.string.default_web_client_id)
     } catch (_: Exception) {
         ""
     }
-    if (clientId.isEmpty()) {
+    if (clientId.isBlank()) {
         onUnauthenticated()
         return
     }
@@ -96,12 +97,11 @@ fun launchNexusEmailPicker(
         return
     }
     val clientId = try {
-        val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
-        if (resId != 0) context.getString(resId) else ""
+        context.getString(R.string.default_web_client_id)
     } catch (_: Exception) {
         ""
     }
-    if (clientId.isEmpty()) {
+    if (clientId.isBlank()) {
         onAuthError("Configuration du Compte Nexus introuvable.")
         return
     }
@@ -114,7 +114,13 @@ fun launchNexusEmailPicker(
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                val result = Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                val result = withTimeoutOrNull(15_000L) {
+                    Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                }
+                if (result == null) {
+                    onAuthError("Connexion trop longue. Vérifiez votre internet et réessayez.")
+                    return@launch
+                }
                 val user = result.user
                 if (user != null) {
                     onAuthenticatedUser(user)
