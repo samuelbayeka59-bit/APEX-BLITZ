@@ -1,0 +1,43 @@
+<resources>
+    <string name="app_name">Apex Blitz</string>
+    <string name="tagline">Corrida de combate urbano 3D</string>
+    <string name="nexus_firestore_database_id" translatable="false">ai-studio-android-bonjour-714bf7cf-ae8b-4f04-8b18-c6c2c7f79fab</string>
+    <string name="nexus_title">A tua Conta Nexus Universal</string>
+    <string name="nexus_badge">CONTA NEXUS CLOUD • MULTIJOGO</string>
+    <string name="nexus_create_tab">Criar conta</string>
+    <string name="nexus_login_tab">Entrar</string>
+    <string name="nexus_create_cta">Criar a minha Conta Nexus</string>
+    <string name="nexus_login_cta">Entrar com a Conta Nexus</string>
+    <string name="nexus_pseudo_hint">Nome ou Alcunha Nexus</string>
+    <string name="auth_subtitle">Inicia sessão com o Google para guardar o progresso, carros e poderes do Apex Blitz em qualquer dispositivo.</string>
+    <string name="auth_error_generic">Não foi possível entrar na Conta Nexus. Tenta novamente.</string>
+    <string name="nav_home">Início</string>
+    <string name="nav_career">Carreira</string>
+    <string name="nav_garage">Garagem</string>
+    <string name="nav_multiplayer">Online</string>
+    <string name="quick_race">Corrida rápida</string>
+    <string name="leaderboard_title">Classificação</string>
+    <string name="create_room">Criar sala</string>
+    <string name="join_room">Entrar</string>
+    <string name="start_race">Iniciar corrida</string>
+    <string name="leave_room">Sair</string>
+    <string name="pause">Pausa</string>
+    <string name="resume">Retomar</string>
+    <string name="restart">Recomeçar</string>
+    <string name="exit_race">Sair da corrida</string>
+    <string name="sign_out">Terminar sessão</string>
+    <string name="cd_car_preview">Pré-visualização 3D do carro</string>
+    <string name="cd_hero_banner">Corrida de combate urbano Apex Blitz</string>
+    <string name="cd_track_preview">Pré-visualização do circuito</string>
+    <string name="cd_back">Voltar</string>
+    <string name="cd_sound_toggle">Ativar ou desativar som</string>
+    <string name="cd_music_toggle">Ativar ou desativar música</string>
+    <string name="cd_sfx_toggle">Ativar ou desativar efeitos</string>
+    <string name="cd_tilt_toggle">Mudar modo de condução</string>
+    <string name="cd_steer_left">Virar à esquerda</string>
+    <string name="cd_steer_right">Virar à direita</string>
+    <string name="cd_drift">Derrapar e travar</string>
+    <string name="cd_powerup_slot">Usar poder</string>
+    <string name="cd_fire_reverse">Disparar para trás</string>
+    <string name="cd_swap_powerup">Trocar poder</string>
+</resources>

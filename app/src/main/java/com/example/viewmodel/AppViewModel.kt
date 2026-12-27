@@ -3,6 +3,7 @@ package com.example.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.AdSlot
 import com.example.data.CarSpec
 import com.example.data.CareerMode
 import com.example.data.CareerResult
@@ -21,6 +22,7 @@ import com.example.data.OnlineRacer
 import com.example.data.OnlineRoom
 import com.example.data.OwnedCar
 import com.example.data.PlayerProfile
+import com.example.data.PowerUpType
 import com.example.data.RaceConfig
 import com.example.data.RaceOutcome
 import com.example.data.RacerNameGenerator
@@ -31,6 +33,7 @@ import com.example.data.UiState
 import com.example.game.AudioEngine
 import com.example.util.AppLanguage
 import com.example.util.AppLocale
+import com.example.util.AppStrings
 import com.example.util.NotificationHelper
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -109,6 +112,9 @@ class AppViewModel(
 
     private val _isBusy = MutableStateFlow(false)
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
+
+    private val _isSearchingMatch = MutableStateFlow(false)
+    val isSearchingMatch: StateFlow<Boolean> = _isSearchingMatch.asStateFlow()
 
     private val _matchmakingActive = MutableStateFlow(false)
     val matchmakingActive: StateFlow<Boolean> = _matchmakingActive.asStateFlow()
@@ -224,6 +230,24 @@ class AppViewModel(
             else repository.observeRoomEmotes(roomId, currentUserId)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    // Dynamic Firebase billboard/TV/stadium ad slots (zero APK update needed!)
+    val adSlots: StateFlow<Map<String, AdSlot>> = repository.observeAdSlots(currentUserId)
+        .catch { emit(emptyMap()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    private fun strings(): AppStrings = AppStrings.forCode(_languageCode.value)
+
+    private fun formatFirestoreError(err: Throwable): String {
+        val code = (err as? FirebaseFirestoreException)?.code
+        return when (code) {
+            FirebaseFirestoreException.Code.PERMISSION_DENIED -> "PERMISSION_DENIED"
+            FirebaseFirestoreException.Code.UNAVAILABLE -> "UNAVAILABLE"
+            FirebaseFirestoreException.Code.DEADLINE_EXCEEDED -> "TIMEOUT"
+            FirebaseFirestoreException.Code.FAILED_PRECONDITION -> "PRECONDITION"
+            else -> err.message?.take(48)?.ifBlank { null } ?: "NETWORK"
+        }
+    }
 
     // Live friend online presence map (friendUid -> isOnline)
     private val _friendPresence = MutableStateFlow<Map<String, Boolean>>(emptyMap())
@@ -477,6 +501,8 @@ class AppViewModel(
             playerName = profile.displayName,
             weatherOverride = weather,
             requiresInternet = true,
+            unlockedPowerUps = profile.unlockedPowerUpTypes().toSet(),
+            powerUpLevels = PowerUpType.entries.associateWith { profile.powerUpLevel(it) },
             raceSessionId = nextRaceSessionId++
         )
         _currentScreen.value = AppScreen.RACE
@@ -508,6 +534,8 @@ class AppViewModel(
             totalRacersCount = event.totalRacers,
             weatherOverride = TimeOfDayWeather.AUTO,
             requiresInternet = true,
+            unlockedPowerUps = profile.unlockedPowerUpTypes().toSet(),
+            powerUpLevels = PowerUpType.entries.associateWith { profile.powerUpLevel(it) },
             raceSessionId = nextRaceSessionId++
         )
         _currentScreen.value = AppScreen.RACE
@@ -550,6 +578,8 @@ class AppViewModel(
             weatherOverride = roomWeather,
             preAssignedRivals = if (isFriendly) emptyList() else preAssignedRivals,
             requiresInternet = true,
+            unlockedPowerUps = profile.unlockedPowerUpTypes().toSet(),
+            powerUpLevels = PowerUpType.entries.associateWith { profile.powerUpLevel(it) },
             raceSessionId = nextRaceSessionId++
         )
         _currentScreen.value = AppScreen.RACE
@@ -623,19 +653,69 @@ class AppViewModel(
 
     fun buyCar(spec: CarSpec) {
         val profile = currentProfile()
+        val s = strings()
         if (profile.credits < spec.unlockCost) {
-            _statusMessage.value = "Crédits insuffisants (${spec.unlockCost} requis)."
+            _statusMessage.value = "${s.shopNotEnoughCredits} (${spec.unlockCost} CR)"
             return
         }
         viewModelScope.launch {
             _isBusy.value = true
-            repository.buyCar(currentUserId, spec, profile.credits)
+            repository.buyCar(currentUserId, spec)
                 .onSuccess {
                     audioEngine.playPurchaseChime()
                     audioEngine.playCarRev(spec.bodyStyle)
-                    _statusMessage.value = "${spec.name} débloquée et équipée !"
+                    _statusMessage.value = "${spec.name} — ${s.msgCarBought}"
                 }
-                .onFailure { _statusMessage.value = "Achat impossible pour le moment." }
+                .onFailure { err ->
+                    _statusMessage.value = "${s.msgCarBuyError} ${formatFirestoreError(err)}"
+                }
+            _isBusy.value = false
+        }
+    }
+
+    fun unlockPowerUp(type: PowerUpType) {
+        val s = strings()
+        val profile = currentProfile()
+        if (profile.isPowerUpUnlocked(type)) return
+        if (profile.credits < type.unlockCost) {
+            _statusMessage.value = "${s.shopNotEnoughCredits} (${type.unlockCost} CR)"
+            return
+        }
+        viewModelScope.launch {
+            _isBusy.value = true
+            repository.unlockPowerUp(currentUserId, type)
+                .onSuccess {
+                    audioEngine.playPurchaseChime()
+                    _statusMessage.value = "${GameCatalog.powerUpName(type, s.langCode)} — ${s.shopPowerUnlocked}"
+                }
+                .onFailure { err ->
+                    _statusMessage.value = "${s.msgCarBuyError} ${formatFirestoreError(err)}"
+                }
+            _isBusy.value = false
+        }
+    }
+
+    fun upgradePowerUp(type: PowerUpType) {
+        val s = strings()
+        val profile = currentProfile()
+        if (!profile.isPowerUpUnlocked(type)) return
+        val curLevel = profile.powerUpLevel(type)
+        if (curLevel >= type.maxLevel) return
+        val cost = type.upgradeCostFrom(curLevel)
+        if (profile.credits < cost) {
+            _statusMessage.value = "${s.shopNotEnoughCredits} ($cost CR)"
+            return
+        }
+        viewModelScope.launch {
+            _isBusy.value = true
+            repository.upgradePowerUp(currentUserId, type)
+                .onSuccess { (newLvl, _) ->
+                    audioEngine.playPurchaseChime()
+                    _statusMessage.value = "${GameCatalog.powerUpName(type, s.langCode)} → ${s.levelShort}$newLvl !"
+                }
+                .onFailure { err ->
+                    _statusMessage.value = "${s.msgCarBuyError} ${formatFirestoreError(err)}"
+                }
             _isBusy.value = false
         }
     }
@@ -739,14 +819,16 @@ class AppViewModel(
      * - After 20s, trickles remaining seats up to 10 one by one with unique names from the 10k generator.
      */
     fun startQuickMatchmaking(preferredTrack: TrackId? = null) {
+        val s = strings()
         if (!networkMonitor.checkCurrentlyOnline()) {
-            _statusMessage.value = "Connexion internet requise pour la recherche en ligne."
+            _statusMessage.value = s.offlineTitle
             return
         }
         val chosenTrack = preferredTrack ?: TrackId.entries.random()
         val profile = currentProfile()
         val (spec, owned) = currentSelectedCarPair()
         matchmakingJob?.cancel()
+        _isSearchingMatch.value = true
         _matchmakingActive.value = true
         _matchmakingSeats.value = listOf(
             MatchmakingSeat(
@@ -769,11 +851,14 @@ class AppViewModel(
             _isBusy.value = false
             val roomId = res.getOrNull()
             if (roomId == null) {
+                val err = res.exceptionOrNull()
+                _isSearchingMatch.value = false
                 _matchmakingActive.value = false
                 _matchmakingSeats.value = emptyList()
-                _statusMessage.value = "Recherche en ligne impossible. Vérifiez Internet."
+                _statusMessage.value = "${s.msgMatchSearchError} ${err?.let { formatFirestoreError(it) } ?: "NETWORK"}"
                 return@launch
             }
+            _isSearchingMatch.value = false
             _activeRoomId.value = roomId
 
             // Phase 1: silent 20-second search for real players
@@ -871,6 +956,7 @@ class AppViewModel(
     // --- FRIENDS & FRIENDLY RACES (ZERO BOTS, LIVE INVITES ONLY) ---
 
     fun generateMyFriendCode() {
+        val s = strings()
         val profile = currentProfile()
         val (spec, _) = currentSelectedCarPair()
         viewModelScope.launch {
@@ -882,9 +968,9 @@ class AppViewModel(
                 carName = spec.name
             ).onSuccess { code ->
                 audioEngine.playPurchaseChime()
-                _statusMessage.value = "Code ami prêt : $code"
+                _statusMessage.value = "${s.msgCodeGenerated} ($code)"
             }.onFailure { err ->
-                _statusMessage.value = err.message ?: "Impossible de générer le code."
+                _statusMessage.value = "${s.msgCodeError} ${formatFirestoreError(err)}"
             }
             _isBusy.value = false
         }

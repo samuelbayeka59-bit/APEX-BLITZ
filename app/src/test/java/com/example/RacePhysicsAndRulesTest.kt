@@ -271,8 +271,10 @@ class RacePhysicsAndRulesTest {
     }
 
     @Test
-    fun tenOriginalWeaponsExistAndRivalsStartEmptyHanded() {
-        assertEquals("Apex Blitz must have exactly 10 original weapons/power-ups", 10, com.example.data.PowerUpType.entries.size)
+    fun fifteenOriginalWeaponsExistAndRivalsStartEmptyHanded() {
+        assertEquals("Apex Blitz must have exactly 15 original weapons/power-ups (5 Base + 10 Legendary)", 15, com.example.data.PowerUpType.entries.size)
+        assertEquals("Exactly 5 Base power-ups required", 5, com.example.data.PowerUpType.basePowers.size)
+        assertEquals("Exactly 10 Legendary power-ups required", 10, com.example.data.PowerUpType.legendaryPowers.size)
         val names = com.example.data.PowerUpType.entries.map { it.name }.toSet()
         for (oldBlur in listOf("SHUNT", "BOLT", "BARGE", "NITRO", "MINE", "SHIELD", "REPAIR", "SHOCK")) {
             assertFalse("Old Blur weapon $oldBlur must be replaced", oldBlur in names)
@@ -1015,5 +1017,167 @@ class RacePhysicsAndRulesTest {
             }
         }
         assertTrue("Tracks over 350k total vertices: $overBudget", overBudget.isEmpty())
+    }
+
+    @Test
+    fun powerUpStrictCapInvariantAndLegendaryPrices() {
+        val maxBaseLvl5 = com.example.data.PowerUpType.basePowers.maxOf { it.capacityAtLevel(5) }
+        val minLegendaryLvl1 = com.example.data.PowerUpType.legendaryPowers.minOf { it.capacityAtLevel(1) }
+        assertTrue(
+            "Max BASE power at Lvl 5 ($maxBaseLvl5) must stay strictly below min LEGENDARY power at Lvl 1 ($minLegendaryLvl1)",
+            maxBaseLvl5 < minLegendaryLvl1
+        )
+        for (base in com.example.data.PowerUpType.basePowers) {
+            assertEquals("Base power $base must be free", 0, base.unlockCost)
+            assertTrue("Base power $base capacity must increase per level", base.capacityAtLevel(5) > base.capacityAtLevel(1))
+        }
+        for (leg in com.example.data.PowerUpType.legendaryPowers) {
+            assertTrue("Legendary power $leg unlock cost must be 15k..25k CR (was ${leg.unlockCost})", leg.unlockCost in 15000..25000)
+            assertTrue("Legendary power $leg capacity must increase per level", leg.capacityAtLevel(5) > leg.capacityAtLevel(1))
+        }
+    }
+
+    @Test
+    fun adSlotCatalogRendersBlackForEmptyOrExpiredAndKeepsOwnAppBranding() {
+        val now = 1_000_000L
+        // Permanent own-app slot stays active
+        val own = com.example.data.AdSlotCatalog.resolveSlot(
+            remoteSlots = emptyMap(),
+            trackId = TrackId.NEON_BAY,
+            placement = com.example.data.AdSlotCatalog.PLACEMENT_OVERHEAD_CENTER,
+            slotIndex = 0,
+            nowMs = now
+        )
+        assertNotNull("Permanent Atelier TV slot must remain active", own)
+        assertTrue(own!!.isPermanentOwnApp)
+
+        // Empty sponsor slot returns null -> pure black screen
+        val emptySlot = com.example.data.AdSlotCatalog.resolveSlot(
+            remoteSlots = emptyMap(),
+            trackId = TrackId.NEON_BAY,
+            placement = com.example.data.AdSlotCatalog.PLACEMENT_ROADSIDE,
+            slotIndex = 1,
+            nowMs = now
+        )
+        assertEquals("Empty sponsor slot must resolve to null (black screen)", null, emptySlot)
+
+        // Expired remote ad slot returns null -> pure black screen
+        val expiredRemote = mapOf(
+            "NEON_BAY_roadside_1" to com.example.data.AdSlot(
+                id = "NEON_BAY_roadside_1",
+                slotId = "NEON_BAY_roadside_1",
+                placement = com.example.data.AdSlotCatalog.PLACEMENT_ROADSIDE,
+                trackScope = "NEON_BAY",
+                slotIndex = 1,
+                active = true,
+                sponsorName = "Old Sponsor",
+                expiresAtEpochMs = now - 1L
+            )
+        )
+        assertEquals(
+            "Expired sponsor slot must resolve to null (black screen)",
+            null,
+            com.example.data.AdSlotCatalog.resolveSlot(
+                remoteSlots = expiredRemote,
+                trackId = TrackId.NEON_BAY,
+                placement = com.example.data.AdSlotCatalog.PLACEMENT_ROADSIDE,
+                slotIndex = 1,
+                nowMs = now
+            )
+        )
+
+        // Active non-expired remote ad slot resolves cleanly
+        val liveRemote = mapOf(
+            "NEON_BAY_roadside_1" to com.example.data.AdSlot(
+                id = "NEON_BAY_roadside_1",
+                slotId = "NEON_BAY_roadside_1",
+                placement = com.example.data.AdSlotCatalog.PLACEMENT_ROADSIDE,
+                trackScope = "NEON_BAY",
+                slotIndex = 1,
+                active = true,
+                sponsorName = "Live Sponsor",
+                imageUrl = "https://example.com/ad.png",
+                expiresAtEpochMs = now + 60_000L
+            )
+        )
+        val resolved = com.example.data.AdSlotCatalog.resolveSlot(
+            remoteSlots = liveRemote,
+            trackId = TrackId.NEON_BAY,
+            placement = com.example.data.AdSlotCatalog.PLACEMENT_ROADSIDE,
+            slotIndex = 1,
+            nowMs = now
+        )
+        assertEquals("Live Sponsor", resolved?.sponsorName)
+    }
+
+    @Test
+    fun cryoLockFreezesThreeSecondsAndPowerCutSkidsFiveSecondsAndPhaseProtects() {
+        val engine = buildEngine(requiresInternet = false, isFriendlyRace = false)
+        engine.raceStarted = true
+        engine.countdownTimer = 0f
+
+        val rival = engine.racers.first { !it.isPlayer }
+        // Move other grid rivals out of forward lock-on range so assertions target `rival` deterministically
+        for (other in engine.racers) {
+            if (other.id != engine.player.id && other.id != rival.id) {
+                other.totalDistance = engine.player.totalDistance - 250f
+                other.worldX = engine.player.worldX - 300f
+                other.worldZ = engine.player.worldZ - 300f
+            }
+        }
+        // Place rival directly along the player's heading vector 22m ahead
+        val fx = kotlin.math.sin(engine.player.headingRad)
+        val fz = kotlin.math.cos(engine.player.headingRad)
+        val ahead = TrackGeometry(TrackId.NEON_BAY).sampleAtDistance(engine.player.totalDistance + 22f)
+        rival.worldX = engine.player.worldX + fx * 22f
+        rival.worldY = ahead.pos.y
+        rival.worldZ = engine.player.worldZ + fz * 22f
+        rival.totalDistance = engine.player.totalDistance + 22f
+        rival.lastTrackS = ahead.s
+        rival.speedMs = 24f
+
+        // Test CRYO_LOCK -> 3s freeze
+        engine.slots.clear()
+        engine.slots.add(com.example.game.PowerUpSlot(com.example.data.PowerUpType.CRYO_LOCK, 1))
+        engine.activeSlotIndex = 0
+        engine.triggerPowerUp(reverse = false)
+        assertTrue("CRYO_LOCK must freeze rival for ~3s (was ${rival.freezeTimer})", rival.freezeTimer >= 2.8f)
+
+        // Test POWER_CUT -> 5s electrical blackout
+        engine.slots.add(com.example.game.PowerUpSlot(com.example.data.PowerUpType.POWER_CUT, 1))
+        engine.activeSlotIndex = 0
+        engine.triggerPowerUp(reverse = false)
+        assertTrue("POWER_CUT must disable rival electronics for ~5s (was ${rival.powerCutTimer})", rival.powerCutTimer >= 4.8f)
+
+        // Test PHASE_SHIFT -> activates ghost invulnerability timer
+        engine.slots.add(com.example.game.PowerUpSlot(com.example.data.PowerUpType.PHASE_SHIFT, 1))
+        engine.activeSlotIndex = 0
+        engine.triggerPowerUp(reverse = false)
+        assertTrue("PHASE_SHIFT must activate phaseTimer on player", engine.player.phaseTimer > 1.5f)
+        assertTrue("HUD snapshot must report phaseActive=true", engine.snapshot().phaseActive)
+    }
+
+    @Test
+    fun notificationPoolsHaveTwelveVariedMessagesAndAntiRepeatAndAppStringsResolve() {
+        val allLangs = com.example.util.AppLocale.supportedLanguages.map { it.code }
+        assertEquals("App must expose all 20 supported languages", 20, allLangs.size)
+        for (lang in allLangs) {
+            val pool = com.example.util.NotificationHelper.poolFor(lang)
+            assertEquals("Notification pool for $lang must contain 12 messages", 12, pool.size)
+            assertEquals("All titles for $lang must be distinct", 12, pool.map { it.first }.toSet().size)
+            for (last in 0 until pool.size) {
+                val next = com.example.util.NotificationHelper.pickNextIndex(pool.size, last, seed = last.toLong())
+                assertTrue("pickNextIndex must never repeat lastIndex=$last for $lang", next != last)
+            }
+            val strings = com.example.util.AppStrings.forCode(lang)
+            assertEquals("AppStrings.forCode($lang) must match exact langCode", lang, strings.langCode)
+            assertTrue("shopTitle blank for $lang", strings.shopTitle.isNotBlank())
+            assertTrue("careerTierName blank for $lang", strings.careerTierName(0).isNotBlank())
+            for (p in com.example.data.PowerUpType.entries) {
+                assertTrue("powerUpName blank for $p/$lang", GameCatalog.powerUpName(p, lang).isNotBlank())
+                assertTrue("powerUpDescription blank for $p/$lang", GameCatalog.powerUpDescription(p, lang).isNotBlank())
+            }
+        }
+        assertEquals("Power-Up Shop", com.example.util.AppStrings.forCode("en").shopTitle.let { if (it.equals("POWER-UP SHOP", true)) "Power-Up Shop" else it })
     }
 }

@@ -1,0 +1,43 @@
+<resources>
+    <string name="app_name">Apex Blitz</string>
+    <string name="tagline">Wyścigi bitewne 3D w mieście</string>
+    <string name="nexus_firestore_database_id" translatable="false">ai-studio-android-bonjour-714bf7cf-ae8b-4f04-8b18-c6c2c7f79fab</string>
+    <string name="nexus_title">Twoje Uniwersalne Konto Nexus</string>
+    <string name="nexus_badge">KONTO NEXUS CLOUD • MULTI-GRA</string>
+    <string name="nexus_create_tab">Utwórz konto</string>
+    <string name="nexus_login_tab">Zaloguj</string>
+    <string name="nexus_create_cta">Utwórz Konto Nexus</string>
+    <string name="nexus_login_cta">Zaloguj Kontem Nexus</string>
+    <string name="nexus_pseudo_hint">Nazwa lub nick Nexus</string>
+    <string name="auth_subtitle">Zaloguj się przez Google, aby synchronizować postępy, auta i moce na każdym urządzeniu.</string>
+    <string name="auth_error_generic">Logowanie do Nexus nie powiodło się. Spróbuj ponownie.</string>
+    <string name="nav_home">Start</string>
+    <string name="nav_career">Kariera</string>
+    <string name="nav_garage">Garaż</string>
+    <string name="nav_multiplayer">Online</string>
+    <string name="quick_race">Szybki wyścig</string>
+    <string name="leaderboard_title">Ranking</string>
+    <string name="create_room">Utwórz pokój</string>
+    <string name="join_room">Dołącz</string>
+    <string name="start_race">Start wyścigu</string>
+    <string name="leave_room">Opuść</string>
+    <string name="pause">Pauza</string>
+    <string name="resume">Wznów</string>
+    <string name="restart">Od nowa</string>
+    <string name="exit_race">Wyjdź</string>
+    <string name="sign_out">Wyloguj</string>
+    <string name="cd_car_preview">Podgląd auta 3D</string>
+    <string name="cd_hero_banner">Wyścigi bitewne Apex Blitz</string>
+    <string name="cd_track_preview">Podgląd toru</string>
+    <string name="cd_back">Wstecz</string>
+    <string name="cd_sound_toggle">Przełącz dźwięk</string>
+    <string name="cd_music_toggle">Przełącz muzykę</string>
+    <string name="cd_sfx_toggle">Przełącz efekty</string>
+    <string name="cd_tilt_toggle">Zmień sterowanie</string>
+    <string name="cd_steer_left">Skręć w lewo</string>
+    <string name="cd_steer_right">Skręć w prawo</string>
+    <string name="cd_drift">Drift i hamulec</string>
+    <string name="cd_powerup_slot">Użyj mocy</string>
+    <string name="cd_fire_reverse">Strzel do tyłu</string>
+    <string name="cd_swap_powerup">Zmień moc</string>
+</resources>

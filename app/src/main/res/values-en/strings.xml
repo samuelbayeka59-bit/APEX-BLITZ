@@ -1,0 +1,43 @@
+<resources>
+    <string name="app_name">Apex Blitz</string>
+    <string name="tagline">3D Urban Combat Racing</string>
+    <string name="nexus_firestore_database_id" translatable="false">ai-studio-android-bonjour-714bf7cf-ae8b-4f04-8b18-c6c2c7f79fab</string>
+    <string name="nexus_title">Your Universal Nexus Account</string>
+    <string name="nexus_badge">NEXUS CLOUD ACCOUNT • MULTI-GAME</string>
+    <string name="nexus_create_tab">Create account</string>
+    <string name="nexus_login_tab">Sign in</string>
+    <string name="nexus_create_cta">Create my Nexus Account</string>
+    <string name="nexus_login_cta">Sign in with Nexus Account</string>
+    <string name="nexus_pseudo_hint">Nexus Name or Gamertag</string>
+    <string name="auth_subtitle">Sign in with Google to save your Apex Blitz progress, cars, and power-ups across any device.</string>
+    <string name="auth_error_generic">Could not sign in to Nexus Account. Please try again.</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_career">Career</string>
+    <string name="nav_garage">Garage</string>
+    <string name="nav_multiplayer">Online</string>
+    <string name="quick_race">Quick Race</string>
+    <string name="leaderboard_title">Leaderboard</string>
+    <string name="create_room">Create room</string>
+    <string name="join_room">Join</string>
+    <string name="start_race">Start race</string>
+    <string name="leave_room">Leave</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
+    <string name="restart">Restart</string>
+    <string name="exit_race">Exit race</string>
+    <string name="sign_out">Sign out</string>
+    <string name="cd_car_preview">3D car preview</string>
+    <string name="cd_hero_banner">Apex Blitz urban combat racing</string>
+    <string name="cd_track_preview">Track preview</string>
+    <string name="cd_back">Back</string>
+    <string name="cd_sound_toggle">Toggle sound</string>
+    <string name="cd_music_toggle">Toggle music</string>
+    <string name="cd_sfx_toggle">Toggle SFX and engines</string>
+    <string name="cd_tilt_toggle">Switch steering mode</string>
+    <string name="cd_steer_left">Steer left</string>
+    <string name="cd_steer_right">Steer right</string>
+    <string name="cd_drift">Drift and brake</string>
+    <string name="cd_powerup_slot">Use power-up</string>
+    <string name="cd_fire_reverse">Fire backwards</string>
+    <string name="cd_swap_powerup">Switch power-up</string>
+</resources>

@@ -1,0 +1,43 @@
+<resources>
+    <string name="app_name">Apex Blitz</string>
+    <string name="tagline">3D 어반 컴뱃 레이싱</string>
+    <string name="nexus_firestore_database_id" translatable="false">ai-studio-android-bonjour-714bf7cf-ae8b-4f04-8b18-c6c2c7f79fab</string>
+    <string name="nexus_title">통합 Nexus 계정</string>
+    <string name="nexus_badge">NEXUS 클라우드 계정 • 멀티게임</string>
+    <string name="nexus_create_tab">계정 만들기</string>
+    <string name="nexus_login_tab">로그인</string>
+    <string name="nexus_create_cta">Nexus 계정 생성</string>
+    <string name="nexus_login_cta">Nexus 계정으로 로그인</string>
+    <string name="nexus_pseudo_hint">Nexus 닉네임</string>
+    <string name="auth_subtitle">Google로 로그인하여 모든 기기에서 진행 상황, 차량, 파워를 동기화하세요.</string>
+    <string name="auth_error_generic">Nexus 계정 로그인 실패. 다시 시도하세요.</string>
+    <string name="nav_home">홈</string>
+    <string name="nav_career">커리어</string>
+    <string name="nav_garage">차고</string>
+    <string name="nav_multiplayer">온라인</string>
+    <string name="quick_race">빠른 레이스</string>
+    <string name="leaderboard_title">리더보드</string>
+    <string name="create_room">방 만들기</string>
+    <string name="join_room">참가</string>
+    <string name="start_race">레이스 시작</string>
+    <string name="leave_room">나가기</string>
+    <string name="pause">일시정지</string>
+    <string name="resume">계속</string>
+    <string name="restart">재시작</string>
+    <string name="exit_race">나가기</string>
+    <string name="sign_out">로그아웃</string>
+    <string name="cd_car_preview">3D 차량 미리보기</string>
+    <string name="cd_hero_banner">Apex Blitz 컴뱃 레이싱</string>
+    <string name="cd_track_preview">트랙 미리보기</string>
+    <string name="cd_back">뒤로</string>
+    <string name="cd_sound_toggle">소리 전환</string>
+    <string name="cd_music_toggle">음악 전환</string>
+    <string name="cd_sfx_toggle">효과음 전환</string>
+    <string name="cd_tilt_toggle">조작 방식 전환</string>
+    <string name="cd_steer_left">좌회전</string>
+    <string name="cd_steer_right">우회전</string>
+    <string name="cd_drift">드리프트 및 브레이크</string>
+    <string name="cd_powerup_slot">파워 사용</string>
+    <string name="cd_fire_reverse">후방 발사</string>
+    <string name="cd_swap_powerup">파워 교체</string>
+</resources>

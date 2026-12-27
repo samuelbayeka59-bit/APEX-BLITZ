@@ -1,0 +1,43 @@
+<resources>
+    <string name="app_name">Apex Blitz</string>
+    <string name="tagline">Balap Tempur Kota 3D</string>
+    <string name="nexus_firestore_database_id" translatable="false">ai-studio-android-bonjour-714bf7cf-ae8b-4f04-8b18-c6c2c7f79fab</string>
+    <string name="nexus_title">Akun Nexus Universal Kamu</string>
+    <string name="nexus_badge">AKUN CLOUD NEXUS • MULTI-GAME</string>
+    <string name="nexus_create_tab">Buat akun</string>
+    <string name="nexus_login_tab">Masuk</string>
+    <string name="nexus_create_cta">Buat Akun Nexus</string>
+    <string name="nexus_login_cta">Masuk dengan Akun Nexus</string>
+    <string name="nexus_pseudo_hint">Nama atau Nick Nexus</string>
+    <string name="auth_subtitle">Masuk dengan Google untuk menyimpan progres, mobil, dan kekuatan di semua perangkat.</string>
+    <string name="auth_error_generic">Gagal masuk ke Akun Nexus. Coba lagi.</string>
+    <string name="nav_home">Beranda</string>
+    <string name="nav_career">Karier</string>
+    <string name="nav_garage">Garasi</string>
+    <string name="nav_multiplayer">Online</string>
+    <string name="quick_race">Balap Cepat</string>
+    <string name="leaderboard_title">Peringkat</string>
+    <string name="create_room">Buat ruang</string>
+    <string name="join_room">Gabung</string>
+    <string name="start_race">Mulai balap</string>
+    <string name="leave_room">Keluar</string>
+    <string name="pause">Jeda</string>
+    <string name="resume">Lanjut</string>
+    <string name="restart">Ulang</string>
+    <string name="exit_race">Keluar</string>
+    <string name="sign_out">Keluar</string>
+    <string name="cd_car_preview">Pratinjau mobil 3D</string>
+    <string name="cd_hero_banner">Balap tempur Apex Blitz</string>
+    <string name="cd_track_preview">Pratinjau trek</string>
+    <string name="cd_back">Kembali</string>
+    <string name="cd_sound_toggle">Ganti suara</string>
+    <string name="cd_music_toggle">Ganti musik</string>
+    <string name="cd_sfx_toggle">Ganti efek suara</string>
+    <string name="cd_tilt_toggle">Ganti mode kemudi</string>
+    <string name="cd_steer_left">Belok kiri</string>
+    <string name="cd_steer_right">Belok kanan</string>
+    <string name="cd_drift">Drift dan rem</string>
+    <string name="cd_powerup_slot">Gunakan kekuatan</string>
+    <string name="cd_fire_reverse">Tembak belakang</string>
+    <string name="cd_swap_powerup">Ganti kekuatan</string>
+</resources>

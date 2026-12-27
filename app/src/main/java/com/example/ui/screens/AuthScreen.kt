@@ -75,12 +75,16 @@ import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.PlasmaMagenta
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.util.LocalAppStrings
 import kotlinx.coroutines.launch
 
 @Composable
 fun AuthScreen(
+    currentLanguageCode: String = "fr",
+    onLanguageChanged: (String) -> Unit = {},
     onAuthSuccess: (displayName: String) -> Unit
 ) {
+    val s = LocalAppStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
@@ -93,6 +97,7 @@ fun AuthScreen(
     var isLoading by remember { mutableStateOf(false) }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
     var feedbackIsWarning by remember { mutableStateOf(false) }
+    var showLangPicker by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         menuAudio.startMenuMusic()
@@ -143,19 +148,59 @@ fun AuthScreen(
                 horizontalAlignment = Alignment.Start
             ) {
                 Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50.dp))
-                        .background(NitroAmber.copy(alpha = 0.16f))
-                        .border(1.dp, NitroAmber.copy(alpha = 0.7f), RoundedCornerShape(50.dp))
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.Bolt, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50.dp))
+                            .background(NitroAmber.copy(alpha = 0.16f))
+                            .border(1.dp, NitroAmber.copy(alpha = 0.7f), RoundedCornerShape(50.dp))
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.Bolt, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = s.authBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NitroAmber,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+                // Compact Language Selector Button opening all 20 supported languages
+                val currentLangObj = remember(currentLanguageCode) {
+                    com.example.util.AppLocale.byCode(currentLanguageCode)
+                }
+                Row(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(ObsidianBg.copy(alpha = 0.80f))
+                        .border(1.dp, NeonCyan.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
+                        .clickable {
+                            menuAudio.playUiClick()
+                            showLangPicker = true
+                        }
+                        .padding(horizontal = 12.dp)
+                        .testTag("auth_lang_picker_button"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.Public,
+                        contentDescription = s.language,
+                        tint = NeonCyan,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Text(
-                        text = stringResource(R.string.nexus_badge),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = NitroAmber,
+                        text = "${currentLangObj.nativeName} (${currentLangObj.code.uppercase()})",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = NeonCyan,
                         maxLines = 1
                     )
                 }
@@ -175,21 +220,21 @@ fun AuthScreen(
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = stringResource(R.string.nexus_title),
+                    text = s.authTitle,
                     style = MaterialTheme.typography.headlineMedium,
                     color = TextPrimary
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = stringResource(R.string.auth_subtitle),
+                    text = s.authSubtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
                 )
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FeatureBadge("8 Bonus", Icons.Filled.Bolt, NeonCyan)
-                    FeatureBadge("Garage 3D", Icons.Filled.DirectionsCar, NitroAmber)
-                    FeatureBadge("En ligne", Icons.Filled.Public, PlasmaMagenta)
+                    FeatureBadge(com.example.util.ExtraUiStrings.authBadgePowers(s.langCode), Icons.Filled.Bolt, NeonCyan)
+                    FeatureBadge(com.example.util.ExtraUiStrings.authBadgeGarage(s.langCode), Icons.Filled.DirectionsCar, NitroAmber)
+                    FeatureBadge(s.navOnline, Icons.Filled.Public, PlasmaMagenta)
                 }
             }
 
@@ -212,7 +257,7 @@ fun AuthScreen(
                         .background(ObsidianBg.copy(alpha = 0.72f))
                 ) {
                     NexusAuthTab(
-                        title = stringResource(R.string.nexus_create_tab),
+                        title = s.authTabCreate,
                         active = activeTab == 0,
                         modifier = Modifier.weight(1f),
                         testTag = "nexus_tab_create"
@@ -222,7 +267,7 @@ fun AuthScreen(
                         feedbackMessage = null
                     }
                     NexusAuthTab(
-                        title = stringResource(R.string.nexus_login_tab),
+                        title = s.authTabLogin,
                         active = activeTab == 1,
                         modifier = Modifier.weight(1f),
                         testTag = "nexus_tab_login"
@@ -237,14 +282,14 @@ fun AuthScreen(
 
                 if (activeTab == 0) {
                     Text(
-                        text = "Nouveau Pilote Nexus",
+                        text = com.example.util.ExtraUiStrings.authCreateHeading(s.langCode),
                         style = MaterialTheme.typography.titleLarge,
                         color = NitroAmber,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Choisissez votre pseudo puis sélectionnez votre adresse e-mail vérifiée pour rejoindre la famille Nexus.",
+                        text = com.example.util.ExtraUiStrings.authCreateBody(s.langCode),
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary,
                         modifier = Modifier.fillMaxWidth()
@@ -253,7 +298,7 @@ fun AuthScreen(
                     OutlinedTextField(
                         value = pseudo,
                         onValueChange = { pseudo = it.take(32) },
-                        label = { Text(stringResource(R.string.nexus_pseudo_hint)) },
+                        label = { Text(s.authPseudoHint) },
                         leadingIcon = {
                             Icon(Icons.Filled.Badge, contentDescription = null, tint = NitroAmber)
                         },
@@ -273,14 +318,14 @@ fun AuthScreen(
                     )
                 } else {
                     Text(
-                        text = "Connexion Membre Nexus",
+                        text = com.example.util.ExtraUiStrings.authLoginHeading(s.langCode),
                         style = MaterialTheme.typography.titleLarge,
                         color = NitroAmber,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Appuyez ci-dessous et choisissez votre adresse e-mail Nexus. Vos sauvegardes Apex Blitz sont isolées dans leur propre dossier.",
+                        text = com.example.util.ExtraUiStrings.authLoginBody(s.langCode),
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary,
                         modifier = Modifier.fillMaxWidth()
@@ -326,7 +371,7 @@ fun AuthScreen(
                             feedbackMessage = null
                             if (isCreate && pseudo.trim().isEmpty()) {
                                 feedbackIsWarning = true
-                                feedbackMessage = "Veuillez saisir votre pseudo Nexus avant de continuer."
+                                feedbackMessage = com.example.util.ExtraUiStrings.authErrEnterName(s.langCode)
                                 return@clickable
                             }
                             isLoading = true
@@ -345,7 +390,7 @@ fun AuthScreen(
                                                 isLoading = false
                                                 activeTab = 1
                                                 feedbackIsWarning = true
-                                                feedbackMessage = "Ce compte appartient déjà à la famille Nexus ! Utilisez l'onglet Se connecter."
+                                                feedbackMessage = com.example.util.ExtraUiStrings.authErrAlreadyExists(s.langCode)
                                             }
                                             is NexusAuthCheckResult.Error -> {
                                                 signOutImmediately(credentialManager)
@@ -357,7 +402,7 @@ fun AuthScreen(
                                                 signOutImmediately(credentialManager)
                                                 isLoading = false
                                                 feedbackIsWarning = false
-                                                feedbackMessage = "Erreur inattendue. Réessayez."
+                                                feedbackMessage = com.example.util.ExtraUiStrings.authErrUnexpected(s.langCode)
                                             }
                                         }
                                     } else {
@@ -371,7 +416,7 @@ fun AuthScreen(
                                                 isLoading = false
                                                 activeTab = 0
                                                 feedbackIsWarning = true
-                                                feedbackMessage = "Aucun Compte Nexus trouvé pour cette adresse. Créez votre compte dans l'onglet Créer un compte."
+                                                feedbackMessage = com.example.util.ExtraUiStrings.authErrNotFound(s.langCode)
                                             }
                                             is NexusAuthCheckResult.Error -> {
                                                 signOutImmediately(credentialManager)
@@ -410,7 +455,7 @@ fun AuthScreen(
                                 strokeWidth = 2.5.dp
                             )
                             Text(
-                                text = "Connexion en cours...",
+                                text = s.authConnecting,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.SemiBold
@@ -426,7 +471,7 @@ fun AuthScreen(
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = stringResource(if (isCreate) R.string.nexus_create_cta else R.string.nexus_login_cta),
+                                text = if (isCreate) s.authCreateCta else s.authLoginCta,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = ObsidianBg,
                                 fontWeight = FontWeight.Bold
@@ -455,12 +500,82 @@ fun AuthScreen(
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = "Sélecteur d'adresse automatique : un seul Compte Nexus pour toute la famille, avec sauvegardes et ID dédiés pour Apex Blitz.",
+                        text = s.authFastNote,
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary
                     )
                 }
             }
+        }
+
+        if (showLangPicker) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showLangPicker = false },
+                containerColor = CarbonSurface,
+                title = {
+                    Text(
+                        text = s.language,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = NeonCyan
+                    )
+                },
+                text = {
+                    val rows = remember { com.example.util.AppLocale.supportedLanguages.chunked(2) }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rows.forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                pair.forEach { lang ->
+                                    val active = currentLanguageCode.equals(lang.code, ignoreCase = true)
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (active) NeonCyan.copy(alpha = 0.24f) else ObsidianBg)
+                                            .border(1.dp, if (active) NeonCyan else CarbonBorder, RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                menuAudio.playUiClick()
+                                                onLanguageChanged(lang.code)
+                                                showLangPicker = false
+                                            }
+                                            .padding(horizontal = 8.dp)
+                                            .testTag("auth_lang_${lang.code}"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = lang.nativeName,
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                            ),
+                                            color = if (active) NeonCyan else TextPrimary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(
+                        onClick = { showLangPicker = false },
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Text(s.close, color = NitroAmber)
+                    }
+                }
+            )
         }
     }
 }

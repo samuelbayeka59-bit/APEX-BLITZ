@@ -71,6 +71,7 @@ import com.example.ui.theme.NitroAmber
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.PlasmaMagenta
 import com.example.ui.theme.TextSecondary
+import com.example.util.LocalAppStrings
 import kotlinx.coroutines.delay
 
 @Composable
@@ -79,15 +80,9 @@ fun SplashScreen(
     onRetryNetwork: () -> Unit,
     onFinished: () -> Unit
 ) {
-    val stages = remember {
-        listOf(
-            "Initialisation du moteur 3D...",
-            "Chargement des véhicules haute définition...",
-            "Préparation des ${com.example.data.TrackId.entries.size} circuits & 6 types de raccourcis...",
-            "Synchronisation des 50 secteurs carrière...",
-            "Calibration physique, relief & éclairage...",
-            "Vérification de la connexion..."
-        )
+    val s = LocalAppStrings.current
+    val stages = remember(s.langCode) {
+        com.example.util.ExtraUiStrings.splashStages(s.langCode, com.example.data.TrackId.entries.size)
     }
     val previewTracks = remember { com.example.data.TrackId.entries }
     var previewIdx by remember { mutableIntStateOf(0) }
@@ -97,14 +92,8 @@ fun SplashScreen(
             previewIdx = (previewIdx + 1) % previewTracks.size
         }
     }
-    val tickerMessages = remember {
-        listOf(
-            "Astuce : 6 types de raccourcis : tunnel, viaduc, off-road, saut, double voie & coupé",
-            "Combat : tir avant droit devant, bouton arrière pour viser derrière",
-            "Nouveau : Réparation, Bouclier Électrique, Cryo, Canon Rail & Mine IEM",
-            "Avertissement : surveillez votre rétroviseur contre les attaques rivales",
-            "© 2026 Nexus Forge Games • Tous droits réservés"
-        )
+    val tickerMessages = remember(s.langCode) {
+        com.example.util.ExtraUiStrings.splashTicker(s.langCode)
     }
     var stageIdx by remember { mutableIntStateOf(0) }
     var tickerIdx by remember { mutableIntStateOf(0) }
@@ -193,7 +182,7 @@ fun SplashScreen(
         try {
             BuildConfig.VERSION_NAME
         } catch (_: Throwable) {
-            "1.0.0.1"
+            "1.0.0.2"
         }
     }
 
@@ -373,7 +362,7 @@ fun SplashScreen(
                     )
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "CIRCUIT ${previewIdx + 1}/${previewTracks.size}",
+                            text = "${com.example.util.ExtraUiStrings.trackBadgeWord(s.langCode)} ${previewIdx + 1}/${previewTracks.size}",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 1.2.sp),
                             color = NitroAmber,
                             maxLines = 1
@@ -415,7 +404,7 @@ fun SplashScreen(
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "COMBAT RACING 3D",
+                    text = s.splashSubtitle.uppercase(),
                     style = MaterialTheme.typography.labelMedium.copy(
                         letterSpacing = 4.sp,
                         fontWeight = FontWeight.Bold
@@ -453,7 +442,7 @@ fun SplashScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (waitingForNet == 1) "En attente de connexion..." else stages[stageIdx],
+                        text = if (waitingForNet == 1) s.splashCheckingNet else stages[stageIdx],
                         style = MaterialTheme.typography.labelSmall,
                         color = if (waitingForNet == 1) NitroAmber else TextSecondary
                     )
@@ -466,7 +455,7 @@ fun SplashScreen(
                 if (waitingForNet == 1) {
                     Spacer(Modifier.height(4.dp))
                     NeonActionButton(
-                        text = "Réessayer",
+                        text = s.retry,
                         icon = Icons.Filled.Refresh,
                         accent = NeonCyan,
                         secondaryAccent = NitroAmber,
@@ -510,6 +499,7 @@ fun OfflineRequiredOverlay(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val s = LocalAppStrings.current
     val inf = rememberInfiniteTransition(label = "offline_radar")
     val ring1 by inf.animateFloat(
         initialValue = 0.25f,
@@ -587,14 +577,14 @@ fun OfflineRequiredOverlay(
             ) {
                 Icon(
                     imageVector = Icons.Filled.WifiOff,
-                    contentDescription = "Signal interrompu",
+                    contentDescription = s.offlineBadge,
                     tint = NitroAmber,
                     modifier = Modifier.size(30.dp)
                 )
             }
 
             Text(
-                text = "SIGNAL INTERROMPU",
+                text = s.offlineTitle.uppercase(),
                 style = MaterialTheme.typography.headlineSmall.copy(
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 1.6.sp
@@ -604,7 +594,7 @@ fun OfflineRequiredOverlay(
             )
 
             Text(
-                text = "Vérifiez votre Wi-Fi ou vos données mobiles pour reprendre la session.",
+                text = s.offlineDesc,
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary,
                 textAlign = TextAlign.Center
@@ -626,7 +616,7 @@ fun OfflineRequiredOverlay(
                         .background(NitroAmber.copy(alpha = pulseAlpha))
                 )
                 Text(
-                    text = "RECHERCHE DU RÉSEAU...",
+                    text = s.offlineBadge,
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                     color = NeonCyan
                 )
@@ -635,13 +625,13 @@ fun OfflineRequiredOverlay(
             Spacer(Modifier.height(2.dp))
 
             NeonActionButton(
-                text = "Réessayer",
+                text = s.offlineRetry,
                 icon = Icons.Filled.Refresh,
                 accent = NeonCyan,
                 secondaryAccent = NitroAmber,
                 testTag = "offline_retry_button",
                 onClick = onRetry,
-                modifier = Modifier.width(196.dp)
+                modifier = Modifier.width(210.dp)
             )
         }
 

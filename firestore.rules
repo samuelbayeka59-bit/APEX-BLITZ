@@ -71,7 +71,10 @@ service cloud.firestore {
              data.level is int && data.level >= 1 && data.level <= 100 &&
              data.wins is int && data.wins >= 0 && data.wins <= 100000 &&
              data.racesPlayed is int && data.racesPlayed >= 0 && data.racesPlayed <= 100000 &&
-             isValidCarModelId(data.selectedCarId);
+             isValidCarModelId(data.selectedCarId) &&
+             (!('unlockedPowerUps' in data) || (data.unlockedPowerUps is list && data.unlockedPowerUps.size() <= 15)) &&
+             (!('powerUpLevels' in data) || (data.powerUpLevels is map && data.powerUpLevels.size() <= 15)) &&
+             (!('lastRewardAt' in data) || isRecentTimestamp(data.lastRewardAt));
     }
 
     function isValidOwnedCar(data) {
@@ -159,7 +162,18 @@ service cloud.firestore {
              data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
              data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 32 &&
              data.gamePlayerId is string && data.gamePlayerId.size() >= 4 && data.gamePlayerId.size() <= 40 &&
-             data.carName is string && data.carName.size() >= 1 && data.carName.size() <= 40;
+             data.carName is string && data.carName.size() >= 1 && data.carName.size() <= 40 &&
+             (!('expiresAtMs' in data) || (data.expiresAtMs is int && data.expiresAtMs >= 0));
+    }
+
+    function isValidRaceClaim(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.claimId is string && data.claimId.size() >= 4 && data.claimId.size() <= 80 &&
+             isValidTrackId(data.trackId) &&
+             data.position is int && data.position >= 1 && data.position <= 30 &&
+             data.creditsAwarded is int && data.creditsAwarded >= 0 && data.creditsAwarded <= 8000 &&
+             data.fansAwarded is int && data.fansAwarded >= 0 && data.fansAwarded <= 5000 &&
+             data.xpAwarded is int && data.xpAwarded >= 0 && data.xpAwarded <= 3000;
     }
 
     function isValidFriendEntry(data) {
@@ -221,7 +235,13 @@ service cloud.firestore {
         allow write: if false;
       }
 
-      // Player Profiles (Strict Owner Isolation + Separate Game Player ID)
+      // Dynamic Sponsor & Own-App Ad Billboard Slots (read-only for players; managed in Firebase Console)
+      match /ad_slots/{slotId} {
+        allow get, list: if isSignedIn();
+        allow write: if false;
+      }
+
+      // Player Profiles (Strict Owner Isolation + Anti-Cheat Server-Validated Economy Bounds)
       match /players/{userId} {
         allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
         allow list: if isSignedIn() && request.auth.uid == userId;
@@ -231,8 +251,11 @@ service cloud.firestore {
                          request.auth.uid == userId &&
                          isValidPlayerProfile(incoming()) &&
                          incoming().userId == request.auth.uid &&
+                         incoming().credits <= 2500 &&
+                         incoming().fans <= 2500 &&
+                         incoming().xp <= 2000 &&
                          incoming().keys().hasAll(['userId', 'nexusId', 'gamePlayerId', 'displayName', 'credits', 'fans', 'xp', 'level', 'wins', 'racesPlayed', 'selectedCarId', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'nexusId', 'gamePlayerId', 'displayName', 'credits', 'fans', 'xp', 'level', 'wins', 'racesPlayed', 'selectedCarId', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'nexusId', 'gamePlayerId', 'displayName', 'credits', 'fans', 'xp', 'level', 'wins', 'racesPlayed', 'selectedCarId', 'unlockedPowerUps', 'powerUpLevels', 'lastRewardAt', 'createdAt', 'updatedAt']) &&
                          isRecentTimestamp(incoming().createdAt) &&
                          isRecentTimestamp(incoming().updatedAt);
 
@@ -245,7 +268,24 @@ service cloud.firestore {
                          incoming().gamePlayerId == existing().gamePlayerId &&
                          incoming().createdAt == existing().createdAt &&
                          isRecentTimestamp(incoming().updatedAt) &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'credits', 'fans', 'xp', 'level', 'wins', 'racesPlayed', 'selectedCarId', 'updatedAt']);
+                         // Anti-cheat economy bounds: max single-transaction gain & race reward cooldown
+                         (incoming().credits <= existing().credits + 8000) &&
+                         (incoming().fans <= existing().fans + 5000) &&
+                         (incoming().xp <= existing().xp + 3000) &&
+                         (incoming().wins >= existing().wins && incoming().wins <= existing().wins + 1) &&
+                         (incoming().racesPlayed >= existing().racesPlayed && incoming().racesPlayed <= existing().racesPlayed + 1) &&
+                         (
+                           incoming().racesPlayed == existing().racesPlayed ||
+                           (
+                             'lastRewardAt' in incoming() &&
+                             isRecentTimestamp(incoming().lastRewardAt) &&
+                             (!('lastRewardAt' in existing()) || request.time >= existing().lastRewardAt + duration.value(20, 's'))
+                           )
+                         ) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'displayName', 'credits', 'fans', 'xp', 'level', 'wins', 'racesPlayed',
+                           'selectedCarId', 'unlockedPowerUps', 'powerUpLevels', 'lastRewardAt', 'updatedAt'
+                         ]);
 
         allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
 
@@ -311,6 +351,25 @@ service cloud.firestore {
           allow delete: if isSignedIn() && isValidId(userId) && isValidId(eventId) && request.auth.uid == userId;
         }
 
+        // Immutable Race Reward Claims (audit log preventing replay/duplicate minting)
+        match /raceClaims/{claimId} {
+          allow get: if isSignedIn() && isValidId(userId) && isValidId(claimId) && request.auth.uid == userId;
+          allow list: if isSignedIn() && request.auth.uid == userId;
+
+          allow create: if isSignedIn() &&
+                           isValidId(userId) &&
+                           isValidId(claimId) &&
+                           request.auth.uid == userId &&
+                           isValidRaceClaim(incoming()) &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().claimId == claimId &&
+                           incoming().keys().hasAll(['userId', 'claimId', 'trackId', 'position', 'creditsAwarded', 'fansAwarded', 'xpAwarded', 'createdAt']) &&
+                           incoming().keys().hasOnly(['userId', 'claimId', 'trackId', 'position', 'creditsAwarded', 'fansAwarded', 'xpAwarded', 'createdAt']) &&
+                           isRecentTimestamp(incoming().createdAt);
+
+          allow update, delete: if false;
+        }
+
         // Mutual Friends Subcollection (requires valid friendCode owned by targetUid when adding self to another user's list)
         match /friends/{friendUid} {
           allow get: if isSignedIn() && isValidId(userId) && isValidId(friendUid) && (request.auth.uid == userId || request.auth.uid == friendUid);
@@ -362,7 +421,7 @@ service cloud.firestore {
                          incoming().code == code &&
                          incoming().ownerUid == request.auth.uid &&
                          incoming().keys().hasAll(['code', 'ownerUid', 'ownerName', 'gamePlayerId', 'carName', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['code', 'ownerUid', 'ownerName', 'gamePlayerId', 'carName', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['code', 'ownerUid', 'ownerName', 'gamePlayerId', 'carName', 'expiresAtMs', 'createdAt', 'updatedAt']) &&
                          isRecentTimestamp(incoming().createdAt) &&
                          isRecentTimestamp(incoming().updatedAt);
 
@@ -374,7 +433,7 @@ service cloud.firestore {
                          incoming().code == existing().code &&
                          incoming().createdAt == existing().createdAt &&
                          isRecentTimestamp(incoming().updatedAt) &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['ownerName', 'carName', 'updatedAt']);
+                         incoming().diff(existing()).affectedKeys().hasOnly(['ownerName', 'carName', 'expiresAtMs', 'updatedAt']);
 
         allow delete: if isSignedIn() && isValidFriendCodeString(code) && existing().ownerUid == request.auth.uid;
       }

@@ -1,0 +1,43 @@
+<resources>
+    <string name="app_name">Apex Blitz</string>
+    <string name="tagline">3D都市战斗竞速</string>
+    <string name="nexus_firestore_database_id" translatable="false">ai-studio-android-bonjour-714bf7cf-ae8b-4f04-8b18-c6c2c7f79fab</string>
+    <string name="nexus_title">你的通用 Nexus 账号</string>
+    <string name="nexus_badge">NEXUS 云账号 • 跨游戏</string>
+    <string name="nexus_create_tab">创建账号</string>
+    <string name="nexus_login_tab">登录</string>
+    <string name="nexus_create_cta">创建我的 Nexus 账号</string>
+    <string name="nexus_login_cta">使用 Nexus 账号登录</string>
+    <string name="nexus_pseudo_hint">Nexus 昵称</string>
+    <string name="auth_subtitle">使用 Google 登录即可在所有设备上同步你的进度、赛车和道具。</string>
+    <string name="auth_error_generic">无法登录 Nexus 账号，请重试。</string>
+    <string name="nav_home">首页</string>
+    <string name="nav_career">生涯</string>
+    <string name="nav_garage">车库</string>
+    <string name="nav_multiplayer">联机</string>
+    <string name="quick_race">快速比赛</string>
+    <string name="leaderboard_title">排行榜</string>
+    <string name="create_room">创建房间</string>
+    <string name="join_room">加入</string>
+    <string name="start_race">开始比赛</string>
+    <string name="leave_room">离开</string>
+    <string name="pause">暂停</string>
+    <string name="resume">继续</string>
+    <string name="restart">重新开始</string>
+    <string name="exit_race">退出比赛</string>
+    <string name="sign_out">退出登录</string>
+    <string name="cd_car_preview">3D赛车预览</string>
+    <string name="cd_hero_banner">Apex Blitz 都市战斗竞速</string>
+    <string name="cd_track_preview">赛道预览</string>
+    <string name="cd_back">返回</string>
+    <string name="cd_sound_toggle">切换声音</string>
+    <string name="cd_music_toggle">切换音乐</string>
+    <string name="cd_sfx_toggle">切换音效</string>
+    <string name="cd_tilt_toggle">切换操控方式</string>
+    <string name="cd_steer_left">向左转向</string>
+    <string name="cd_steer_right">向右转向</string>
+    <string name="cd_drift">漂移刹车</string>
+    <string name="cd_powerup_slot">使用道具</string>
+    <string name="cd_fire_reverse">向后发射</string>
+    <string name="cd_swap_powerup">切换道具</string>
+</resources>

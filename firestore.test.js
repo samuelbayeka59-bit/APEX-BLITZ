@@ -280,3 +280,96 @@ test("Public leaderboard enforces owner-only writes and public query filter", as
     })
   );
 });
+
+test("friendCodes accept expiresAtMs and reject negative expiresAtMs", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const created = new Date(Date.now() - 2000);
+  const validExp = Date.now() + 300000;
+
+  await assertSucceeds(
+    apexRoot(aliceDb).collection("friendCodes").doc("K7M2P9").set({
+      code: "K7M2P9",
+      ownerUid: ALICE_UID,
+      ownerName: "Alice",
+      carName: "APEX GT-R",
+      expiresAtMs: validExp,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  await assertFails(
+    apexRoot(aliceDb).collection("friendCodes").doc("BAD001").set({
+      code: "BAD001",
+      ownerUid: ALICE_UID,
+      ownerName: "Alice",
+      carName: "APEX GT-R",
+      expiresAtMs: -100,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+});
+
+test("ad_slots are read-only for signed-in players", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+  await assertSucceeds(
+    apexRoot(aliceDb).collection("ad_slots").doc("NEON_BAY_OVERHEAD_0").get()
+  );
+  await assertFails(
+    apexRoot(unauthDb).collection("ad_slots").doc("NEON_BAY_OVERHEAD_0").get()
+  );
+  await assertFails(
+    apexRoot(aliceDb).collection("ad_slots").doc("NEON_BAY_OVERHEAD_0").set({
+      slotId: "NEON_BAY_OVERHEAD_0",
+      active: true,
+      brandLabel: "HACKED",
+    })
+  );
+});
+
+test("anti-cheat rejects inflated credits and immutable raceClaims cannot be updated or deleted", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const created = new Date(Date.now() - 30000);
+  const later = new Date(Date.now() - 1000);
+
+  await assertSucceeds(
+    apexRoot(aliceDb).collection("players").doc(ALICE_UID).set(sampleProfile(ALICE_UID, created))
+  );
+
+  // Inflated credits delta (+99999 > +8000) must fail
+  await assertFails(
+    apexRoot(aliceDb).collection("players").doc(ALICE_UID).update({
+      credits: 102499,
+      updatedAt: later,
+    })
+  );
+
+  // Legitimate power-up fields update succeeds
+  await assertSucceeds(
+    apexRoot(aliceDb).collection("players").doc(ALICE_UID).update({
+      unlockedPowerUps: ["REPAIR_KIT", "ARC_VOLT", "MAGMA_TRAP", "AEGIS_SHIELD", "HYPER_SURGE", "CRYO_LOCK"],
+      powerUpLevels: { REPAIR_KIT: 2 },
+      updatedAt: later,
+    })
+  );
+
+  const claimRef = apexRoot(aliceDb).collection("players").doc(ALICE_UID).collection("raceClaims").doc("claim_1");
+  await assertSucceeds(
+    claimRef.set({
+      claimId: "claim_1",
+      userId: ALICE_UID,
+      creditsAwarded: 1200,
+      fansAwarded: 800,
+      xpAwarded: 400,
+      position: 1,
+      won: true,
+      createdAt: later,
+    })
+  );
+  await assertFails(claimRef.update({ creditsAwarded: 5000 }));
+  await assertFails(claimRef.delete());
+});
+

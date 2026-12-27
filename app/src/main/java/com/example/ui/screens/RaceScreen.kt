@@ -126,6 +126,7 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.util.HapticManager
+import com.example.util.LocalAppStrings
 import com.example.util.NotificationHelper
 import com.example.viewmodel.AppViewModel
 import kotlinx.coroutines.delay
@@ -140,6 +141,7 @@ fun RaceScreen(
     config: RaceConfig,
     viewModel: AppViewModel
 ) {
+    val s = LocalAppStrings.current
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val controlMode by viewModel.controlMode.collectAsStateWithLifecycle()
@@ -148,10 +150,18 @@ fun RaceScreen(
     val sfxMuted by viewModel.sfxMuted.collectAsStateWithLifecycle()
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     val onlineRacersState by viewModel.activeRoomRacersState.collectAsStateWithLifecycle()
+    val adSlotsState by viewModel.adSlots.collectAsStateWithLifecycle()
 
     val track = remember(config.raceSessionId, config.trackId) { TrackGeometry(config.trackId) }
     val engine = remember(config.raceSessionId, config.trackId) { RaceEngine(config, track, viewModel.audioEngine, viewModel.currentUserId) }
-    val renderer = remember(engine, context) { Race3DRenderer(engine, track, context = context) }
+    val renderer = remember(engine, context) {
+        Race3DRenderer(
+            engine = engine,
+            track = track,
+            context = context,
+            adSlotsProvider = { adSlotsState }
+        )
+    }
     val hapticManager = remember(context) { HapticManager(context) }
 
     val notifLauncher = rememberLauncherForActivityResult(
@@ -557,7 +567,7 @@ fun RaceScreen(
                         .testTag("rear_view_mirror")
                 ) {
                     Text(
-                        text = if (hud.incomingThreat) "ATTAQUE !" else "RÉTRO",
+                        text = if (hud.incomingThreat) s.raceIncomingThreat else s.raceMirror,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                         color = if (hud.incomingThreat) Color.White else NeonCyan.copy(alpha = 0.90f),
                         modifier = Modifier
@@ -578,7 +588,7 @@ fun RaceScreen(
                 ) {
                     if (hud.countdownValue >= 0) {
                         Text(
-                            text = if (hud.countdownValue == 0) "GO !" else "${hud.countdownValue}",
+                            text = if (hud.countdownValue == 0) s.raceGo else "${hud.countdownValue}",
                             style = MaterialTheme.typography.displayLarge.copy(fontSize = 62.sp),
                             color = if (hud.countdownValue == 0) NeonEmerald else NitroAmber
                         )
@@ -589,7 +599,7 @@ fun RaceScreen(
                                 .background(DangerCrimson.copy(alpha = 0.90f))
                                 .padding(horizontal = 16.dp, vertical = 5.dp)
                         ) {
-                            Text("VÉHICULE DÉTRUIT • RELANCE...", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                            Text(s.raceDefeat, style = MaterialTheme.typography.labelMedium, color = Color.White)
                         }
                     } else if (activeEmoteBanner != null) {
                         val (emoji, senderPseudo) = activeEmoteBanner!!
@@ -616,6 +626,42 @@ fun RaceScreen(
                             Text(hud.fanPopup ?: "", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
                         }
                     }
+                    if (hud.frozenActive) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50.dp))
+                                .background(Color(0xE00C4A6E))
+                                .border(1.5.dp, Color(0xFF7DD3FC), RoundedCornerShape(50.dp))
+                                .padding(horizontal = 14.dp, vertical = 3.dp)
+                                .testTag("hud_frozen_badge")
+                        ) {
+                            Text(s.raceFrozenBadge, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black), color = Color(0xFFE0F2FE))
+                        }
+                    }
+                    if (hud.powerCutActive) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50.dp))
+                                .background(Color(0xE0451A03))
+                                .border(1.5.dp, NitroAmber, RoundedCornerShape(50.dp))
+                                .padding(horizontal = 14.dp, vertical = 3.dp)
+                                .testTag("hud_powercut_badge")
+                        ) {
+                            Text(s.racePowerCutBadge, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black), color = NitroAmber)
+                        }
+                    }
+                    if (hud.phaseActive) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50.dp))
+                                .background(Color(0xE01E1B4B))
+                                .border(1.5.dp, PlasmaMagenta, RoundedCornerShape(50.dp))
+                                .padding(horizontal = 14.dp, vertical = 3.dp)
+                                .testTag("hud_phase_badge")
+                        ) {
+                            Text(s.racePhaseBadge, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black), color = Color(0xFFE9D5FF))
+                        }
+                    }
                     if (quitBannerText != null) {
                         Row(
                             modifier = Modifier
@@ -640,7 +686,7 @@ fun RaceScreen(
                         ) {
                             Icon(Icons.Filled.Warning, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("DANGER !", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                            Text(s.raceIncomingThreat, style = MaterialTheme.typography.labelSmall, color = Color.White)
                         }
                     }
                 }
@@ -1035,8 +1081,8 @@ fun RaceScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("FREIN", style = MaterialTheme.typography.titleMedium, color = Color.White)
-                                    Text("DRIFT", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = PlasmaMagenta)
+                                    Text(s.raceBrake, style = MaterialTheme.typography.titleMedium, color = Color.White)
+                                    Text(s.raceDrift, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = PlasmaMagenta)
                                 }
                             }
 
@@ -1074,8 +1120,8 @@ fun RaceScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(Icons.Filled.PlayArrow, contentDescription = "Accélérer", tint = if (gasPressed) Color.White else NeonEmerald, modifier = Modifier.size(26.dp))
-                                    Text("GAZ", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                                    Icon(Icons.Filled.PlayArrow, contentDescription = s.raceGas, tint = if (gasPressed) Color.White else NeonEmerald, modifier = Modifier.size(26.dp))
+                                    Text(s.raceGas, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = Color.White)
                                 }
                             }
                         }
@@ -1267,20 +1313,20 @@ fun RaceScreen(
                     ) {
                         Column {
                             Text(
-                                text = "PAUSE",
+                                text = s.racePausedTitle,
                                 style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.ExtraBold),
                                 color = if (isLiveMp) NitroAmber else NeonCyan
                             )
                             Text(
-                                text = "${config.trackId.label.uppercase()} • ${if (config.eventDef != null) "SECTEUR ${config.eventDef.chapter}" else if (isLiveMp) "MULTIJOUEUR" else "COURSE RAPIDE"}",
+                                text = "${config.trackId.label.uppercase()} • ${if (config.eventDef != null) "S${config.eventDef.chapter}" else if (isLiveMp) s.raceOnlineTag else s.homeQuickRace.uppercase()}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextSecondary
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             HeaderStatPill("POS", "P${hud.position}/${hud.totalRacers}", NitroAmber)
-                            HeaderStatPill("TOUR", "${hud.lap}/${hud.totalLaps}", NeonCyan)
-                            HeaderStatPill("TEMPS", formatRaceTime(hud.elapsedMs), NeonEmerald)
+                            HeaderStatPill(s.careerLapsShort, "${hud.lap}/${hud.totalLaps}", NeonCyan)
+                            HeaderStatPill(s.raceTime.uppercase(), formatRaceTime(hud.elapsedMs), NeonEmerald)
                         }
                     }
 
@@ -1352,7 +1398,7 @@ fun RaceScreen(
 
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                         NeonActionButton(
-                            text = "Quitter",
+                            text = s.raceExit,
                             accent = DangerCrimson,
                             secondaryAccent = PlasmaMagenta,
                             testTag = "pause_exit_button",
@@ -1360,7 +1406,7 @@ fun RaceScreen(
                             modifier = Modifier.weight(0.45f)
                         )
                         NeonActionButton(
-                            text = "Reprendre",
+                            text = s.raceResume,
                             icon = Icons.Filled.PlayArrow,
                             accent = NeonEmerald,
                             secondaryAccent = NeonCyan,
@@ -1435,9 +1481,9 @@ fun RaceScreen(
                         ) {
                             Text(
                                 text = when {
-                                    win -> "VICTOIRE • P1 !"
+                                    win -> "${s.raceVictory} • P1"
                                     out.position <= 3 -> "PODIUM • P${out.position}"
-                                    else -> "ARRIVÉE • P${out.position}"
+                                    else -> "${s.raceFinish} • P${out.position}"
                                 },
                                 style = MaterialTheme.typography.headlineMedium.copy(
                                     fontWeight = FontWeight.Black,

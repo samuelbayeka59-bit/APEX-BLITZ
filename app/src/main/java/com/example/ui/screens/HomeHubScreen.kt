@@ -96,6 +96,7 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.util.AppLanguage
 import com.example.util.AppLocale
+import com.example.util.LocalAppStrings
 import com.example.util.NotificationHelper
 import com.example.viewmodel.AppScreen
 import com.example.viewmodel.AppViewModel
@@ -106,6 +107,7 @@ fun HomeHubScreen(
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val s = LocalAppStrings.current
     val profileState by viewModel.profileState.collectAsStateWithLifecycle()
     val nexusState by viewModel.nexusAccountState.collectAsStateWithLifecycle()
     val ownedCarsState by viewModel.ownedCarsState.collectAsStateWithLifecycle()
@@ -141,16 +143,16 @@ fun HomeHubScreen(
         label = "hero_glow"
     )
 
-    val showcaseSlides = remember(carSpec.id, profile.level, isOnline) {
+    val showcaseSlides = remember(carSpec.id, profile.level, isOnline, s.langCode) {
         listOf(
             FloatingShowcaseSlide(
                 id = "quick",
                 imageRes = R.drawable.img_hero_race,
-                badge = "COURSE RAPIDE 3D",
-                metaTag = "10 PILOTES • 10 CIRCUITS • MÉTÉO",
-                title = "APEX BLITZ • CIRCUIT LIBRE",
-                subtitle = "Tunnels, viaducs, off-road, sauts, double voie & coupés",
-                actionLabel = "JOUER",
+                badge = s.homeQuickRace.uppercase(),
+                metaTag = s.homeQuickRaceDesc,
+                title = "APEX BLITZ • ${s.homeQuickRace.uppercase()}",
+                subtitle = s.splashSubtitle,
+                actionLabel = s.play.uppercase(),
                 actionIcon = Icons.Filled.PlayArrow,
                 accent = NeonCyan,
                 secondaryAccent = NeonEmerald,
@@ -159,11 +161,11 @@ fun HomeHubScreen(
             FloatingShowcaseSlide(
                 id = "career",
                 imageRes = RacerNameGenerator.trackDrawableRes(TrackId.CANYON_RUN),
-                badge = "CHAMPIONNAT",
-                metaTag = "50 SECTEURS • 150 ÉPREUVES",
-                title = "MODE CARRIÈRE PRO",
-                subtitle = "Débloquez 7 circuits exclusifs & battez les Boss",
-                actionLabel = "DÉFIER",
+                badge = s.careerHeader,
+                metaTag = "5 × 50 • 30${s.careerRacersShort}",
+                title = s.homeCareerCta.uppercase(),
+                subtitle = s.homeTracksLabel,
+                actionLabel = s.play.uppercase(),
                 actionIcon = Icons.Filled.EmojiEvents,
                 accent = NitroAmber,
                 secondaryAccent = PlasmaMagenta,
@@ -172,11 +174,11 @@ fun HomeHubScreen(
             FloatingShowcaseSlide(
                 id = "online",
                 imageRes = RacerNameGenerator.trackDrawableRes(TrackId.MIDNIGHT_DOCKS),
-                badge = if (isOnline) "SERVEUR LIVE" else "HORS LIGNE",
-                metaTag = "10 JOUEURS • AMIS & CLASSEMENT",
-                title = "ARÈNE MONDIALE",
-                subtitle = "Matchmaking temps réel & courses privées sur invitation",
-                actionLabel = "EN LIGNE",
+                badge = if (isOnline) s.mpLiveBadge else s.offlineBadge,
+                metaTag = "10 ${s.mpPlayersCount}",
+                title = s.mpTitle,
+                subtitle = s.friends,
+                actionLabel = s.navOnline.uppercase(),
                 actionIcon = Icons.Filled.Public,
                 accent = PlasmaMagenta,
                 secondaryAccent = NeonCyan,
@@ -185,11 +187,11 @@ fun HomeHubScreen(
             FloatingShowcaseSlide(
                 id = "garage",
                 imageRes = R.drawable.img_garage_bay,
-                badge = "SHOWROOM 3D",
-                metaTag = "$carsOwnedCount/${GameCatalog.cars.size} VÉHICULES • ${carSpec.category}",
+                badge = "${s.garageTitle} 3D",
+                metaTag = "$carsOwnedCount/${GameCatalog.cars.size} • ${carSpec.category}",
                 title = carSpec.name.uppercase(),
-                subtitle = "${GameCatalog.topSpeedKmh(stats)} km/h • Peinture, livrées & jantes",
-                actionLabel = "GARAGE",
+                subtitle = "${GameCatalog.topSpeedKmh(stats)} km/h • ${s.shopTitle}",
+                actionLabel = s.garageTitle,
                 actionIcon = Icons.Filled.DirectionsCar,
                 accent = paintColor,
                 secondaryAccent = NeonCyan,
@@ -261,7 +263,7 @@ fun HomeHubScreen(
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
-                        text = "Pilote : ${profile.displayName} • Niv. ${profile.level}",
+                        text = "${profile.displayName} • ${s.levelShort} ${profile.level}",
                         style = MaterialTheme.typography.labelMedium,
                         color = TextSecondary,
                         maxLines = 1,
@@ -269,7 +271,7 @@ fun HomeHubScreen(
                     )
                     Icon(
                         imageVector = Icons.Filled.Edit,
-                        contentDescription = "Modifier le pseudo",
+                        contentDescription = s.homeUpdatePseudo,
                         tint = NeonCyan,
                         modifier = Modifier.size(13.dp)
                     )
@@ -277,9 +279,9 @@ fun HomeHubScreen(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                HeaderStatPill(lang.credits, "${profile.credits} CR", NitroAmber)
-                HeaderStatPill(lang.fans, "${profile.fans}", PlasmaMagenta)
-                HeaderStatPill(lang.wins, "${profile.wins}", NeonEmerald)
+                HeaderStatPill(s.credits, "${profile.credits} CR", NitroAmber)
+                HeaderStatPill(s.fans, "${profile.fans}", PlasmaMagenta)
+                HeaderStatPill(s.wins, "${profile.wins}", NeonEmerald)
                 IconButton(
                     onClick = { viewModel.toggleMusic() },
                     modifier = Modifier.testTag("home_music_button")
@@ -340,12 +342,7 @@ fun HomeHubScreen(
 
         Spacer(Modifier.height(6.dp))
         FloatingTickerPill(
-            messages = listOf(
-                "15 circuits pros avec dénivelé, banking et 6 types de raccourcis",
-                "Nouveaux pouvoirs : Réparation, Bouclier Électrique, Cryo, Canon Rail & Mine IEM",
-                "Course rapide : 3 circuits libres immédiats • 12 à débloquer en Carrière",
-                "Mode En Ligne : affrontez 9 pilotes en direct ou invitez vos amis"
-            ),
+            messages = com.example.util.ExtraUiStrings.homeTicker(s.langCode),
             accent = NeonCyan,
             modifier = Modifier.fillMaxWidth()
         )
@@ -458,9 +455,9 @@ fun HomeHubScreen(
                                 }
                             }
                             Column {
-                                Text(lang.career.uppercase(), style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                Text(s.careerHeader, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                                 Text(
-                                    if (isOnline) "5 Modes • 50 Secteurs • 30J" else lang.offlineRequired,
+                                    if (isOnline) "5 × 50 • 30${s.careerRacersShort}" else s.offlineBadge,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (isOnline) NitroAmber else PlasmaMagenta,
                                     maxLines = 1
@@ -480,7 +477,7 @@ fun HomeHubScreen(
                     ) {
                         Image(
                             painter = painterResource(RacerNameGenerator.trackDrawableRes(TrackId.SKY_BRIDGE)),
-                            contentDescription = "Mode En Ligne",
+                            contentDescription = s.navOnline,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -513,13 +510,13 @@ fun HomeHubScreen(
                                     Icon(Icons.Filled.Public, contentDescription = null, tint = PlasmaMagenta, modifier = Modifier.size(18.dp))
                                 }
                                 if (!isOnline) {
-                                    Icon(Icons.Filled.WifiOff, contentDescription = "Hors ligne", tint = PlasmaMagenta, modifier = Modifier.size(14.dp))
+                                    Icon(Icons.Filled.WifiOff, contentDescription = s.offlineBadge, tint = PlasmaMagenta, modifier = Modifier.size(14.dp))
                                 }
                             }
                             Column {
-                                Text("EN LIGNE", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                Text(s.navOnline.uppercase(), style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                                 Text(
-                                    if (isOnline) "10 Joueurs Live • Amis" else "Internet requis",
+                                    if (isOnline) "10 ${s.mpPlayersCount} • ${s.friends}" else s.offlineBadge,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (isOnline) NeonCyan else PlasmaMagenta,
                                     maxLines = 1
@@ -599,13 +596,13 @@ fun HomeHubScreen(
                                 )
                             }
                         }
-                        Text(lang.garage.uppercase(), style = MaterialTheme.typography.labelLarge, color = NeonCyan)
+                        Text(s.garageTitle, style = MaterialTheme.typography.labelLarge, color = NeonCyan)
                     }
                     Spacer(Modifier.weight(1f))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        StatMeterRow("Vitesse", stats[0], NeonCyan, Modifier.weight(1f))
-                        StatMeterRow("Accél.", stats[1], PlasmaMagenta, Modifier.weight(1f))
-                        StatMeterRow("Nitro", stats[4], NitroAmber, Modifier.weight(1f))
+                        StatMeterRow(s.garageSpeed, stats[0], NeonCyan, Modifier.weight(1f))
+                        StatMeterRow(s.garageAccel, stats[1], PlasmaMagenta, Modifier.weight(1f))
+                        StatMeterRow(s.garageNitro, stats[4], NitroAmber, Modifier.weight(1f))
                     }
                 }
             }

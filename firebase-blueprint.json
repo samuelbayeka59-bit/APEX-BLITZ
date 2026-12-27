@@ -32,10 +32,48 @@
         "wins": { "type": "integer", "description": "Total race victories." },
         "racesPlayed": { "type": "integer", "description": "Total races completed." },
         "selectedCarId": { "type": "string", "description": "Active car model ID equipped in garage." },
+        "unlockedPowerUps": { "type": "array", "description": "Unlocked power-up IDs (5 base + purchased legendaries)." },
+        "powerUpLevels": { "type": "object", "description": "Map of power-up ID to upgrade level (1..5)." },
+        "lastRewardAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last race reward claim for cooldown anti-cheat." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of profile creation." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
       },
       "required": ["userId", "nexusId", "gamePlayerId", "displayName", "credits", "fans", "xp", "level", "wins", "racesPlayed", "selectedCarId", "createdAt", "updatedAt"]
+    },
+    "AdSlot": {
+      "title": "AdSlot",
+      "description": "Dynamic billboard, overhead TV, or stadium LED advertising slot managed from Firebase Console.",
+      "type": "object",
+      "properties": {
+        "slotId": { "type": "string" },
+        "placement": { "type": "string", "enum": ["roadside", "overhead_center", "stadium_edge"] },
+        "trackScope": { "type": "string" },
+        "slotIndex": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "isPermanentOwnApp": { "type": "boolean" },
+        "sponsorName": { "type": "string" },
+        "sponsorId": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "expiresAtEpochMs": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slotId", "placement", "trackScope", "slotIndex", "active", "isPermanentOwnApp"]
+    },
+    "RaceClaim": {
+      "title": "RaceClaim",
+      "description": "Immutable race reward claim record preventing replay/duplicate credit minting.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "claimId": { "type": "string" },
+        "trackId": { "type": "string" },
+        "position": { "type": "integer" },
+        "creditsAwarded": { "type": "integer" },
+        "fansAwarded": { "type": "integer" },
+        "xpAwarded": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "claimId", "trackId", "position", "creditsAwarded", "fansAwarded", "xpAwarded", "createdAt"]
     },
     "OwnedCar": {
       "title": "OwnedCar",
@@ -161,6 +199,14 @@
     "/games/apex_blitz/onlineRooms/{roomId}/racers/{racerUid}": {
       "schema": { "$ref": "OnlineRacer" },
       "description": "Live telemetry and car state for racers inside an Apex Blitz room."
+    },
+    "/games/apex_blitz/ad_slots/{slotId}": {
+      "schema": { "$ref": "AdSlot" },
+      "description": "Dynamic sponsor and own-app billboard slots managed remotely without APK updates."
+    },
+    "/games/apex_blitz/players/{userId}/raceClaims/{claimId}": {
+      "schema": { "$ref": "RaceClaim" },
+      "description": "Immutable server-timestamped race reward claims."
     },
     "/games/apex_blitz/leaderboard/{userId}": {
       "schema": { "$ref": "LeaderboardEntry" },

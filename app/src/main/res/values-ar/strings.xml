@@ -1,0 +1,43 @@
+<resources>
+    <string name="app_name">Apex Blitz</string>
+    <string name="tagline">سباق قتال حضري ثلاثي الأبعاد</string>
+    <string name="nexus_firestore_database_id" translatable="false">ai-studio-android-bonjour-714bf7cf-ae8b-4f04-8b18-c6c2c7f79fab</string>
+    <string name="nexus_title">حساب Nexus الموحّد</string>
+    <string name="nexus_badge">حساب NEXUS السحابي • متعدد الألعاب</string>
+    <string name="nexus_create_tab">إنشاء حساب</string>
+    <string name="nexus_login_tab">تسجيل الدخول</string>
+    <string name="nexus_create_cta">إنشاء حساب Nexus</string>
+    <string name="nexus_login_cta">الدخول بحساب Nexus</string>
+    <string name="nexus_pseudo_hint">الاسم أو اللقب</string>
+    <string name="auth_subtitle">سجّل الدخول بحساب Google لمزامنة تقدمك وسياراتك وقدراتك على جميع أجهزتك.</string>
+    <string name="auth_error_generic">تعذّر تسجيل الدخول. حاول مرة أخرى.</string>
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_career">المسيرة</string>
+    <string name="nav_garage">المرآب</string>
+    <string name="nav_multiplayer">متصل</string>
+    <string name="quick_race">سباق سريع</string>
+    <string name="leaderboard_title">الترتيب</string>
+    <string name="create_room">إنشاء غرفة</string>
+    <string name="join_room">انضمام</string>
+    <string name="start_race">بدء السباق</string>
+    <string name="leave_room">مغادرة</string>
+    <string name="pause">إيقاف</string>
+    <string name="resume">متابعة</string>
+    <string name="restart">إعادة</string>
+    <string name="exit_race">خروج</string>
+    <string name="sign_out">تسجيل الخروج</string>
+    <string name="cd_car_preview">معاينة السيارة ثلاثية الأبعاد</string>
+    <string name="cd_hero_banner">سباق Apex Blitz القتالي</string>
+    <string name="cd_track_preview">معاينة الحلبة</string>
+    <string name="cd_back">رجوع</string>
+    <string name="cd_sound_toggle">تبديل الصوت</string>
+    <string name="cd_music_toggle">تبديل الموسيقى</string>
+    <string name="cd_sfx_toggle">تبديل المؤثرات</string>
+    <string name="cd_tilt_toggle">تبديل وضع القيادة</string>
+    <string name="cd_steer_left">الاتجاه يساراً</string>
+    <string name="cd_steer_right">الاتجاه يميناً</string>
+    <string name="cd_drift">انجراف وفرامل</string>
+    <string name="cd_powerup_slot">استخدام القدرة</string>
+    <string name="cd_fire_reverse">إطلاق للخلف</string>
+    <string name="cd_swap_powerup">تبديل القدرة</string>
+</resources>

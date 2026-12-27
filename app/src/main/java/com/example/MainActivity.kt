@@ -23,6 +23,7 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +60,10 @@ import com.example.ui.theme.CarbonSurface
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.TextPrimary
+import com.example.util.AppLocale
+import com.example.util.AppStrings
+import com.example.util.EngagementJobService
+import com.example.util.LocalAppStrings
 import com.example.util.NotificationHelper
 import com.example.viewmodel.AppScreen
 import com.example.viewmodel.AppViewModel
@@ -71,6 +76,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        EngagementJobService.schedule(this)
         setContent {
             ApexBlitzTheme {
                 ApexBlitzRoot()
@@ -82,6 +88,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ApexBlitzRoot() {
     val context = LocalContext.current
+    var rootLanguageCode by remember { mutableStateOf(AppLocale.getSavedLanguageCode(context)) }
     val sessionPrefs = remember {
         context.getSharedPreferences("apex_blitz_session", android.content.Context.MODE_PRIVATE)
     }
@@ -138,57 +145,70 @@ private fun ApexBlitzRoot() {
     }
 
     val user = currentUser
-    if (!splashDone) {
-        SplashScreen(
-            isOnline = splashIsOnline,
-            onRetryNetwork = { splashNetMonitor.checkCurrentlyOnline() },
-            onFinished = { splashDone = true }
-        )
-    } else if (user == null || !isNexusVerified) {
-        AuthScreen(
-            onAuthSuccess = { displayName ->
-                val activeUid = Firebase.auth.currentUser?.uid
-                if (activeUid != null) {
-                    sessionPrefs.edit()
-                        .putString("verified_uid", activeUid)
-                        .putString("verified_display_name", displayName)
-                        .apply()
-                }
-                verifiedDisplayName = displayName
-                currentUser = Firebase.auth.currentUser
-                isNexusVerified = true
-            }
-        )
-    } else {
-        key(user.uid) {
-            val viewModel: AppViewModel = viewModel(
-                key = user.uid,
-                factory = viewModelFactory {
-                    initializer {
-                        val app = checkNotNull(this[APPLICATION_KEY]) {
-                            "APPLICATION_KEY missing from CreationExtras"
-                        }
-                        val databaseId = app.getString(R.string.firestore_database_id)
-                        val nexusDatabaseId = app.getString(R.string.nexus_firestore_database_id)
-                        val db = FirebaseFirestore.getInstance(databaseId)
-                        val nexusDb = FirebaseFirestore.getInstance(nexusDatabaseId)
-                        AppViewModel(
-                            repository = GameRepository(db = db, nexusDb = nexusDb),
-                            networkMonitor = NetworkMonitor(app),
-                            currentUserId = user.uid,
-                            initialDisplayName = verifiedDisplayName ?: user.displayName
-                        )
+    CompositionLocalProvider(LocalAppStrings provides AppStrings.forCode(rootLanguageCode)) {
+        if (!splashDone) {
+            SplashScreen(
+                isOnline = splashIsOnline,
+                onRetryNetwork = { splashNetMonitor.checkCurrentlyOnline() },
+                onFinished = { splashDone = true }
+            )
+        } else if (user == null || !isNexusVerified) {
+            AuthScreen(
+                currentLanguageCode = rootLanguageCode,
+                onLanguageChanged = { newCode ->
+                    AppLocale.saveLanguageCode(context, newCode)
+                    rootLanguageCode = newCode
+                },
+                onAuthSuccess = { displayName ->
+                    val activeUid = Firebase.auth.currentUser?.uid
+                    if (activeUid != null) {
+                        sessionPrefs.edit()
+                            .putString("verified_uid", activeUid)
+                            .putString("verified_display_name", displayName)
+                            .apply()
                     }
+                    verifiedDisplayName = displayName
+                    currentUser = Firebase.auth.currentUser
+                    isNexusVerified = true
                 }
             )
-            ApexBlitzAuthenticatedApp(
-                viewModel = viewModel,
-                onSignedOut = {
-                    sessionPrefs.edit().clear().apply()
-                    isNexusVerified = false
-                    verifiedDisplayName = null
+        } else {
+            key(user.uid) {
+                val viewModel: AppViewModel = viewModel(
+                    key = user.uid,
+                    factory = viewModelFactory {
+                        initializer {
+                            val app = checkNotNull(this[APPLICATION_KEY]) {
+                                "APPLICATION_KEY missing from CreationExtras"
+                            }
+                            val databaseId = app.getString(R.string.firestore_database_id)
+                            val nexusDatabaseId = app.getString(R.string.nexus_firestore_database_id)
+                            val db = FirebaseFirestore.getInstance(databaseId)
+                            val nexusDb = FirebaseFirestore.getInstance(nexusDatabaseId)
+                            AppViewModel(
+                                repository = GameRepository(db = db, nexusDb = nexusDb),
+                                networkMonitor = NetworkMonitor(app),
+                                currentUserId = user.uid,
+                                initialDisplayName = verifiedDisplayName ?: user.displayName
+                            )
+                        }
+                    }
+                )
+                val vmLang by viewModel.languageCode.collectAsStateWithLifecycle()
+                LaunchedEffect(vmLang) {
+                    if (vmLang != rootLanguageCode) rootLanguageCode = vmLang
                 }
-            )
+                CompositionLocalProvider(LocalAppStrings provides AppStrings.forCode(vmLang)) {
+                    ApexBlitzAuthenticatedApp(
+                        viewModel = viewModel,
+                        onSignedOut = {
+                            sessionPrefs.edit().clear().apply()
+                            isNexusVerified = false
+                            verifiedDisplayName = null
+                        }
+                    )
+                }
+            }
         }
     }
 }

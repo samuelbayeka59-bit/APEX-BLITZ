@@ -38,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsCar
@@ -46,6 +47,8 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.Upgrade
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -74,6 +77,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.GameCatalog
 import com.example.data.OwnedCar
 import com.example.data.PlayerProfile
+import com.example.data.PowerUpTier
+import com.example.data.PowerUpType
 import com.example.data.UiState
 import com.example.game.Race3DRenderer
 import com.example.ui.theme.CarbonBorder
@@ -84,16 +89,18 @@ import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.PlasmaMagenta
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.util.LocalAppStrings
 import com.example.viewmodel.AppViewModel
 import kotlin.math.roundToInt
 
-private enum class GaragePanel { NONE, CARS, PAINT }
+private enum class GaragePanel { NONE, CARS, PAINT, SHOP }
 
 @Composable
 fun GarageScreen(
     viewModel: AppViewModel,
     modifier: Modifier = Modifier
 ) {
+    val s = LocalAppStrings.current
     var openPanel by remember { mutableStateOf(GaragePanel.NONE) }
     BackHandler {
         if (openPanel != GaragePanel.NONE) openPanel = GaragePanel.NONE
@@ -224,7 +231,7 @@ fun GarageScreen(
                             .border(1.dp, NitroAmber.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
                             .testTag("garage_back_button")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", tint = NitroAmber)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = s.back, tint = NitroAmber)
                     }
                     Column(
                         modifier = Modifier
@@ -233,8 +240,8 @@ fun GarageScreen(
                             .border(1.dp, Color(carClass.hexColor).copy(alpha = 0.55f), RoundedCornerShape(10.dp))
                             .padding(horizontal = 12.dp, vertical = 4.dp)
                     ) {
-                        Text("${lang.garage.uppercase()} SHOWROOM 3D", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
-                        Text("${ownedCars.size}/${GameCatalog.cars.size} VÉHICULES", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                        Text("${s.garageTitle} 3D", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                        Text("${ownedCars.size}/${GameCatalog.cars.size}", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = Color.White)
                     }
                 }
 
@@ -265,15 +272,15 @@ fun GarageScreen(
                     ) {
                         Text(
                             text = when {
-                                isEquipped -> "ÉQUIPÉE"
-                                isOwned -> "POSSÉDÉE"
-                                else -> "VERROUILLÉE"
+                                isEquipped -> s.garageSelected.uppercase()
+                                isOwned -> s.shopOwned
+                                else -> s.careerLocked
                             },
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = if (isEquipped) ObsidianBg else NitroAmber
                         )
                     }
-                    HeaderStatPill(lang.credits.uppercase(), "${profile.credits} CR", NitroAmber)
+                    HeaderStatPill(s.credits.uppercase(), "${profile.credits} CR", NitroAmber)
                 }
             }
 
@@ -350,7 +357,7 @@ fun GarageScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    listOf("STATS", "FICHE PRO").forEachIndexed { idx, label ->
+                    listOf(s.garageTabSpecs.uppercase(), "INFO").forEachIndexed { idx, label ->
                         val active = infoTab == idx
                         Box(
                             modifier = Modifier
@@ -378,25 +385,20 @@ fun GarageScreen(
                 ) { tab ->
                     if (tab == 0) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ShowroomStatBar("Vitesse max", "${GameCatalog.topSpeedKmh(stats)} km/h", stats[0] / 100f, NeonCyan)
-                            ShowroomStatBar("Accélération", GameCatalog.zeroToHundredSec(stats), stats[1] / 100f, PlasmaMagenta)
-                            ShowroomStatBar("Maniabilité", "${stats[2].roundToInt()} / 100", stats[2] / 100f, NitroAmber)
-                            ShowroomStatBar("Blindage", "${stats[3].roundToInt()} / 100", stats[3] / 100f, NeonEmerald)
-                            ShowroomStatBar("Nitro", "${stats[4].roundToInt()} / 100", stats[4] / 100f, Color(0xFF38BDF8))
+                            ShowroomStatBar(s.garageSpeed, "${GameCatalog.topSpeedKmh(stats)} km/h", stats[0] / 100f, NeonCyan)
+                            ShowroomStatBar(s.garageAccel, GameCatalog.zeroToHundredSec(stats), stats[1] / 100f, PlasmaMagenta)
+                            ShowroomStatBar(s.garageHandling, "${stats[2].roundToInt()} / 100", stats[2] / 100f, NitroAmber)
+                            ShowroomStatBar(s.garageArmor, "${stats[3].roundToInt()} / 100", stats[3] / 100f, NeonEmerald)
+                            ShowroomStatBar(s.garageNitro, "${stats[4].roundToInt()} / 100", stats[4] / 100f, Color(0xFF38BDF8))
                         }
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Style : ${spec.bodyStyle.name.replace('_', ' ')}", style = MaterialTheme.typography.labelSmall, color = Color.White)
-                            Text("Catégorie : ${spec.category} • Indice $perfRating", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                            Text(spec.bodyStyle.name.replace('_', ' '), style = MaterialTheme.typography.labelSmall, color = Color.White)
+                            Text("${spec.category} • $perfRating", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
                             Text(
-                                text = "Idéale pour : ${if (stats[2] >= 78f) "Cols, virages & raccourcis techniques" else if (stats[0] >= 84f) "Viaducs rapides & autoroutes" else "Combat & double voie"}",
+                                text = "${spec.unlockCost} CR",
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                color = NitroAmber
-                            )
-                            Text(
-                                text = if (isOwned) "Personnalisez la peinture, les jantes et la livrée en bas." else "Prix showroom : ${spec.unlockCost} CR",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                color = TextSecondary
+                                color = if (isOwned) NeonEmerald else NitroAmber
                             )
                         }
                     }
@@ -438,7 +440,7 @@ fun GarageScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     ShowroomBottomButton(
-                        label = "CHOIX VOITURE",
+                        label = s.navGarage.uppercase(),
                         icon = Icons.Filled.DirectionsCar,
                         accent = Color(0xFF14B8F0),
                         testTag = "garage_open_cars",
@@ -446,7 +448,7 @@ fun GarageScreen(
                     )
                     if (!isOwned) {
                         ShowroomBottomButton(
-                            label = "ACHETER • ${spec.unlockCost} CR",
+                            label = "${s.garageBuy.uppercase()} • ${spec.unlockCost} CR",
                             icon = Icons.Filled.ShoppingCart,
                             accent = NitroAmber,
                             enabled = profile.credits >= spec.unlockCost,
@@ -455,7 +457,7 @@ fun GarageScreen(
                         )
                     } else if (!isEquipped) {
                         ShowroomBottomButton(
-                            label = "ÉQUIPER",
+                            label = s.garageSelect.uppercase(),
                             icon = Icons.Filled.Check,
                             accent = NeonEmerald,
                             testTag = "garage_equip_button",
@@ -464,13 +466,20 @@ fun GarageScreen(
                     }
                     if (owned != null) {
                         ShowroomBottomButton(
-                            label = "PEINTURE & STYLE",
+                            label = s.garageTabColors.uppercase(),
                             icon = Icons.Filled.Palette,
                             accent = Color(0xFF14B8F0),
                             testTag = "garage_open_paint",
                             onClick = { openPanel = GaragePanel.PAINT }
                         )
                     }
+                    ShowroomBottomButton(
+                        label = s.garageTabShop.uppercase(),
+                        icon = Icons.Filled.Storefront,
+                        accent = PlasmaMagenta,
+                        testTag = "garage_open_shop",
+                        onClick = { openPanel = GaragePanel.SHOP }
+                    )
                 }
             }
 
@@ -571,7 +580,7 @@ fun GarageScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("PEINTURE, JANTES & LIVRÉE", style = MaterialTheme.typography.labelLarge, color = NeonCyan)
+                        Text("${s.garagePaint.uppercase()} • ${s.garageRims.uppercase()} • ${s.garageLivery.uppercase()}", style = MaterialTheme.typography.labelLarge, color = NeonCyan)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(
                                 modifier = Modifier
@@ -589,11 +598,11 @@ fun GarageScreen(
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Icon(Icons.Filled.Save, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                    Text("ENREGISTRER", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                                    Text(s.save.uppercase(), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color.White)
                                 }
                             }
                             IconButton(onClick = { openPanel = GaragePanel.NONE }) {
-                                Icon(Icons.Filled.Close, contentDescription = "Fermer", tint = Color.White)
+                                Icon(Icons.Filled.Close, contentDescription = s.close, tint = Color.White)
                             }
                         }
                     }
@@ -603,15 +612,15 @@ fun GarageScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("CARROSSERIE", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Text(s.garagePaint.uppercase(), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                             ColorSwatchRow(GameCatalog.paintPalette, draftPaint) { draftPaint = it }
                         }
                         Column(modifier = Modifier.weight(0.75f)) {
-                            Text("JANTES", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Text(s.garageRims.uppercase(), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                             ColorSwatchRow(GameCatalog.rimPalette, draftRim) { draftRim = it }
                         }
                         Column(modifier = Modifier.weight(0.85f)) {
-                            Text("LIVRÉE", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Text(s.garageLivery.uppercase(), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 GameCatalog.liveryNames.forEachIndexed { idx, name ->
                                     val selected = draftLivery == idx
@@ -633,6 +642,21 @@ fun GarageScreen(
                         }
                     }
                 }
+            }
+
+            // SLIM BOTTOM DRAWER: PREMIUM POWER-UP SHOP (5 Base + 10 Legendary, 5-level upgrade bars)
+            AnimatedVisibility(
+                visible = openPanel == GaragePanel.SHOP,
+                enter = fadeIn() + slideInVertically { it / 2 },
+                exit = fadeOut() + slideOutVertically { it / 2 },
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            ) {
+                PowerUpShopDrawer(
+                    profile = profile,
+                    onUnlock = { viewModel.unlockPowerUp(it) },
+                    onUpgrade = { viewModel.upgradePowerUp(it) },
+                    onClose = { openPanel = GaragePanel.NONE }
+                )
             }
         }
     }
@@ -727,6 +751,213 @@ private fun ColorSwatchRow(
                         tint = if (hex == "#F4F7FF" || hex == "#FACC15") ObsidianBg else Color.White,
                         modifier = Modifier.size(16.dp)
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PowerUpShopDrawer(
+    profile: PlayerProfile,
+    onUnlock: (PowerUpType) -> Unit,
+    onUpgrade: (PowerUpType) -> Unit,
+    onClose: () -> Unit
+) {
+    val s = LocalAppStrings.current
+    val allPowers = remember { PowerUpType.basePowers + PowerUpType.legendaryPowers }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xEE0B1726))
+            .border(1.5.dp, PlasmaMagenta.copy(alpha = 0.65f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .testTag("powerup_shop_drawer"),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Filled.Bolt, contentDescription = null, tint = PlasmaMagenta, modifier = Modifier.size(18.dp))
+                    Text(s.shopTitle, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold), color = Color.White)
+                    Text("• ${s.shopSubtitle}", style = MaterialTheme.typography.labelSmall, color = NeonCyan, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(s.shopCapRuleNote, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = NitroAmber, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(onClick = onClose, modifier = Modifier.testTag("shop_close_button")) {
+                Icon(Icons.Filled.Close, contentDescription = s.close, tint = Color.White)
+            }
+        }
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(allPowers, key = { it.name }) { type ->
+                val isBase = type.tier == PowerUpTier.BASE
+                val isUnlocked = isBase || profile.unlockedPowerUps.contains(type.name)
+                val level = (profile.powerUpLevels[type.name] ?: 1L).toInt().coerceIn(1, 5)
+                val capVal = type.capacityAtLevel(level).roundToInt()
+                val upgradeCost = type.upgradeCostFrom(level)
+                val tierAccent = if (isBase) NeonCyan else NitroAmber
+                val canUnlock = !isUnlocked && profile.credits >= type.unlockCost
+                val canUpgrade = isUnlocked && level < 5 && profile.credits >= upgradeCost
+
+                Column(
+                    modifier = Modifier
+                        .width(198.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF102033))
+                        .border(1.2.dp, if (isUnlocked) tierAccent.copy(alpha = 0.72f) else CarbonBorder, RoundedCornerShape(12.dp))
+                        .padding(10.dp)
+                        .testTag("shop_card_${type.name}"),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(tierAccent.copy(alpha = 0.22f))
+                                .border(1.dp, tierAccent, RoundedCornerShape(5.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = if (isBase) s.shopBaseTier else s.shopLegendaryTier,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Black),
+                                color = tierAccent
+                            )
+                        }
+                        Text(
+                            text = "${s.shopCapLabel} $capVal",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                            color = Color.White
+                        )
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(
+                            imageVector = powerUpIcon(type),
+                            contentDescription = null,
+                            tint = Color(type.hexColor),
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = GameCatalog.powerUpName(type, s.langCode),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Text(
+                        text = GameCatalog.powerUpDescription(type, s.langCode),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 12.sp),
+                        color = TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    // Segmented 5-level colored upgrade bar
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        for (seg in 1..5) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(
+                                        when {
+                                            !isUnlocked -> Color.White.copy(alpha = 0.10f)
+                                            seg <= level -> Color(type.hexColor)
+                                            else -> Color.White.copy(alpha = 0.18f)
+                                        }
+                                    )
+                            )
+                        }
+                        Text(
+                            text = "${s.levelShort}$level/5",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                            color = if (isUnlocked) tierAccent else TextSecondary
+                        )
+                    }
+
+                    // Action Button
+                    when {
+                        !isUnlocked -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (canUnlock) NitroAmber.copy(alpha = 0.25f) else Color(0xFF1A2533))
+                                    .border(1.dp, if (canUnlock) NitroAmber else CarbonBorder, RoundedCornerShape(8.dp))
+                                    .clickable(enabled = canUnlock) { onUnlock(type) }
+                                    .testTag("shop_unlock_${type.name}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Icon(Icons.Filled.Lock, contentDescription = null, tint = if (canUnlock) NitroAmber else TextSecondary, modifier = Modifier.size(14.dp))
+                                    Text(
+                                        text = "${s.shopUnlock} • ${type.unlockCost} CR",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                        color = if (canUnlock) NitroAmber else TextSecondary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                        level >= 5 -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(NeonEmerald.copy(alpha = 0.16f))
+                                    .border(1.dp, NeonEmerald.copy(alpha = 0.65f), RoundedCornerShape(8.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = s.shopMaxLevel,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                                    color = NeonEmerald
+                                )
+                            }
+                        }
+                        else -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (canUpgrade) NeonCyan.copy(alpha = 0.22f) else Color(0xFF1A2533))
+                                    .border(1.dp, if (canUpgrade) NeonCyan else CarbonBorder, RoundedCornerShape(8.dp))
+                                    .clickable(enabled = canUpgrade) { onUpgrade(type) }
+                                    .testTag("shop_upgrade_${type.name}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Icon(Icons.Filled.Upgrade, contentDescription = null, tint = if (canUpgrade) NeonCyan else TextSecondary, modifier = Modifier.size(15.dp))
+                                    Text(
+                                        text = "${s.shopUpgrade} • $upgradeCost CR",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                        color = if (canUpgrade) Color.White else TextSecondary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

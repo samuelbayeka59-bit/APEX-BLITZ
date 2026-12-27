@@ -87,6 +87,7 @@ import com.example.ui.theme.PlasmaMagenta
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.util.LocalAppStrings
 import com.example.viewmodel.AppViewModel
 
 @Composable
@@ -94,6 +95,7 @@ fun MultiplayerScreen(
     viewModel: AppViewModel,
     modifier: Modifier = Modifier
 ) {
+    val s = LocalAppStrings.current
     BackHandler { viewModel.navigateBack() }
 
     val roomsState by viewModel.waitingRoomsState.collectAsStateWithLifecycle()
@@ -104,6 +106,7 @@ fun MultiplayerScreen(
     val myFriendCodeState by viewModel.myFriendCodeState.collectAsStateWithLifecycle()
     val incomingInvitesState by viewModel.incomingInvitesState.collectAsStateWithLifecycle()
     val matchmakingActive by viewModel.matchmakingActive.collectAsStateWithLifecycle()
+    val isSearchingMatch by viewModel.isSearchingMatch.collectAsStateWithLifecycle()
     val matchmakingSeats by viewModel.matchmakingSeats.collectAsStateWithLifecycle()
     val friendPresence by viewModel.friendPresence.collectAsStateWithLifecycle()
 
@@ -146,29 +149,29 @@ fun MultiplayerScreen(
         }
     }
 
-    val arenaSlides = remember {
+    val arenaSlides = remember(s.langCode, isSearchingMatch) {
         listOf(
             FloatingShowcaseSlide(
                 id = "mp_world",
                 imageRes = com.example.data.RacerNameGenerator.trackDrawableRes(TrackId.NEON_BAY),
-                badge = "MONDE • 10J",
-                metaTag = "MATCHMAKING TEMPS RÉEL",
-                title = "ARÈNE MONDIALE",
-                subtitle = "10 pilotes • Circuits & météo aléatoires",
-                actionLabel = "CHERCHER",
+                badge = "10 ${s.mpPlayersCount.uppercase()}",
+                metaTag = s.mpLiveBadge,
+                title = s.mpTitle,
+                subtitle = "10 ${s.mpPlayersCount} • ${s.homeTracksLabel}",
+                actionLabel = if (isSearchingMatch) s.searching.uppercase() else s.mpSearchBtn.uppercase(),
                 actionIcon = Icons.Filled.Bolt,
                 accent = NeonEmerald,
                 secondaryAccent = NeonCyan,
-                onAction = { viewModel.startQuickMatchmaking() }
+                onAction = { if (!isSearchingMatch) viewModel.startQuickMatchmaking() }
             ),
             FloatingShowcaseSlide(
                 id = "mp_friends",
                 imageRes = com.example.data.RacerNameGenerator.trackDrawableRes(TrackId.SAKURA_PASS),
-                badge = "SALON PRIVÉ",
-                metaTag = "CODES & INVITATIONS LIVE",
-                title = "DÉFI ENTRE AMIS",
-                subtitle = "Créez votre course privée avec vos amis",
-                actionLabel = "AMIS",
+                badge = s.mpFriendlyRoom.uppercase(),
+                metaTag = s.friends.uppercase(),
+                title = s.friends.uppercase(),
+                subtitle = s.homeNoFriends,
+                actionLabel = s.friends.uppercase(),
                 actionIcon = Icons.Filled.Groups,
                 accent = NitroAmber,
                 secondaryAccent = PlasmaMagenta,
@@ -177,15 +180,15 @@ fun MultiplayerScreen(
             FloatingShowcaseSlide(
                 id = "mp_night",
                 imageRes = com.example.data.RacerNameGenerator.trackDrawableRes(TrackId.SKY_BRIDGE),
-                badge = "VIADUC & NUIT",
-                metaTag = "6 TYPES DE RACCOURCIS",
-                title = "COURSE NOCTURNE",
-                subtitle = "Raccourcis multiples, sauts & tunnels éclairés",
-                actionLabel = "JOUER",
+                badge = s.mpLiveBadge,
+                metaTag = s.homeTracksLabel.uppercase(),
+                title = "APEX BLITZ",
+                subtitle = s.splashSubtitle,
+                actionLabel = s.play.uppercase(),
                 actionIcon = Icons.Filled.PlayArrow,
                 accent = PlasmaMagenta,
                 secondaryAccent = NeonCyan,
-                onAction = { viewModel.startQuickMatchmaking() }
+                onAction = { if (!isSearchingMatch) viewModel.startQuickMatchmaking() }
             )
         )
     }
@@ -204,11 +207,11 @@ fun MultiplayerScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("EN LIGNE", style = MaterialTheme.typography.headlineMedium, color = PlasmaMagenta)
+                Text(s.navOnline.uppercase(), style = MaterialTheme.typography.headlineMedium, color = PlasmaMagenta)
                 Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(NeonEmerald))
                 if (activeRoom == null) {
                     ModeTabPill(
-                        label = "Monde (10J)",
+                        label = s.mpSearch10,
                         icon = Icons.Filled.Public,
                         selected = activeTab == 0,
                         accent = NeonCyan,
@@ -216,7 +219,7 @@ fun MultiplayerScreen(
                         onClick = { activeTab = 0 }
                     )
                     ModeTabPill(
-                        label = if (incomingInvites.isNotEmpty()) "Amis (${incomingInvites.size} inv.)" else "Amis & Amical (${friends.size})",
+                        label = if (incomingInvites.isNotEmpty()) "${s.friends} (${incomingInvites.size})" else "${s.friends} (${friends.size})",
                         icon = Icons.Filled.Groups,
                         selected = activeTab == 1,
                         accent = if (incomingInvites.isNotEmpty()) NeonEmerald else NitroAmber,
@@ -227,14 +230,31 @@ fun MultiplayerScreen(
             }
 
             if (activeRoom == null && activeTab == 0) {
-                NeonActionButton(
-                    text = "Rechercher (10J)",
-                    icon = Icons.Filled.Bolt,
-                    accent = NeonEmerald,
-                    secondaryAccent = NeonCyan,
-                    testTag = "quick_matchmaking_button",
-                    onClick = { viewModel.startQuickMatchmaking() }
-                )
+                if (isSearchingMatch) {
+                    Row(
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(NeonCyan.copy(alpha = 0.16f))
+                            .border(1.dp, NeonCyan.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 14.dp)
+                            .testTag("quick_matchmaking_button"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = NeonCyan, strokeWidth = 2.dp)
+                        Text(s.searching, style = MaterialTheme.typography.labelLarge, color = NeonCyan)
+                    }
+                } else {
+                    NeonActionButton(
+                        text = s.mpSearch10,
+                        icon = Icons.Filled.Bolt,
+                        accent = NeonEmerald,
+                        secondaryAccent = NeonCyan,
+                        testTag = "quick_matchmaking_button",
+                        onClick = { viewModel.startQuickMatchmaking() }
+                    )
+                }
             }
         }
 
@@ -287,19 +307,41 @@ fun MultiplayerScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("COURSE MONDIALE 10J", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
-                                Text("Recherche automatique d'adversaires connectés", style = MaterialTheme.typography.labelSmall, color = NeonEmerald)
+                                Text(s.mpTitle, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                                Text(
+                                    text = if (isSearchingMatch) s.mpSearchingMatch else "10 ${s.mpPlayersCount}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSearchingMatch) NeonCyan else NeonEmerald
+                                )
                             }
                             Spacer(Modifier.width(8.dp))
-                            NeonActionButton(
-                                text = "Rechercher",
-                                icon = Icons.Filled.Bolt,
-                                accent = NeonEmerald,
-                                secondaryAccent = NeonCyan,
-                                testTag = "world_start_search_button",
-                                onClick = { viewModel.startQuickMatchmaking() },
-                                modifier = Modifier.width(156.dp)
-                            )
+                            if (isSearchingMatch) {
+                                Row(
+                                    modifier = Modifier
+                                        .width(156.dp)
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(NeonCyan.copy(alpha = 0.16f))
+                                        .border(1.dp, NeonCyan.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                                        .testTag("world_start_search_button"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), color = NeonCyan, strokeWidth = 2.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(s.searching, style = MaterialTheme.typography.labelLarge, color = NeonCyan)
+                                }
+                            } else {
+                                NeonActionButton(
+                                    text = s.mpSearchBtn,
+                                    icon = Icons.Filled.Bolt,
+                                    accent = NeonEmerald,
+                                    secondaryAccent = NeonCyan,
+                                    testTag = "world_start_search_button",
+                                    onClick = { viewModel.startQuickMatchmaking() },
+                                    modifier = Modifier.width(156.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -311,7 +353,7 @@ fun MultiplayerScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("CLASSEMENT MONDIAL", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                        Text(s.mpLeaderboardTitle.uppercase(), style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                     }
                     LeaderboardSection(leaderboardState, modifier = Modifier.weight(1f))
                 }
@@ -400,6 +442,7 @@ private fun FriendsAndFriendlyTab(
     onNotifyCopied: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val s = LocalAppStrings.current
     val clipboard = LocalClipboardManager.current
     var codeInput by remember { mutableStateOf("") }
     var copiedNotice by remember { mutableStateOf(false) }
@@ -426,8 +469,8 @@ private fun FriendsAndFriendlyTab(
     val codeIsExpired = myCode != null && myCodeExpiresAtMs > 0L && remainingSec <= 0
     val countdownLabel = remember(remainingSec) {
         val m = remainingSec / 60
-        val s = remainingSec % 60
-        "%02d:%02d".format(m, s)
+        val sec = remainingSec % 60
+        "%02d:%02d".format(m, sec)
     }
 
     Row(
@@ -445,11 +488,11 @@ private fun FriendsAndFriendlyTab(
             GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = NeonCyan) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Filled.PersonAdd, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(18.dp))
-                    Text("GÉNÉRER UN CODE AMI", style = MaterialTheme.typography.labelLarge, color = NeonCyan)
+                    Text(s.generateCode.uppercase(), style = MaterialTheme.typography.labelLarge, color = NeonCyan)
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Chaque code est unique et expire automatiquement après 5 minutes.",
+                    com.example.util.ExtraUiStrings.friendCodeExpiryNote(s.langCode),
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSecondary
                 )
@@ -477,7 +520,7 @@ private fun FriendsAndFriendlyTab(
                             )
                             if (myCodeExpiresAtMs > 0L) {
                                 Text(
-                                    text = if (codeIsExpired) "Expiré — générez un nouveau code" else "Valide : $countdownLabel",
+                                    text = if (codeIsExpired) s.codeExpired else "5m • $countdownLabel",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (codeIsExpired) DangerCrimson else NeonEmerald,
                                     fontWeight = FontWeight.Bold
@@ -500,15 +543,15 @@ private fun FriendsAndFriendlyTab(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(Icons.Filled.ContentCopy, contentDescription = "Copier", tint = NitroAmber, modifier = Modifier.size(16.dp))
-                                Text(if (copiedNotice) "Copié !" else "Copier", style = MaterialTheme.typography.labelSmall, color = NitroAmber)
+                                Icon(Icons.Filled.ContentCopy, contentDescription = s.copyCode, tint = NitroAmber, modifier = Modifier.size(16.dp))
+                                Text(if (copiedNotice) "OK" else s.copyCode, style = MaterialTheme.typography.labelSmall, color = NitroAmber)
                             }
                         }
                     }
                     Spacer(Modifier.height(8.dp))
                 }
                 NeonActionButton(
-                    text = if (myCode == null) "Générer un code" else "Nouveau code (5 min)",
+                    text = if (myCode == null) s.generateCode else s.regenerateCode,
                     icon = Icons.Filled.Add,
                     accent = if (codeIsExpired || myCode == null) NeonCyan else NitroAmber,
                     secondaryAccent = NeonEmerald,
@@ -521,13 +564,13 @@ private fun FriendsAndFriendlyTab(
             GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = NitroAmber) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Filled.GroupAdd, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(18.dp))
-                    Text("RECEVOIR UN CODE AMI", style = MaterialTheme.typography.labelLarge, color = NitroAmber)
+                    Text(s.addFriend.uppercase(), style = MaterialTheme.typography.labelLarge, color = NitroAmber)
                 }
                 Spacer(Modifier.height(6.dp))
                 OutlinedTextField(
                     value = codeInput,
                     onValueChange = { codeInput = it.uppercase().filter { ch -> ch.isLetterOrDigit() }.take(12) },
-                    label = { Text("Collez le code reçu") },
+                    label = { Text(s.friendCodeHint) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("redeem_friend_code_input"),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -539,7 +582,7 @@ private fun FriendsAndFriendlyTab(
                 )
                 Spacer(Modifier.height(8.dp))
                 NeonActionButton(
-                    text = "Ajouter cet ami",
+                    text = s.addFriend,
                     icon = Icons.Filled.GroupAdd,
                     accent = NitroAmber,
                     secondaryAccent = NeonEmerald,
@@ -564,16 +607,16 @@ private fun FriendsAndFriendlyTab(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("MES AMIS (${friends.size})", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                Text("${s.friends.uppercase()} (${friends.size})", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                 Text(
-                    "Course privée en ligne",
+                    s.mpFriendlyRoom,
                     style = MaterialTheme.typography.labelSmall,
                     color = NeonEmerald
                 )
             }
 
             if (incomingInvites.isNotEmpty()) {
-                Text("INVITATIONS REÇUES (${incomingInvites.size})", style = MaterialTheme.typography.labelSmall, color = NeonEmerald)
+                Text("${s.homeInvites.uppercase()} (${incomingInvites.size})", style = MaterialTheme.typography.labelSmall, color = NeonEmerald)
                 incomingInvites.forEach { inv ->
                     val invTrack = TrackId.fromRaw(inv.trackId)
                     GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = NeonEmerald, accentGlow = NeonEmerald) {
@@ -589,8 +632,8 @@ private fun FriendsAndFriendlyTab(
                             ) {
                                 Icon(Icons.Filled.MailOutline, contentDescription = null, tint = NeonEmerald, modifier = Modifier.size(22.dp))
                                 Column {
-                                    Text("${inv.fromName} vous invite", style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1)
-                                    Text("${invTrack.label} • ${inv.laps} tours", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                                    Text(inv.fromName, style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1)
+                                    Text("${invTrack.label} • ${inv.laps}${s.careerLapsShort}", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -601,7 +644,7 @@ private fun FriendsAndFriendlyTab(
                                         .background(NeonEmerald.copy(alpha = 0.22f))
                                         .testTag("accept_invite_${inv.id}")
                                 ) {
-                                    Icon(Icons.Filled.Check, contentDescription = "Accepter", tint = NeonEmerald)
+                                    Icon(Icons.Filled.Check, contentDescription = s.homeAccept, tint = NeonEmerald)
                                 }
                                 IconButton(
                                     onClick = { onDeclineInvite(inv) },
@@ -610,7 +653,7 @@ private fun FriendsAndFriendlyTab(
                                         .background(DangerCrimson.copy(alpha = 0.2f))
                                         .testTag("decline_invite_${inv.id}")
                                 ) {
-                                    Icon(Icons.Filled.Close, contentDescription = "Refuser", tint = DangerCrimson)
+                                    Icon(Icons.Filled.Close, contentDescription = s.homeDecline, tint = DangerCrimson)
                                 }
                             }
                         }
@@ -623,8 +666,8 @@ private fun FriendsAndFriendlyTab(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(Icons.Filled.Groups, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(28.dp))
                         Column {
-                            Text("Aucun ami ajouté", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                            Text("Générez un code ou recevez celui d'un ami pour l'inviter en course.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                            Text(s.friends, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                            Text(s.homeNoFriends, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                         }
                     }
                 }
@@ -708,6 +751,7 @@ private fun ActiveRoomStagingView(
     onStart: () -> Unit,
     onLeave: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     val track = TrackId.fromRaw(room.trackId)
     val isFriendly = room.roomName.startsWith("Amical •")
     val showListedSeats = !isFriendly && matchmakingSeats.isNotEmpty()
@@ -732,12 +776,12 @@ private fun ActiveRoomStagingView(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (isFriendly) "PILOTES DANS LE SALON" else "JOUEURS LISTÉS",
+                    text = s.mpWaitingRooms.uppercase(),
                     style = MaterialTheme.typography.labelLarge,
                     color = if (isFriendly) NitroAmber else NeonCyan
                 )
                 Text(
-                    text = if (isFriendly) "$displayedCount pilote${if (displayedCount > 1) "s" else ""}" else "$displayedCount / 10",
+                    text = if (isFriendly) "$displayedCount ${s.mpPlayersCount}" else "$displayedCount / 10",
                     style = MaterialTheme.typography.labelMedium,
                     color = NeonEmerald
                 )
@@ -958,6 +1002,7 @@ private fun ActiveRoomStagingView(
 
 @Composable
 private fun RoomLobbyCard(room: OnlineRoom, onJoin: () -> Unit) {
+    val s = LocalAppStrings.current
     val track = TrackId.fromRaw(room.trackId)
     val full = room.memberUids.size >= room.maxPlayers
     GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = CarbonBorder) {
@@ -968,11 +1013,11 @@ private fun RoomLobbyCard(room: OnlineRoom, onJoin: () -> Unit) {
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(room.roomName, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                Text("${track.label} • ${room.laps} tours • ${room.memberUids.size}/${room.maxPlayers}", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
-                Text("Hôte : ${room.hostName}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                Text("${track.label} • ${room.laps}${s.careerLapsShort} • ${room.memberUids.size}/${room.maxPlayers}", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                Text("${s.mpHostBadge} : ${room.hostName}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
             }
             NeonActionButton(
-                text = if (full) "Complet" else "Rejoindre",
+                text = s.mpJoin,
                 enabled = !full,
                 accent = NeonCyan,
                 secondaryAccent = PlasmaMagenta,
@@ -989,18 +1034,19 @@ private fun LeaderboardSection(
     state: UiState<List<LeaderboardEntry>>,
     modifier: Modifier = Modifier
 ) {
+    val s = LocalAppStrings.current
     when (state) {
         is UiState.Loading -> Box(modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = NitroAmber)
         }
         is UiState.Error -> GlassCard(modifier = modifier.fillMaxWidth(), borderColor = PlasmaMagenta) {
-            Text("Classement indisponible", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+            Text(s.mpLeaderboardTitle, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
             Text(state.message, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
         }
         is UiState.Success -> {
             if (state.data.isEmpty()) {
                 GlassCard(modifier = modifier.fillMaxWidth()) {
-                    Text("Terminez votre première course pour apparaître ici !", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                    Text(s.homeNoLeaderboard, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                 }
             } else {
                 LazyColumn(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1024,12 +1070,12 @@ private fun LeaderboardSection(
                                     Text("#${idx + 1}", style = MaterialTheme.typography.titleLarge, color = rankColor, modifier = Modifier.width(38.dp))
                                     Column {
                                         Text(entry.displayName, style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1)
-                                        Text("${entry.carName} • Niv. ${entry.level} • ${entry.wins}V", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                        Text("${entry.carName} • ${s.levelShort} ${entry.level} • ${entry.wins}W", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                                     }
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text("${entry.fans}", style = MaterialTheme.typography.titleMedium, color = PlasmaMagenta)
-                                    Text("FANS", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                                    Text(s.fans.uppercase(), style = MaterialTheme.typography.labelSmall, color = TextMuted)
                                 }
                             }
                         }

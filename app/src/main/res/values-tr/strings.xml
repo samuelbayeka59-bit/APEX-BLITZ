@@ -1,0 +1,43 @@
+<resources>
+    <string name="app_name">Apex Blitz</string>
+    <string name="tagline">3B Şehir İçi Savaş Yarışı</string>
+    <string name="nexus_firestore_database_id" translatable="false">ai-studio-android-bonjour-714bf7cf-ae8b-4f04-8b18-c6c2c7f79fab</string>
+    <string name="nexus_title">Evrensel Nexus Hesabın</string>
+    <string name="nexus_badge">NEXUS BULUT HESABI • ÇOKLU OYUN</string>
+    <string name="nexus_create_tab">Hesap oluştur</string>
+    <string name="nexus_login_tab">Giriş yap</string>
+    <string name="nexus_create_cta">Nexus Hesabımı Oluştur</string>
+    <string name="nexus_login_cta">Nexus Hesabıyla Giriş</string>
+    <string name="nexus_pseudo_hint">Nexus Adı veya Takma Ad</string>
+    <string name="auth_subtitle">İlerlemeni, araçlarını ve güçlerini tüm cihazlarda saklamak için Google ile giriş yap.</string>
+    <string name="auth_error_generic">Nexus hesabına giriş yapılamadı. Tekrar dene.</string>
+    <string name="nav_home">Ana Sayfa</string>
+    <string name="nav_career">Kariyer</string>
+    <string name="nav_garage">Garaj</string>
+    <string name="nav_multiplayer">Çevrimiçi</string>
+    <string name="quick_race">Hızlı Yarış</string>
+    <string name="leaderboard_title">Sıralama</string>
+    <string name="create_room">Oda kur</string>
+    <string name="join_room">Katıl</string>
+    <string name="start_race">Yarışı başlat</string>
+    <string name="leave_room">Ayrıl</string>
+    <string name="pause">Duraklat</string>
+    <string name="resume">Devam et</string>
+    <string name="restart">Yeniden</string>
+    <string name="exit_race">Çıkış</string>
+    <string name="sign_out">Çıkış yap</string>
+    <string name="cd_car_preview">3B araç önizleme</string>
+    <string name="cd_hero_banner">Apex Blitz savaş yarışı</string>
+    <string name="cd_track_preview">Pist önizleme</string>
+    <string name="cd_back">Geri</string>
+    <string name="cd_sound_toggle">Sesi aç/kapat</string>
+    <string name="cd_music_toggle">Müziği aç/kapat</string>
+    <string name="cd_sfx_toggle">Efektleri aç/kapat</string>
+    <string name="cd_tilt_toggle">Kontrol modunu değiştir</string>
+    <string name="cd_steer_left">Sola dön</string>
+    <string name="cd_steer_right">Sağa dön</string>
+    <string name="cd_drift">Drift ve fren</string>
+    <string name="cd_powerup_slot">Gücü kullan</string>
+    <string name="cd_fire_reverse">Geriye ateş et</string>
+    <string name="cd_swap_powerup">Gücü değiştir</string>
+</resources>

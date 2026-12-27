@@ -70,6 +70,7 @@ import com.example.ui.theme.PlasmaMagenta
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.util.LocalAppStrings
 import com.example.viewmodel.AppScreen
 
 @Composable
@@ -199,11 +200,12 @@ fun ApexBottomNavBar(
     currentScreen: AppScreen,
     onNavigate: (AppScreen) -> Unit
 ) {
+    val s = LocalAppStrings.current
     val items = listOf(
-        Triple(AppScreen.HOME, "Accueil", Pair(Icons.Filled.Home, Icons.Outlined.Home)),
-        Triple(AppScreen.CAREER, "Carrière", Pair(Icons.Filled.EmojiEvents, Icons.Outlined.EmojiEvents)),
-        Triple(AppScreen.GARAGE, "Garage", Pair(Icons.Filled.DirectionsCar, Icons.Outlined.DirectionsCar)),
-        Triple(AppScreen.MULTIPLAYER, "En ligne", Pair(Icons.Filled.Public, Icons.Outlined.Public))
+        Triple(AppScreen.HOME, s.navHome, Pair(Icons.Filled.Home, Icons.Outlined.Home)),
+        Triple(AppScreen.CAREER, s.navCareer, Pair(Icons.Filled.EmojiEvents, Icons.Outlined.EmojiEvents)),
+        Triple(AppScreen.GARAGE, s.navGarage, Pair(Icons.Filled.DirectionsCar, Icons.Outlined.DirectionsCar)),
+        Triple(AppScreen.MULTIPLAYER, s.navOnline, Pair(Icons.Filled.Public, Icons.Outlined.Public))
     )
     Surface(
         color = CarbonSurface.copy(alpha = 0.96f),
@@ -266,11 +268,12 @@ fun ApexLandscapeNavRail(
     onNavigate: (AppScreen) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val s = LocalAppStrings.current
     val items = listOf(
-        Triple(AppScreen.HOME, "Accueil", Pair(Icons.Filled.Home, Icons.Outlined.Home)),
-        Triple(AppScreen.CAREER, "Carrière", Pair(Icons.Filled.EmojiEvents, Icons.Outlined.EmojiEvents)),
-        Triple(AppScreen.GARAGE, "Garage", Pair(Icons.Filled.DirectionsCar, Icons.Outlined.DirectionsCar)),
-        Triple(AppScreen.MULTIPLAYER, "En ligne", Pair(Icons.Filled.Public, Icons.Outlined.Public))
+        Triple(AppScreen.HOME, s.navHome, Pair(Icons.Filled.Home, Icons.Outlined.Home)),
+        Triple(AppScreen.CAREER, s.navCareer, Pair(Icons.Filled.EmojiEvents, Icons.Outlined.EmojiEvents)),
+        Triple(AppScreen.GARAGE, s.navGarage, Pair(Icons.Filled.DirectionsCar, Icons.Outlined.DirectionsCar)),
+        Triple(AppScreen.MULTIPLAYER, s.navOnline, Pair(Icons.Filled.Public, Icons.Outlined.Public))
     )
     Surface(
         color = CarbonSurface.copy(alpha = 0.96f),
@@ -325,11 +328,16 @@ fun powerUpIcon(type: PowerUpType): ImageVector = when (type) {
     PowerUpType.VORTEX_SLAM -> Icons.Filled.Star
     PowerUpType.MAGMA_TRAP -> Icons.Filled.Whatshot
     PowerUpType.HYPER_SURGE -> Icons.Filled.Speed
-    PowerUpType.REPAIR_KIT -> Icons.Filled.Star
-    PowerUpType.AEGIS_SHIELD -> Icons.Filled.Star
+    PowerUpType.REPAIR_KIT -> Icons.Filled.Build
+    PowerUpType.AEGIS_SHIELD -> Icons.Filled.Shield
     PowerUpType.CRYO_PULSE -> Icons.Filled.Bolt
     PowerUpType.RAIL_STRIKE -> Icons.Filled.Bolt
     PowerUpType.SHOCK_MINE -> Icons.Filled.Bolt
+    PowerUpType.GRAVITY_WELL -> Icons.Filled.Star
+    PowerUpType.PHASE_SHIFT -> Icons.Filled.Speed
+    PowerUpType.CRYO_LOCK -> Icons.Filled.Shield
+    PowerUpType.POWER_CUT -> Icons.Filled.Bolt
+    PowerUpType.VOLT_STORM -> Icons.Filled.Bolt
 }
 
 /** Custom illustrated glowing glyph for all 10 Apex Blitz combat power-ups. */
@@ -477,6 +485,65 @@ fun PowerUpGlyphCanvas(
                     )
                 }
                 drawCircle(Color(0xFF00E5FF), radius = w * 0.12f)
+            }
+            PowerUpType.GRAVITY_WELL -> {
+                drawCircle(Color(0xFF1A0836), radius = w * 0.24f)
+                drawCircle(accent, radius = w * 0.44f, style = Stroke(width = w * 0.08f))
+                drawCircle(Color.White, radius = w * 0.31f, style = Stroke(width = w * 0.05f))
+                drawCircle(accent, radius = w * 0.10f)
+            }
+            PowerUpType.PHASE_SHIFT -> {
+                val p = Path().apply {
+                    moveTo(cx, h * 0.08f)
+                    lineTo(w * 0.88f, cy)
+                    lineTo(cx, h * 0.92f)
+                    lineTo(w * 0.12f, cy)
+                    close()
+                }
+                drawPath(p, color = accent.copy(alpha = 0.28f))
+                drawPath(p, color = accent, style = Stroke(width = w * 0.09f))
+                drawCircle(Color.White, radius = w * 0.14f)
+            }
+            PowerUpType.CRYO_LOCK -> {
+                drawRoundRect(
+                    color = accent.copy(alpha = 0.30f),
+                    topLeft = Offset(w * 0.16f, h * 0.16f),
+                    size = Size(w * 0.68f, h * 0.68f),
+                    cornerRadius = CornerRadius(w * 0.14f, w * 0.14f)
+                )
+                drawRoundRect(
+                    color = accent,
+                    topLeft = Offset(w * 0.16f, h * 0.16f),
+                    size = Size(w * 0.68f, h * 0.68f),
+                    cornerRadius = CornerRadius(w * 0.14f, w * 0.14f),
+                    style = Stroke(width = w * 0.08f)
+                )
+                drawLine(Color.White, Offset(w * 0.28f, h * 0.28f), Offset(w * 0.72f, h * 0.72f), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
+                drawLine(Color.White, Offset(w * 0.72f, h * 0.28f), Offset(w * 0.28f, h * 0.72f), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
+            }
+            PowerUpType.POWER_CUT -> {
+                val bolt = Path().apply {
+                    moveTo(w * 0.56f, h * 0.08f)
+                    lineTo(w * 0.24f, h * 0.52f)
+                    lineTo(w * 0.50f, h * 0.52f)
+                    lineTo(w * 0.42f, h * 0.92f)
+                    lineTo(w * 0.76f, h * 0.46f)
+                    lineTo(w * 0.50f, h * 0.46f)
+                    close()
+                }
+                drawPath(bolt, color = accent)
+                drawLine(Color(0xFFFF3358), Offset(w * 0.14f, h * 0.14f), Offset(w * 0.86f, h * 0.86f), strokeWidth = w * 0.10f, cap = StrokeCap.Round)
+            }
+            PowerUpType.VOLT_STORM -> {
+                for (dx in listOf(0.24f, 0.50f, 0.76f)) {
+                    val bolt = Path().apply {
+                        moveTo(w * (dx + 0.06f), h * 0.14f)
+                        lineTo(w * (dx - 0.06f), h * 0.52f)
+                        lineTo(w * (dx + 0.05f), h * 0.52f)
+                        lineTo(w * (dx - 0.05f), h * 0.88f)
+                    }
+                    drawPath(bolt, color = if (dx == 0.50f) Color.White else accent, style = Stroke(width = w * 0.09f, cap = StrokeCap.Round))
+                }
             }
         }
     }

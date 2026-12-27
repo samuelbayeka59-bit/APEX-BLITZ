@@ -65,6 +65,7 @@ class GameRepository(
     private fun friendCodesCol() = gameDoc().collection("friendCodes")
     private fun invitesCol() = gameDoc().collection("friendInvites")
     private fun announcementsCol() = gameDoc().collection("announcements")
+    private fun adSlotsCol() = gameDoc().collection("ad_slots")
     private fun friendsCol(userId: String) = playersCol().document(userId).collection("friends")
 
     private fun requireUserId(): String =
@@ -486,6 +487,8 @@ class GameRepository(
                     "wins" to 0L,
                     "racesPlayed" to 0L,
                     "selectedCarId" to "apex_gtr",
+                    "unlockedPowerUps" to PowerUpType.defaultUnlockedIds,
+                    "powerUpLevels" to emptyMap<String, Long>(),
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -639,61 +642,198 @@ class GameRepository(
         )
     }
 
-    suspend fun buyCar(userId: String, spec: CarSpec, currentCredits: Long): Result<Unit> {
+    suspend fun buyCar(userId: String, spec: CarSpec, @Suppress("UNUSED_PARAMETER") currentCredits: Long = 0L): Result<Long> {
         val path = "games/$gameSlug/players/$userId/cars/${spec.id}"
         return try {
             val uid = requireUserId()
             check(uid == userId)
-            require(currentCredits >= spec.unlockCost) { "Crédits insuffisants." }
-            val newCredits = (currentCredits - spec.unlockCost).coerceAtLeast(0L)
-            val batch = db.batch()
             val playerRef = playersCol().document(uid)
             val carRef = playerRef.collection("cars").document(spec.id)
             val lbRef = leaderboardCol().document(uid)
 
-            batch.set(
-                carRef,
-                mapOf(
-                    "userId" to uid,
-                    "carModelId" to spec.id,
-                    "paintHex" to spec.defaultPaint,
-                    "rimHex" to spec.defaultRim,
-                    "underglowHex" to spec.defaultUnderglow,
-                    "liveryIndex" to 0L,
-                    "engineLevel" to 1L,
-                    "turboLevel" to 1L,
-                    "armorLevel" to 1L,
-                    "handlingLevel" to 1L,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            )
-            batch.update(
-                playerRef,
-                mapOf(
-                    "credits" to newCredits,
-                    "selectedCarId" to spec.id,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            )
-            val lbSnap = lbRef.get().await()
-            if (lbSnap.exists()) {
-                batch.update(
-                    lbRef,
+            val newBalance = db.runTransaction { tx ->
+                val pSnap = tx.get(playerRef)
+                check(pSnap.exists()) { "Profil joueur introuvable." }
+                val serverCredits = (pSnap.getLong("credits") ?: 0L).coerceAtLeast(0L)
+                val existingCar = tx.get(carRef)
+                if (existingCar.exists()) {
+                    tx.update(
+                        playerRef,
+                        mapOf("selectedCarId" to spec.id, "updatedAt" to FieldValue.serverTimestamp())
+                    )
+                    return@runTransaction serverCredits
+                }
+                val cost = spec.unlockCost.toLong()
+                require(serverCredits >= cost) { "Crédits insuffisants." }
+                val updated = (serverCredits - cost).coerceAtLeast(0L)
+                tx.set(
+                    carRef,
                     mapOf(
-                        "carName" to spec.name,
+                        "userId" to uid,
+                        "carModelId" to spec.id,
+                        "paintHex" to spec.defaultPaint,
+                        "rimHex" to spec.defaultRim,
+                        "underglowHex" to spec.defaultUnderglow,
+                        "liveryIndex" to 0L,
+                        "engineLevel" to 1L,
+                        "turboLevel" to 1L,
+                        "armorLevel" to 1L,
+                        "handlingLevel" to 1L,
+                        "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
-            }
-            batch.commit().await()
-            Result.success(Unit)
+                tx.update(
+                    playerRef,
+                    mapOf(
+                        "credits" to updated,
+                        "selectedCarId" to spec.id,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                val lbSnap = tx.get(lbRef)
+                if (lbSnap.exists()) {
+                    tx.update(
+                        lbRef,
+                        mapOf("carName" to spec.name, "updatedAt" to FieldValue.serverTimestamp())
+                    )
+                }
+                updated
+            }.await()
+            Result.success(newBalance)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, path)
             Result.failure(e)
         }
+    }
+
+    /** Authoritative transactional unlock for Legendary power-ups (15k–25k CR). */
+    suspend fun unlockPowerUp(userId: String, type: PowerUpType): Result<Long> {
+        val path = "games/$gameSlug/players/$userId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            val playerRef = playersCol().document(uid)
+            val updatedBalance = db.runTransaction { tx ->
+                val snap = tx.get(playerRef)
+                check(snap.exists()) { "Profil joueur introuvable." }
+                val serverCredits = (snap.getLong("credits") ?: 0L).coerceAtLeast(0L)
+                @Suppress("UNCHECKED_CAST")
+                val rawUnlocked = (snap.get("unlockedPowerUps") as? List<*>)
+                    ?.mapNotNull { it as? String }
+                    ?.toMutableSet()
+                    ?: PowerUpType.defaultUnlockedIds.toMutableSet()
+                rawUnlocked.addAll(PowerUpType.defaultUnlockedIds)
+                if (type.name in rawUnlocked) return@runTransaction serverCredits
+
+                val cost = type.unlockCost.toLong()
+                require(serverCredits >= cost) { "Crédits insuffisants." }
+                rawUnlocked.add(type.name)
+                @Suppress("UNCHECKED_CAST")
+                val levels = ((snap.get("powerUpLevels") as? Map<*, *>)
+                    ?.entries
+                    ?.mapNotNull { (k, v) ->
+                        val ks = k as? String ?: return@mapNotNull null
+                        val vl = (v as? Number)?.toLong() ?: 1L
+                        ks to vl.coerceIn(1L, type.maxLevel.toLong())
+                    }
+                    ?.toMap() ?: emptyMap()).toMutableMap()
+                levels.putIfAbsent(type.name, 1L)
+                val newCredits = (serverCredits - cost).coerceAtLeast(0L)
+                tx.update(
+                    playerRef,
+                    mapOf(
+                        "credits" to newCredits,
+                        "unlockedPowerUps" to rawUnlocked.take(15),
+                        "powerUpLevels" to levels,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                newCredits
+            }.await()
+            Result.success(updatedBalance)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    /** Authoritative transactional upgrade (levels 1 → 5) for any unlocked power-up. */
+    suspend fun upgradePowerUp(userId: String, type: PowerUpType): Result<Pair<Int, Long>> {
+        val path = "games/$gameSlug/players/$userId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            val playerRef = playersCol().document(uid)
+            val res = db.runTransaction { tx ->
+                val snap = tx.get(playerRef)
+                check(snap.exists()) { "Profil joueur introuvable." }
+                @Suppress("UNCHECKED_CAST")
+                val unlocked = ((snap.get("unlockedPowerUps") as? List<*>)
+                    ?.mapNotNull { it as? String }?.toSet() ?: emptySet()) + PowerUpType.defaultUnlockedIds
+                require(type.tier == PowerUpTier.BASE || type.name in unlocked) {
+                    "Pouvoir verrouillé."
+                }
+                @Suppress("UNCHECKED_CAST")
+                val levels = ((snap.get("powerUpLevels") as? Map<*, *>)
+                    ?.entries
+                    ?.mapNotNull { (k, v) ->
+                        val ks = k as? String ?: return@mapNotNull null
+                        val vl = (v as? Number)?.toLong() ?: 1L
+                        ks to vl.coerceIn(1L, type.maxLevel.toLong())
+                    }
+                    ?.toMap() ?: emptyMap()).toMutableMap()
+                val curLevel = (levels[type.name] ?: 1L).toInt().coerceIn(1, type.maxLevel)
+                require(curLevel < type.maxLevel) { "Niveau maximum atteint." }
+                val cost = type.upgradeCostFrom(curLevel).toLong()
+                val serverCredits = (snap.getLong("credits") ?: 0L).coerceAtLeast(0L)
+                require(serverCredits >= cost) { "Crédits insuffisants." }
+
+                val newLevel = curLevel + 1
+                val newCredits = (serverCredits - cost).coerceAtLeast(0L)
+                levels[type.name] = newLevel.toLong()
+                tx.update(
+                    playerRef,
+                    mapOf(
+                        "credits" to newCredits,
+                        "powerUpLevels" to levels,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                Pair(newLevel, newCredits)
+            }.await()
+            Result.success(res)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    /** Streams dynamic billboard/TV/stadium ad slots from `/games/apex_blitz/ad_slots`. */
+    fun observeAdSlots(@Suppress("UNUSED_PARAMETER") userId: String): Flow<Map<String, AdSlot>> = flow {
+        val path = "games/$gameSlug/ad_slots"
+        emitAll(
+            adSlotsCol()
+                .snapshots()
+                .map { snap ->
+                    snap.documents.mapNotNull { doc ->
+                        val obj = doc.toObject(AdSlot::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                            ?: return@mapNotNull null
+                        val key = obj.slotId.ifBlank { doc.id }
+                        key to obj.copy(id = doc.id, slotId = key)
+                    }.toMap()
+                }
+                .catch { error ->
+                    android.util.Log.w("AdSlots", "Lecture ad_slots ignorée ($path): ${error.message}")
+                    emit(emptyMap())
+                }
+        )
     }
 
     suspend fun selectCar(userId: String, spec: CarSpec): Result<Unit> {
@@ -820,127 +960,163 @@ class GameRepository(
         return try {
             val uid = requireUserId()
             check(uid == userId)
-            val newCredits = (profile.credits + outcome.creditsEarned).coerceAtMost(100_000_000L)
-            val newFans = (profile.fans + outcome.fansEarned).coerceAtMost(100_000_000L)
-            val newXp = (profile.xp + outcome.xpEarned).coerceAtMost(100_000_000L)
-            val newLevel = GameCatalog.levelFromXp(newXp)
-            val newWins = profile.wins + if (outcome.position == 1) 1L else 0L
-            val newRaces = profile.racesPlayed + 1L
+            val safeCreditsDelta = outcome.creditsEarned.coerceIn(0, 8000).toLong()
+            val safeFansDelta = outcome.fansEarned.coerceIn(0, 5000).toLong()
+            val safeXpDelta = outcome.xpEarned.coerceIn(0, 3000).toLong()
+            val wonDelta = if (outcome.position == 1) 1L else 0L
+            val claimId = "claim_${System.currentTimeMillis()}_${outcome.config.trackId.name.take(8)}"
 
-            val batch = db.batch()
             val playerRef = playersCol().document(uid)
             val lbRef = leaderboardCol().document(uid)
-            val playerSnap = playerRef.get().await()
-            val lbSnap = lbRef.get().await()
-            if (playerSnap.exists()) {
-                batch.update(
-                    playerRef,
-                    mapOf(
-                        "credits" to newCredits,
-                        "fans" to newFans,
-                        "xp" to newXp,
-                        "level" to newLevel,
-                        "wins" to newWins,
-                        "racesPlayed" to newRaces,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-            } else {
-                val safeName = sanitizeName(profile.displayName)
-                val nexusId = profile.nexusId.takeIf { Regex("^NX-[A-Za-z0-9]+$").matches(it) } ?: generateTaggedId("NX", uid)
-                val gamePlayerId = profile.gamePlayerId.takeIf { Regex("^AB-[A-Za-z0-9]+$").matches(it) } ?: generateTaggedId("AB", uid)
-                batch.set(
-                    playerRef,
-                    mapOf(
-                        "userId" to uid,
-                        "nexusId" to nexusId,
-                        "gamePlayerId" to gamePlayerId,
-                        "displayName" to safeName,
-                        "credits" to newCredits,
-                        "fans" to newFans,
-                        "xp" to newXp,
-                        "level" to newLevel,
-                        "wins" to newWins,
-                        "racesPlayed" to newRaces,
-                        "selectedCarId" to profile.selectedCarId.ifBlank { "apex_gtr" },
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-            }
-            if (lbSnap.exists()) {
-                batch.update(
-                    lbRef,
-                    mapOf(
-                        "displayName" to sanitizeName(profile.displayName),
-                        "fans" to newFans,
-                        "wins" to newWins,
-                        "level" to newLevel,
-                        "carName" to outcome.config.carSpec.name,
-                        "visibility" to "public",
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-            } else {
-                batch.set(
-                    lbRef,
-                    mapOf(
-                        "userId" to uid,
-                        "displayName" to sanitizeName(profile.displayName),
-                        "fans" to newFans,
-                        "wins" to newWins,
-                        "level" to newLevel,
-                        "carName" to outcome.config.carSpec.name,
-                        "visibility" to "public",
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-            }
-
+            val claimRef = playerRef.collection("raceClaims").document(claimId)
             val eventDef = outcome.config.eventDef
-            if (eventDef != null && !outcome.forfeitedOffline) {
-                val resRef = playerRef.collection("careerResults").document(eventDef.id)
-                val existing = resRef.get().await()
-                val starsEarned = eventDef.evaluateStars(outcome).coerceIn(0L, 3L)
-                // Firestore rules require stars >= 1 on careerResults — skip writing when mustFinishFirst failed!
-                if (starsEarned >= 1L) {
-                    val safeTime = outcome.raceTimeMs.coerceIn(1000L, 3_600_000L)
-                    val safePos = outcome.position.coerceIn(1, 30).toLong()
-                    if (!existing.exists()) {
-                        batch.set(
-                            resRef,
-                            mapOf(
-                                "userId" to uid,
-                                "eventId" to eventDef.id,
-                                "bestPosition" to safePos,
-                                "bestTimeMs" to safeTime,
-                                "stars" to starsEarned,
-                                "createdAt" to FieldValue.serverTimestamp(),
-                                "updatedAt" to FieldValue.serverTimestamp()
-                            ),
-                            SetOptions.merge()
+            val resRef = if (eventDef != null && !outcome.forfeitedOffline) {
+                playerRef.collection("careerResults").document(eventDef.id)
+            } else null
+
+            db.runTransaction { tx ->
+                val playerSnap = tx.get(playerRef)
+                val lbSnap = tx.get(lbRef)
+                val existingRes = if (resRef != null) tx.get(resRef) else null
+
+                val serverCredits = (playerSnap.getLong("credits") ?: 0L).coerceAtLeast(0L)
+                val serverFans = (playerSnap.getLong("fans") ?: 0L).coerceAtLeast(0L)
+                val serverXp = (playerSnap.getLong("xp") ?: 0L).coerceAtLeast(0L)
+                val serverWins = (playerSnap.getLong("wins") ?: 0L).coerceAtLeast(0L)
+                val serverRaces = (playerSnap.getLong("racesPlayed") ?: 0L).coerceAtLeast(0L)
+                val serverName = sanitizeName(playerSnap.getString("displayName") ?: profile.displayName)
+
+                val newCredits = (serverCredits + safeCreditsDelta).coerceAtMost(100_000_000L)
+                val newFans = (serverFans + safeFansDelta).coerceAtMost(100_000_000L)
+                val newXp = (serverXp + safeXpDelta).coerceAtMost(100_000_000L)
+                val newLevel = GameCatalog.levelFromXp(newXp)
+                val newWins = serverWins + wonDelta
+                val newRaces = serverRaces + 1L
+
+                if (playerSnap.exists()) {
+                    tx.update(
+                        playerRef,
+                        mapOf(
+                            "credits" to newCredits,
+                            "fans" to newFans,
+                            "xp" to newXp,
+                            "level" to newLevel,
+                            "wins" to newWins,
+                            "racesPlayed" to newRaces,
+                            "lastRewardAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
                         )
-                    } else {
-                        val prevPos = existing.getLong("bestPosition") ?: 30L
-                        val prevTime = existing.getLong("bestTimeMs") ?: safeTime
-                        val prevStars = existing.getLong("stars") ?: 1L
-                        batch.set(
-                            resRef,
-                            mapOf(
-                                "userId" to uid,
-                                "eventId" to eventDef.id,
-                                "bestPosition" to minOf(prevPos, safePos),
-                                "bestTimeMs" to minOf(prevTime, safeTime),
-                                "stars" to maxOf(prevStars, starsEarned),
-                                "updatedAt" to FieldValue.serverTimestamp()
-                            ),
-                            SetOptions.merge()
+                    )
+                } else {
+                    val nexusId = profile.nexusId.takeIf { Regex("^NX-[A-Za-z0-9]+$").matches(it) } ?: generateTaggedId("NX", uid)
+                    val gamePlayerId = profile.gamePlayerId.takeIf { Regex("^AB-[A-Za-z0-9]+$").matches(it) } ?: generateTaggedId("AB", uid)
+                    tx.set(
+                        playerRef,
+                        mapOf(
+                            "userId" to uid,
+                            "nexusId" to nexusId,
+                            "gamePlayerId" to gamePlayerId,
+                            "displayName" to serverName,
+                            "credits" to newCredits,
+                            "fans" to newFans,
+                            "xp" to newXp,
+                            "level" to newLevel,
+                            "wins" to newWins,
+                            "racesPlayed" to newRaces,
+                            "selectedCarId" to profile.selectedCarId.ifBlank { "apex_gtr" },
+                            "unlockedPowerUps" to PowerUpType.defaultUnlockedIds,
+                            "powerUpLevels" to emptyMap<String, Long>(),
+                            "lastRewardAt" to FieldValue.serverTimestamp(),
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
                         )
+                    )
+                }
+
+                // Immutable anti-cheat reward claim receipt
+                tx.set(
+                    claimRef,
+                    mapOf(
+                        "userId" to uid,
+                        "trackId" to outcome.config.trackId.name,
+                        "position" to outcome.position.coerceIn(1, 30).toLong(),
+                        "creditsAwarded" to safeCreditsDelta,
+                        "fansAwarded" to safeFansDelta,
+                        "xpAwarded" to safeXpDelta,
+                        "raceTimeMs" to outcome.raceTimeMs.coerceIn(1000L, 3_600_000L),
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+
+                if (lbSnap.exists()) {
+                    tx.update(
+                        lbRef,
+                        mapOf(
+                            "displayName" to serverName,
+                            "fans" to newFans,
+                            "wins" to newWins,
+                            "level" to newLevel,
+                            "carName" to outcome.config.carSpec.name,
+                            "visibility" to "public",
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                } else {
+                    tx.set(
+                        lbRef,
+                        mapOf(
+                            "userId" to uid,
+                            "displayName" to serverName,
+                            "fans" to newFans,
+                            "wins" to newWins,
+                            "level" to newLevel,
+                            "carName" to outcome.config.carSpec.name,
+                            "visibility" to "public",
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+
+                if (eventDef != null && resRef != null && existingRes != null) {
+                    val starsEarned = eventDef.evaluateStars(outcome).coerceIn(0L, 3L)
+                    if (starsEarned >= 1L) {
+                        val safeTime = outcome.raceTimeMs.coerceIn(1000L, 3_600_000L)
+                        val safePos = outcome.position.coerceIn(1, 30).toLong()
+                        if (!existingRes.exists()) {
+                            tx.set(
+                                resRef,
+                                mapOf(
+                                    "userId" to uid,
+                                    "eventId" to eventDef.id,
+                                    "bestPosition" to safePos,
+                                    "bestTimeMs" to safeTime,
+                                    "stars" to starsEarned,
+                                    "createdAt" to FieldValue.serverTimestamp(),
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                ),
+                                SetOptions.merge()
+                            )
+                        } else {
+                            val prevPos = existingRes.getLong("bestPosition") ?: 30L
+                            val prevTime = existingRes.getLong("bestTimeMs") ?: safeTime
+                            val prevStars = existingRes.getLong("stars") ?: 1L
+                            tx.set(
+                                resRef,
+                                mapOf(
+                                    "userId" to uid,
+                                    "eventId" to eventDef.id,
+                                    "bestPosition" to minOf(prevPos, safePos),
+                                    "bestTimeMs" to minOf(prevTime, safeTime),
+                                    "stars" to maxOf(prevStars, starsEarned),
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                ),
+                                SetOptions.merge()
+                            )
+                        }
                     }
                 }
-            }
-            batch.commit().await()
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1304,19 +1480,26 @@ class GameRepository(
         return try {
             val uid = requireUserId()
             check(uid == userId)
-            val waitingSnap = roomsCol()
-                .whereEqualTo("status", "waiting")
-                .limit(25)
-                .get()
-                .await()
-            val waitingRooms = waitingSnap.toObjects(
-                OnlineRoom::class.java,
-                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-            ).filter {
-                !it.roomName.startsWith("Amical •") &&
-                    it.memberUids.size < it.maxPlayers.toInt().coerceAtMost(10) &&
-                    uid !in it.memberUids
-            }.sortedByDescending { it.memberUids.size }
+            val waitingRooms = try {
+                val waitingSnap = roomsCol()
+                    .whereEqualTo("status", "waiting")
+                    .limit(25)
+                    .get()
+                    .await()
+                waitingSnap.toObjects(
+                    OnlineRoom::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                ).filter {
+                    !it.roomName.startsWith("Amical •") &&
+                        it.memberUids.size < it.maxPlayers.toInt().coerceAtMost(10) &&
+                        uid !in it.memberUids
+                }.sortedByDescending { it.memberUids.size }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("Matchmaking", "Recherche waiting rooms échouée, création d'un salon: ${e.message}")
+                emptyList()
+            }
 
             val candidate = waitingRooms.firstOrNull { it.roomName.startsWith("Match 10J") }
                 ?: waitingRooms.firstOrNull()
@@ -1326,10 +1509,11 @@ class GameRepository(
                 if (joinRes.isSuccess) return Result.success(candidate.id)
             }
 
+            val safeRoomName = "Match 10J • ${preferredTrack.label}".take(40)
             createOnlineRoom(
                 userId = userId,
                 hostName = displayName,
-                roomName = "Match 10J • ${preferredTrack.label.take(20)}",
+                roomName = safeRoomName,
                 trackId = preferredTrack,
                 laps = 2,
                 maxPlayers = 10,

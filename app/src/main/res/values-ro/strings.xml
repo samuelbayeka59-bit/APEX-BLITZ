@@ -1,0 +1,43 @@
+<resources>
+    <string name="app_name">Apex Blitz</string>
+    <string name="tagline">Curse urbane de luptă 3D</string>
+    <string name="nexus_firestore_database_id" translatable="false">ai-studio-android-bonjour-714bf7cf-ae8b-4f04-8b18-c6c2c7f79fab</string>
+    <string name="nexus_title">Contul tău Universal Nexus</string>
+    <string name="nexus_badge">CONT NEXUS CLOUD • MULTI-JOC</string>
+    <string name="nexus_create_tab">Creează cont</string>
+    <string name="nexus_login_tab">Autentificare</string>
+    <string name="nexus_create_cta">Creează Contul Nexus</string>
+    <string name="nexus_login_cta">Intră cu Contul Nexus</string>
+    <string name="nexus_pseudo_hint">Nume sau Poreclă Nexus</string>
+    <string name="auth_subtitle">Conectează-te cu Google pentru a salva progresul, mașinile și puterile pe orice dispozitiv.</string>
+    <string name="auth_error_generic">Autentificarea Nexus a eșuat. Reîncearcă.</string>
+    <string name="nav_home">Acasă</string>
+    <string name="nav_career">Carieră</string>
+    <string name="nav_garage">Garaj</string>
+    <string name="nav_multiplayer">Online</string>
+    <string name="quick_race">Cursă rapidă</string>
+    <string name="leaderboard_title">Clasament</string>
+    <string name="create_room">Creează cameră</string>
+    <string name="join_room">Alătură-te</string>
+    <string name="start_race">Pornește cursa</string>
+    <string name="leave_room">Părăsește</string>
+    <string name="pause">Pauză</string>
+    <string name="resume">Continuă</string>
+    <string name="restart">Reia</string>
+    <string name="exit_race">Ieși</string>
+    <string name="sign_out">Deconectare</string>
+    <string name="cd_car_preview">Previzualizare mașină 3D</string>
+    <string name="cd_hero_banner">Curse urbane Apex Blitz</string>
+    <string name="cd_track_preview">Previzualizare traseu</string>
+    <string name="cd_back">Înapoi</string>
+    <string name="cd_sound_toggle">Comută sunetul</string>
+    <string name="cd_music_toggle">Comută muzica</string>
+    <string name="cd_sfx_toggle">Comută efectele</string>
+    <string name="cd_tilt_toggle">Schimbă modul de control</string>
+    <string name="cd_steer_left">Virează stânga</string>
+    <string name="cd_steer_right">Virează dreapta</string>
+    <string name="cd_drift">Drift și frână</string>
+    <string name="cd_powerup_slot">Folosește puterea</string>
+    <string name="cd_fire_reverse">Trage în spate</string>
+    <string name="cd_swap_powerup">Schimbă puterea</string>
+</resources>

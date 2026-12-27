@@ -47,23 +47,63 @@ enum class TrackId(
     }
 }
 
+enum class PowerUpTier {
+    BASE,
+    LEGENDARY
+}
+
 enum class PowerUpType(
     val label: String,
     val shortLabel: String,
     val hexColor: Long,
     val maxCharges: Int,
-    val canFireRear: Boolean
+    val canFireRear: Boolean,
+    val tier: PowerUpTier,
+    val unlockCost: Int,
+    val baseCapacity: Float,
+    val stepGain: Float,
+    val upgradeBaseCost: Int,
+    val maxLevel: Int = 5
 ) {
-    ARC_VOLT("Arc Électrique", "ARC", 0xFF00E5FF, 2, true),
-    PLASMA_LANCE("Plasma", "PLS", 0xFFFF2D55, 1, true),
-    VORTEX_SLAM("Onde de Choc", "OND", 0xFFB366FF, 1, false),
-    MAGMA_TRAP("Piège Feu", "FEU", 0xFFFF6D00, 1, true),
-    HYPER_SURGE("Surcharge", "SRG", 0xFFFFEA00, 1, false),
-    REPAIR_KIT("Réparation", "REP", 0xFF00E676, 1, false),
-    AEGIS_SHIELD("Bouclier Élec", "BCL", 0xFF38BDF8, 1, false),
-    CRYO_PULSE("Impulsion Cryo", "CRY", 0xFF67E8F9, 1, true),
-    RAIL_STRIKE("Tir Rail", "RAL", 0xFFFFAB00, 2, false),
-    SHOCK_MINE("Mine IEM", "IEM", 0xFFE879F9, 1, true)
+    // 5 BASE powers (free on track, max lvl 5 capacity <= 59f — strictly below every lvl 1 Legendary >= 64f!)
+    REPAIR_KIT("Réparation", "REP", 0xFF00E676, 1, false, PowerUpTier.BASE, 0, 40f, 4f, 600),
+    ARC_VOLT("Arc Électrique", "ARC", 0xFF00E5FF, 2, true, PowerUpTier.BASE, 0, 41f, 4f, 600),
+    MAGMA_TRAP("Piège Feu", "FEU", 0xFFFF6D00, 1, true, PowerUpTier.BASE, 0, 42f, 4f, 650),
+    AEGIS_SHIELD("Bouclier Élec", "BCL", 0xFF38BDF8, 1, false, PowerUpTier.BASE, 0, 43f, 4f, 650),
+    HYPER_SURGE("Surcharge", "SRG", 0xFFFFEA00, 1, false, PowerUpTier.BASE, 0, 44f, 3.5f, 700),
+
+    // 5 existing powers promoted to LEGENDARY (15,000 - 19,500 CR = ~15+ well-won races)
+    PLASMA_LANCE("Plasma", "PLS", 0xFFFF2D55, 1, true, PowerUpTier.LEGENDARY, 15000, 64f, 6f, 1600),
+    SHOCK_MINE("Mine IEM", "IEM", 0xFFE879F9, 1, true, PowerUpTier.LEGENDARY, 16000, 65f, 6f, 1650),
+    VORTEX_SLAM("Onde de Choc", "OND", 0xFFB366FF, 1, false, PowerUpTier.LEGENDARY, 16500, 66f, 6.5f, 1750),
+    CRYO_PULSE("Impulsion Cryo", "CRY", 0xFF67E8F9, 1, true, PowerUpTier.LEGENDARY, 17500, 68f, 6.5f, 1850),
+    RAIL_STRIKE("Tir Rail", "RAL", 0xFFFFAB00, 2, false, PowerUpTier.LEGENDARY, 19500, 72f, 7f, 2100),
+
+    // 5 NEW LEGENDARY powers requested (18,500 - 25,000 CR)
+    GRAVITY_WELL("Ancre Gravité", "GRV", 0xFF818CF8, 1, true, PowerUpTier.LEGENDARY, 18500, 70f, 6.5f, 2000),
+    PHASE_SHIFT("Spectre Phase", "PHS", 0xFF2DD4BF, 1, false, PowerUpTier.LEGENDARY, 21000, 74f, 6.5f, 2200),
+    CRYO_LOCK("Gel Cryo 3s", "GEL", 0xFF38BDF8, 1, true, PowerUpTier.LEGENDARY, 22000, 76f, 6f, 2400),
+    POWER_CUT("Coupure Élec 5s", "ELC", 0xFFF43F5E, 1, true, PowerUpTier.LEGENDARY, 24000, 78f, 5.5f, 2500),
+    VOLT_STORM("Tempête Volt", "VLT", 0xFFFACC15, 1, false, PowerUpTier.LEGENDARY, 25000, 80f, 5f, 2600);
+
+    val isBase: Boolean get() = tier == PowerUpTier.BASE
+    val isLegendary: Boolean get() = tier == PowerUpTier.LEGENDARY
+
+    fun capacityAtLevel(level: Int): Float {
+        val lvl = level.coerceIn(1, maxLevel)
+        return baseCapacity + (lvl - 1) * stepGain
+    }
+
+    fun upgradeCostFrom(currentLevel: Int): Int {
+        if (currentLevel >= maxLevel) return 0
+        return upgradeBaseCost * currentLevel.coerceIn(1, maxLevel - 1)
+    }
+
+    companion object {
+        val basePowers: List<PowerUpType> by lazy { entries.filter { it.isBase } }
+        val legendaryPowers: List<PowerUpType> by lazy { entries.filter { it.isLegendary } }
+        val defaultUnlockedIds: List<String> by lazy { basePowers.map { it.name } }
+    }
 }
 
 enum class EventType(val label: String) {
@@ -219,9 +259,45 @@ data class PlayerProfile(
     val wins: Long = 0L,
     val racesPlayed: Long = 0L,
     val selectedCarId: String = "apex_gtr",
+    val unlockedPowerUps: List<String> = PowerUpType.defaultUnlockedIds,
+    val powerUpLevels: Map<String, Long> = emptyMap(),
+    @ServerTimestamp val lastRewardAt: Timestamp? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
-)
+) {
+    fun isPowerUpUnlocked(type: PowerUpType): Boolean =
+        type.isBase || unlockedPowerUps.contains(type.name)
+
+    fun powerUpLevel(type: PowerUpType): Int =
+        (powerUpLevels[type.name] ?: 1L).toInt().coerceIn(1, type.maxLevel)
+
+    fun unlockedPowerUpTypes(): List<PowerUpType> =
+        PowerUpType.entries.filter { isPowerUpUnlocked(it) }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class AdSlot(
+    @DocumentId val id: String = "",
+    val slotId: String = "",
+    val placement: String = "roadside", // roadside | overhead_center | stadium_edge
+    val trackScope: String = "ALL", // ALL or TrackId.name
+    val slotIndex: Long = 0L,
+    val active: Boolean = false,
+    val isPermanentOwnApp: Boolean = false,
+    val sponsorName: String = "",
+    val sponsorId: String = "",
+    val imageUrl: String = "",
+    val expiresAtEpochMs: Long? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun isCurrentlyActive(nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (!active) return false
+        if (isPermanentOwnApp) return true
+        if (expiresAtEpochMs != null && expiresAtEpochMs <= nowMs) return false
+        return imageUrl.trim().startsWith("https://", ignoreCase = true)
+    }
+}
 
 @Keep
 @IgnoreExtraProperties
@@ -417,7 +493,9 @@ data class RaceConfig(
     val weatherOverride: TimeOfDayWeather = TimeOfDayWeather.AUTO,
     val preAssignedRivals: List<MatchmakingSeat> = emptyList(),
     val requiresInternet: Boolean = false,
-    val raceSessionId: Long = 0L
+    val raceSessionId: Long = 0L,
+    val unlockedPowerUps: Set<PowerUpType> = PowerUpType.basePowers.toSet(),
+    val powerUpLevels: Map<PowerUpType, Int> = emptyMap()
 )
 
 data class RaceOutcome(

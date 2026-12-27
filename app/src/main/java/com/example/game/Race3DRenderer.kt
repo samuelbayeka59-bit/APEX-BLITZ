@@ -14,6 +14,8 @@ import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import android.opengl.Matrix
 import com.example.R
+import com.example.data.AdSlot
+import com.example.data.AdSlotCatalog
 import com.example.data.GameCatalog
 import com.example.data.OwnedCar
 import com.example.data.PowerUpType
@@ -34,7 +36,8 @@ class Race3DRenderer(
     private val engine: RaceEngine?,
     private val track: TrackGeometry?,
     private val turntableCar: (() -> OwnedCar)? = null,
-    private val context: Context? = null
+    private val context: Context? = null,
+    private val adSlotsProvider: () -> Map<String, AdSlot> = { emptyMap() }
 ) : GLSurfaceView.Renderer {
 
     companion object {
@@ -76,6 +79,8 @@ class Race3DRenderer(
     private var nfgStudioTexId = 0
     private var atelierOverheadTexId = 0
     private var plateTexId = 0
+    private var blackTexId = 0
+    private val remoteAdTexCache = HashMap<String, Int>()
     private val billboardProps by lazy { track?.scenery?.filter { it.kind == 10 } ?: emptyList() }
     private val overheadTvProps by lazy { track?.scenery?.filter { it.kind == 30 } ?: emptyList() }
     private val stadiumBoardProps by lazy { track?.scenery?.filter { it.kind == 31 } ?: emptyList() }
@@ -226,6 +231,7 @@ class Race3DRenderer(
         )
         atelierOverheadTexId = createAtelierOverheadTvTexture()
         plateTexId = createLicensePlateTexture()
+        blackTexId = createSolidBlackTexture()
 
         // Prebuild all 10 distinct 3D power-up emblem meshes!
         PowerUpType.entries.forEach { t -> powerUpMeshes[t] = MeshBuilder.buildPowerUpMesh(t) }
@@ -1335,17 +1341,48 @@ class Race3DRenderer(
             }
         }
 
-        val textures = intArrayOf(nfgApexTexId, nfgAtelierTexId, nfgStudioTexId)
+        val remoteSlots = adSlotsProvider()
+        val activeTrackId = track?.trackId ?: TrackId.NEON_BAY
+        val nowMs = System.currentTimeMillis()
 
-        // Lower & larger roadside brand billboards rotating across APEX BLITZ / ATELIER DES MERVEILLES / NFG STUDIO
-        if (hasBillboards) {
+        fun resolveAdTexture(placement: String, idx: Int): Pair<Int, Float> {
+            val slot = AdSlotCatalog.resolveSlot(remoteSlots, activeTrackId, placement, idx, nowMs)
+                ?: return Pair(blackTexId, 0.0f) // Empty or expired -> PURE BLACK SCREEN!
+            if (slot.isPermanentOwnApp) {
+                val ownTid = when (slot.sponsorId) {
+                    AdSlotCatalog.OWN_APP_APEX -> nfgApexTexId
+                    AdSlotCatalog.OWN_APP_ATELIER -> if (placement == AdSlotCatalog.PLACEMENT_OVERHEAD_CENTER) atelierOverheadTexId else nfgAtelierTexId
+                    AdSlotCatalog.OWN_APP_NFG -> nfgStudioTexId
+                    else -> nfgApexTexId
+                }
+                return if (ownTid != 0) Pair(ownTid, 1.24f) else Pair(blackTexId, 0.0f)
+            }
+            val url = slot.imageUrl.trim()
+            if (url.startsWith("https://")) {
+                val existing = remoteAdTexCache[url]
+                if (existing != null && existing != 0) return Pair(existing, 1.22f)
+                val bmp = AdTextureCache.getOrRequestBitmap(url)
+                if (bmp != null && !bmp.isRecycled) {
+                    val uploaded = uploadBitmapTexture(bmp)
+                    if (uploaded != 0) {
+                        remoteAdTexCache[url] = uploaded
+                        return Pair(uploaded, 1.22f)
+                    }
+                }
+            }
+            // Active sponsor image still loading or missing -> pure black (no stale fallback!)
+            return Pair(blackTexId, 0.0f)
+        }
+
+        // Lower & larger roadside billboards (connected to Firebase ad_slots!)
+        if (billboardProps.isNotEmpty() && blackTexId != 0) {
             GLES20.glUniform1f(tAlpha, 1.0f)
-            GLES20.glUniform1f(tGlow, 1.24f)
             for ((idx, prop) in billboardProps.withIndex()) {
                 if ((prop.pos - camPos).length() > 340f) continue
-                val tid = textures[idx % textures.size]
+                val (tid, glow) = resolveAdTexture(AdSlotCatalog.PLACEMENT_ROADSIDE, idx)
                 if (tid == 0) continue
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tid)
+                GLES20.glUniform1f(tGlow, glow)
                 val yawDeg = Math.toDegrees(prop.yaw.toDouble()).toFloat()
                 val cy = prop.pos.y + prop.height * 0.56f
                 val faceOff = prop.depth * 0.5f + 0.14f
@@ -1363,14 +1400,16 @@ class Race3DRenderer(
             }
         }
 
-        // Giant overhead TV screens showing Atelier des Merveilles logo BIG with left title
-        if (hasOverhead) {
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, atelierOverheadTexId)
+        // Giant overhead TV screens (connected to Firebase ad_slots!)
+        if (overheadTvProps.isNotEmpty() && blackTexId != 0) {
             GLES20.glUniform1f(tAlpha, 1.0f)
-            val pulseGlow = 1.22f + 0.10f * sin(timeSec * 3.2f)
-            GLES20.glUniform1f(tGlow, pulseGlow)
-            for (prop in overheadTvProps) {
+            for ((idx, prop) in overheadTvProps.withIndex()) {
                 if ((prop.pos - camPos).length() > 380f) continue
+                val (tid, baseGlow) = resolveAdTexture(AdSlotCatalog.PLACEMENT_OVERHEAD_CENTER, idx)
+                if (tid == 0) continue
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tid)
+                val pulseGlow = if (baseGlow > 0f) baseGlow + 0.10f * sin(timeSec * 3.2f) else 0.0f
+                GLES20.glUniform1f(tGlow, pulseGlow)
                 val yawDeg = Math.toDegrees(prop.yaw.toDouble()).toFloat()
                 val cy = prop.pos.y + prop.height * 0.82f
                 val faceOff = prop.depth * 0.5f + 0.16f
@@ -1388,16 +1427,15 @@ class Race3DRenderer(
             }
         }
 
-        // Football-stadium-style animated perimeter LED boards cycling live across Apex Blitz / Atelier / NFG!
-        if (hasStadium) {
+        // Stadium perimeter LED boards (connected to Firebase ad_slots!)
+        if (stadiumBoardProps.isNotEmpty() && blackTexId != 0) {
             GLES20.glUniform1f(tAlpha, 1.0f)
-            val ledPhase = (timeSec * 0.55f).toInt()
             for ((idx, prop) in stadiumBoardProps.withIndex()) {
                 if ((prop.pos - camPos).length() > 220f) continue
-                val tid = textures[(idx + ledPhase) % textures.size]
+                val (tid, baseGlow) = resolveAdTexture(AdSlotCatalog.PLACEMENT_STADIUM_EDGE, idx)
                 if (tid == 0) continue
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tid)
-                val ledPulse = 1.18f + 0.14f * sin(timeSec * 5.0f + idx * 0.7f)
+                val ledPulse = if (baseGlow > 0f) baseGlow + 0.12f * sin(timeSec * 5.0f + idx * 0.7f) else 0.0f
                 GLES20.glUniform1f(tGlow, ledPulse)
                 val yawDeg = Math.toDegrees(prop.yaw.toDouble()).toFloat()
                 val cy = prop.pos.y + prop.height * 0.52f
@@ -1416,6 +1454,14 @@ class Race3DRenderer(
         GLES20.glDisableVertexAttribArray(tPos)
         GLES20.glDisableVertexAttribArray(tUV)
         GLES20.glUseProgram(litProgram)
+    }
+
+    private fun createSolidBlackTexture(): Int {
+        val bmp = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(Color.BLACK)
+        val id = uploadBitmapTexture(bmp)
+        bmp.recycle()
+        return id
     }
 
     private fun uploadBitmapTexture(bitmap: Bitmap): Int {

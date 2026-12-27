@@ -1,0 +1,43 @@
+<resources>
+    <string name="app_name">Apex Blitz</string>
+    <string name="tagline">3D अर्बन कॉम्बैट रेसिंग</string>
+    <string name="nexus_firestore_database_id" translatable="false">ai-studio-android-bonjour-714bf7cf-ae8b-4f04-8b18-c6c2c7f79fab</string>
+    <string name="nexus_title">आपका यूनिवर्सल Nexus खाता</string>
+    <string name="nexus_badge">NEXUS क्लाउड खाता • मल्टी-गेम</string>
+    <string name="nexus_create_tab">खाता बनाएं</string>
+    <string name="nexus_login_tab">साइन इन</string>
+    <string name="nexus_create_cta">मेरा Nexus खाता बनाएं</string>
+    <string name="nexus_login_cta">Nexus खाते से साइन इन</string>
+    <string name="nexus_pseudo_hint">Nexus नाम या गेमरटैग</string>
+    <string name="auth_subtitle">हर डिवाइस पर अपनी प्रगति, कारें और शक्तियां सुरक्षित रखने के लिए Google से साइन इन करें।</string>
+    <string name="auth_error_generic">Nexus खाते में साइन इन नहीं हो सका। पुनः प्रयास करें।</string>
+    <string name="nav_home">होम</string>
+    <string name="nav_career">करियर</string>
+    <string name="nav_garage">गैराज</string>
+    <string name="nav_multiplayer">ऑनलाइन</string>
+    <string name="quick_race">क्विक रेस</string>
+    <string name="leaderboard_title">लीडरबोर्ड</string>
+    <string name="create_room">रूम बनाएं</string>
+    <string name="join_room">जुड़ें</string>
+    <string name="start_race">रेस शुरू करें</string>
+    <string name="leave_room">छोड़ें</string>
+    <string name="pause">रोकें</string>
+    <string name="resume">जारी रखें</string>
+    <string name="restart">फिर शुरू</string>
+    <string name="exit_race">बाहर निकलें</string>
+    <string name="sign_out">साइन आउट</string>
+    <string name="cd_car_preview">3D कार पूर्वावलोकन</string>
+    <string name="cd_hero_banner">Apex Blitz कॉम्बैट रेसिंग</string>
+    <string name="cd_track_preview">ट्रैक पूर्वावलोकन</string>
+    <string name="cd_back">वापस</string>
+    <string name="cd_sound_toggle">ध्वनि बदलें</string>
+    <string name="cd_music_toggle">संगीत बदलें</string>
+    <string name="cd_sfx_toggle">ध्वनि प्रभाव बदलें</string>
+    <string name="cd_tilt_toggle">नियंत्रण मोड बदलें</string>
+    <string name="cd_steer_left">बाएँ मुड़ें</string>
+    <string name="cd_steer_right">दाएँ मुड़ें</string>
+    <string name="cd_drift">ड्रिफ्ट और ब्रेक</string>
+    <string name="cd_powerup_slot">पावर-अप उपयोग करें</string>
+    <string name="cd_fire_reverse">पीछे फायर करें</string>
+    <string name="cd_swap_powerup">पावर-अप बदलें</string>
+</resources>

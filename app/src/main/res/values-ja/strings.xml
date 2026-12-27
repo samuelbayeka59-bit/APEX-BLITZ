@@ -1,0 +1,43 @@
+<resources>
+    <string name="app_name">Apex Blitz</string>
+    <string name="tagline">3Dアーバンバトルレース</string>
+    <string name="nexus_firestore_database_id" translatable="false">ai-studio-android-bonjour-714bf7cf-ae8b-4f04-8b18-c6c2c7f79fab</string>
+    <string name="nexus_title">ユニバーサルNexusアカウント</string>
+    <string name="nexus_badge">NEXUSクラウド • マルチゲーム</string>
+    <string name="nexus_create_tab">アカウント作成</string>
+    <string name="nexus_login_tab">ログイン</string>
+    <string name="nexus_create_cta">Nexusアカウントを作成</string>
+    <string name="nexus_login_cta">Nexusアカウントでログイン</string>
+    <string name="nexus_pseudo_hint">Nexus名・ニックネーム</string>
+    <string name="auth_subtitle">Googleでサインインして、進行状況・マシン・パワーを全端末で同期しましょう。</string>
+    <string name="auth_error_generic">Nexusアカウントにログインできません。再試行してください。</string>
+    <string name="nav_home">ホーム</string>
+    <string name="nav_career">キャリア</string>
+    <string name="nav_garage">ガレージ</string>
+    <string name="nav_multiplayer">オンライン</string>
+    <string name="quick_race">クイックレース</string>
+    <string name="leaderboard_title">ランキング</string>
+    <string name="create_room">ルーム作成</string>
+    <string name="join_room">参加</string>
+    <string name="start_race">レース開始</string>
+    <string name="leave_room">退出</string>
+    <string name="pause">一時停止</string>
+    <string name="resume">再開</string>
+    <string name="restart">リスタート</string>
+    <string name="exit_race">退出</string>
+    <string name="sign_out">サインアウト</string>
+    <string name="cd_car_preview">3Dマシンプレビュー</string>
+    <string name="cd_hero_banner">Apex Blitz バトルレース</string>
+    <string name="cd_track_preview">コースプレビュー</string>
+    <string name="cd_back">戻る</string>
+    <string name="cd_sound_toggle">サウンド切替</string>
+    <string name="cd_music_toggle">音楽切替</string>
+    <string name="cd_sfx_toggle">効果音切替</string>
+    <string name="cd_tilt_toggle">操作モード切替</string>
+    <string name="cd_steer_left">左に曲がる</string>
+    <string name="cd_steer_right">右に曲がる</string>
+    <string name="cd_drift">ドリフト・ブレーキ</string>
+    <string name="cd_powerup_slot">パワー使用</string>
+    <string name="cd_fire_reverse">後方発射</string>
+    <string name="cd_swap_powerup">パワー切替</string>
+</resources>

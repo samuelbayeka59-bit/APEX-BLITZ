@@ -316,4 +316,125 @@ object GameCatalog {
     fun upgradeCost(currentLevel: Int): Int = 0
 
     fun levelFromXp(xp: Long): Long = (1L + (xp / 900L)).coerceIn(1L, 100L)
+
+    fun powerUpUpgradeCost(type: PowerUpType, currentLevel: Int): Int = type.upgradeCostFrom(currentLevel)
+
+    fun powerUpScaleFactor(type: PowerUpType, level: Int): Float =
+        (type.capacityAtLevel(level) / type.baseCapacity.coerceAtLeast(1f)).coerceIn(1.0f, 1.45f)
+
+    fun powerUpName(type: PowerUpType, langCode: String): String {
+        val extra = PowerUpTranslations.name(type, langCode)
+        if (extra.isNotEmpty()) return extra
+        return when (langCode.lowercase()) {
+        "en" -> when (type) {
+            PowerUpType.REPAIR_KIT -> "Repair Kit"
+            PowerUpType.ARC_VOLT -> "Arc Volt"
+            PowerUpType.MAGMA_TRAP -> "Magma Trap"
+            PowerUpType.AEGIS_SHIELD -> "Aegis Shield"
+            PowerUpType.HYPER_SURGE -> "Hyper Surge"
+            PowerUpType.PLASMA_LANCE -> "Plasma Lance"
+            PowerUpType.SHOCK_MINE -> "EMP Mine"
+            PowerUpType.VORTEX_SLAM -> "Vortex Slam"
+            PowerUpType.CRYO_PULSE -> "Cryo Pulse"
+            PowerUpType.RAIL_STRIKE -> "Rail Cannon"
+            PowerUpType.GRAVITY_WELL -> "Gravity Well"
+            PowerUpType.PHASE_SHIFT -> "Phase Shift"
+            PowerUpType.CRYO_LOCK -> "Cryo Lock 3s"
+            PowerUpType.POWER_CUT -> "Power Cut 5s"
+            PowerUpType.VOLT_STORM -> "Volt Storm"
+        }
+        "es" -> when (type) {
+            PowerUpType.REPAIR_KIT -> "Kit Reparación"
+            PowerUpType.ARC_VOLT -> "Arco Eléctrico"
+            PowerUpType.MAGMA_TRAP -> "Trampa Magma"
+            PowerUpType.AEGIS_SHIELD -> "Escudo Aegis"
+            PowerUpType.HYPER_SURGE -> "Hiper Impulso"
+            PowerUpType.PLASMA_LANCE -> "Lanza Plasma"
+            PowerUpType.SHOCK_MINE -> "Mina PEM"
+            PowerUpType.VORTEX_SLAM -> "Onda Vórtice"
+            PowerUpType.CRYO_PULSE -> "Pulso Crio"
+            PowerUpType.RAIL_STRIKE -> "Cañón Rail"
+            PowerUpType.GRAVITY_WELL -> "Pozo Gravedad"
+            PowerUpType.PHASE_SHIFT -> "Fase Fantasma"
+            PowerUpType.CRYO_LOCK -> "Hielo Total 3s"
+            PowerUpType.POWER_CUT -> "Corte Eléc. 5s"
+            PowerUpType.VOLT_STORM -> "Tormenta Volt"
+        }
+        else -> when (type) {
+            PowerUpType.REPAIR_KIT -> "Kit Réparation"
+            PowerUpType.ARC_VOLT -> "Arc Électrique"
+            PowerUpType.MAGMA_TRAP -> "Piège Magma"
+            PowerUpType.AEGIS_SHIELD -> "Bouclier Aegis"
+            PowerUpType.HYPER_SURGE -> "Hyper Nitro"
+            PowerUpType.PLASMA_LANCE -> "Lance Plasma"
+            PowerUpType.SHOCK_MINE -> "Mine IEM"
+            PowerUpType.VORTEX_SLAM -> "Onde Vortex"
+            PowerUpType.CRYO_PULSE -> "Onde Cryo"
+            PowerUpType.RAIL_STRIKE -> "Canon Rail"
+            PowerUpType.GRAVITY_WELL -> "Puits Gravité"
+            PowerUpType.PHASE_SHIFT -> "Phase Fantôme"
+            PowerUpType.CRYO_LOCK -> "Gel Total 3s"
+            PowerUpType.POWER_CUT -> "Panne Élec. 5s"
+            PowerUpType.VOLT_STORM -> "Orage Volt"
+        }
+    }
+    }
+
+    fun powerUpDescription(type: PowerUpType, langCode: String): String {
+        val extra = PowerUpTranslations.description(type, langCode)
+        if (extra.isNotEmpty()) return extra
+        return when (langCode.lowercase()) {
+        "en" -> when (type) {
+            PowerUpType.REPAIR_KIT -> "Restores chassis integrity & clears burns."
+            PowerUpType.ARC_VOLT -> "Zaps & slows an aligned rival."
+            PowerUpType.MAGMA_TRAP -> "Drops a burning fire trap behind you."
+            PowerUpType.AEGIS_SHIELD -> "Blocks incoming hits & weapons."
+            PowerUpType.HYPER_SURGE -> "Extreme speed boost with ramming aura."
+            PowerUpType.PLASMA_LANCE -> "Homing high-damage plasma missile."
+            PowerUpType.SHOCK_MINE -> "EMP mine that stuns & slows pursuers."
+            PowerUpType.VORTEX_SLAM -> "Shockwave blasting all nearby rivals."
+            PowerUpType.CRYO_PULSE -> "Chills rival speed & steering control."
+            PowerUpType.RAIL_STRIKE -> "Instant long-range piercing beam."
+            PowerUpType.GRAVITY_WELL -> "Drags & heavily slows nearby cars (4s)."
+            PowerUpType.PHASE_SHIFT -> "Ghost invulnerability + surge boost."
+            PowerUpType.CRYO_LOCK -> "Freezes target completely for 3.0s!"
+            PowerUpType.POWER_CUT -> "Cuts rival power: erratic skidding 5.0s!"
+            PowerUpType.VOLT_STORM -> "Chain lightning hits 3 rivals & drains nitro."
+        }
+        "es" -> when (type) {
+            PowerUpType.REPAIR_KIT -> "Restaura integridad y apaga el fuego."
+            PowerUpType.ARC_VOLT -> "Electrocuta y frena a un rival alineado."
+            PowerUpType.MAGMA_TRAP -> "Deja una trampa de fuego detrás de ti."
+            PowerUpType.AEGIS_SHIELD -> "Bloquea golpes y armas entrantes."
+            PowerUpType.HYPER_SURGE -> "Impulso extremo con aura de impacto."
+            PowerUpType.PLASMA_LANCE -> "Misil de plasma guiado de alto daño."
+            PowerUpType.SHOCK_MINE -> "Mina PEM que aturde a perseguidores."
+            PowerUpType.VORTEX_SLAM -> "Onda expansiva que golpea rivales cercanos."
+            PowerUpType.CRYO_PULSE -> "Enfría y frena el control del rival."
+            PowerUpType.RAIL_STRIKE -> "Rayo perforador de largo alcance."
+            PowerUpType.GRAVITY_WELL -> "Arrastra y frena autos cercanos (4s)."
+            PowerUpType.PHASE_SHIFT -> "Fase fantasma invulnerable + turbo."
+            PowerUpType.CRYO_LOCK -> "¡Congela al rival totalmente 3.0s!"
+            PowerUpType.POWER_CUT -> "¡Corte eléctrico: derrape loco 5.0s!"
+            PowerUpType.VOLT_STORM -> "Rayos en cadena a 3 rivales sin nitro."
+        }
+        else -> when (type) {
+            PowerUpType.REPAIR_KIT -> "Répare la carrosserie et éteint le feu."
+            PowerUpType.ARC_VOLT -> "Électrocute et ralentit un rival aligné."
+            PowerUpType.MAGMA_TRAP -> "Pose un piège de feu brûlant derrière."
+            PowerUpType.AEGIS_SHIELD -> "Bloque les impacts et attaques reçues."
+            PowerUpType.HYPER_SURGE -> "Boost extrême avec aura d'éperonnage."
+            PowerUpType.PLASMA_LANCE -> "Missile plasma guidé à gros dégâts."
+            PowerUpType.SHOCK_MINE -> "Mine IEM paralysant les poursuivants."
+            PowerUpType.VORTEX_SLAM -> "Onde de choc repoussant les rivaux."
+            PowerUpType.CRYO_PULSE -> "Ralentit fortement un rival visé."
+            PowerUpType.RAIL_STRIKE -> "Tir perforant instantané longue portée."
+            PowerUpType.GRAVITY_WELL -> "Ralentit lourdement autour de vous (4s)."
+            PowerUpType.PHASE_SHIFT -> "Fantôme invulnérable + boost rapide."
+            PowerUpType.CRYO_LOCK -> "Gèle complètement l'ennemi pendant 3s !"
+            PowerUpType.POWER_CUT -> "Coupe l'élec. : dérapage fou 5s !"
+            PowerUpType.VOLT_STORM -> "Foudre sur 3 rivaux + nitro vidée."
+        }
+    }
+    }
 }

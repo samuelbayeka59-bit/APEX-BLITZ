@@ -82,6 +82,7 @@ import com.example.ui.theme.PlasmaMagenta
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.util.LocalAppStrings
 import com.example.viewmodel.AppViewModel
 
 @Composable
@@ -89,6 +90,7 @@ fun CareerScreen(
     viewModel: AppViewModel,
     modifier: Modifier = Modifier
 ) {
+    val s = LocalAppStrings.current
     BackHandler { viewModel.navigateBack() }
 
     val profileState by viewModel.profileState.collectAsStateWithLifecycle()
@@ -165,15 +167,15 @@ fun CareerScreen(
             FloatingShowcaseSlide(
                 id = "career_slide_${ev.id}",
                 imageRes = RacerNameGenerator.trackDrawableRes(ev.trackId),
-                badge = if (isNext) "SUIVANT • S${selectedSector.toString().padStart(2, '0')}" else "S${selectedSector.toString().padStart(2, '0')} • ${idx + 1}/${base.size}",
-                metaTag = ev.chapterName.uppercase(),
+                badge = if (isNext) "${s.careerNext} • S${selectedSector.toString().padStart(2, '0')}" else "S${selectedSector.toString().padStart(2, '0')} • ${idx + 1}/${base.size}",
+                metaTag = s.careerTierName(selectedTier).uppercase(),
                 title = ev.title.uppercase(),
-                subtitle = "${ev.type.label} • ${ev.laps}T • +${ev.rewardCredits} CR",
+                subtitle = "${ev.type.label} • ${ev.laps}${s.careerLapsShort} • +${ev.rewardCredits} CR",
                 actionLabel = when {
-                    !unlocked -> "BLOQUÉ"
-                    isNext -> "JOUER"
-                    completed -> "REJOUER"
-                    else -> "GO"
+                    !unlocked -> s.careerLocked
+                    isNext -> s.careerPlay
+                    completed -> s.careerReplay
+                    else -> s.careerPlay
                 },
                 actionIcon = when {
                     !unlocked -> Icons.Filled.Lock
@@ -202,7 +204,7 @@ fun CareerScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "${lang.career.uppercase()} • ${selectedMode.label.uppercase()}",
+                    "${s.careerHeader} • ${s.careerModeLabel(selectedMode.idPrefix)}",
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
                     color = Color(selectedMode.accentHex)
                 )
@@ -218,7 +220,7 @@ fun CareerScreen(
                     Icon(Icons.Filled.Star, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(13.dp))
                     Text("$totalStars / $maxStars", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = NitroAmber)
                 }
-                Text("${profile.fans} ${lang.fans}", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                Text("${profile.fans} ${s.fans}", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!isOnline) {
@@ -232,10 +234,10 @@ fun CareerScreen(
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(Icons.Filled.WifiOff, contentDescription = null, tint = PlasmaMagenta, modifier = Modifier.size(14.dp))
-                        Text("HORS LIGNE", style = MaterialTheme.typography.labelSmall, color = PlasmaMagenta)
+                        Text(s.offlineBadge, style = MaterialTheme.typography.labelSmall, color = PlasmaMagenta)
                     }
                 }
-                HeaderStatPill(lang.credits, "${profile.credits} CR", NitroAmber)
+                HeaderStatPill(s.credits, "${profile.credits} CR", NitroAmber)
             }
         }
 
@@ -265,13 +267,13 @@ fun CareerScreen(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = mode.label.uppercase(),
+                            text = s.careerModeLabel(mode.idPrefix),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                             color = if (isActiveMode) Color.White else TextSecondary,
                             maxLines = 1
                         )
                         Text(
-                            text = if (mode == CareerMode.GRILLE_30) "30J • 50S" else "50 SECTEURS",
+                            text = if (mode == CareerMode.GRILLE_30) "30${s.careerRacersShort} • 50S" else "50S",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
                             color = if (isActiveMode) mAccent else TextMuted,
                             maxLines = 1
@@ -333,7 +335,7 @@ fun CareerScreen(
                             )
                         }
                         Text(
-                            text = "${tIdx + 1}. ${GameCatalog.careerTierNames[tIdx].uppercase()}",
+                            text = "${tIdx + 1}. ${s.careerTierName(tIdx).uppercase()}",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (active || isNextTierTab) FontWeight.Bold else FontWeight.Medium),
                             color = if (active || isNextTierTab) Color.White else TextSecondary,
                             maxLines = 1
@@ -582,9 +584,9 @@ fun CareerScreen(
                                                 ) {
                                                     Text(
                                                         when {
-                                                            ev.mustFinishFirst && ev.noPowerUps -> "1ER • SANS POUVOIRS"
-                                                            ev.mustFinishFirst -> "1ER OBLIGATOIRE"
-                                                            else -> "SANS POUVOIRS"
+                                                            ev.mustFinishFirst && ev.noPowerUps -> "${s.careerMustWin} • ${s.careerNoPowerUps}"
+                                                            ev.mustFinishFirst -> s.careerMustWin
+                                                            else -> s.careerNoPowerUps
                                                         },
                                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.ExtraBold),
                                                         color = Color(0xFFFFC1CC)
@@ -600,7 +602,7 @@ fun CareerScreen(
                                                         .padding(horizontal = 5.dp, vertical = 1.dp)
                                                 ) {
                                                     Text(
-                                                        "SUIVANT",
+                                                        s.careerNext,
                                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.ExtraBold),
                                                         color = Color.White
                                                     )
@@ -651,7 +653,7 @@ fun CareerScreen(
                                                 modifier = Modifier.weight(1f)
                                             )
                                             Text(
-                                                "${ev.laps}T • +${ev.rewardCredits} CR",
+                                                "${ev.laps}${s.careerLapsShort} • +${ev.rewardCredits} CR",
                                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
                                                 color = if (completed) TextSecondary else NitroAmber,
                                                 maxLines = 1,
@@ -690,7 +692,7 @@ fun CareerScreen(
                                                 )
                                         ) {
                                             NeonActionButton(
-                                                text = "Jouer",
+                                                text = s.careerPlay,
                                                 icon = Icons.Filled.PlayArrow,
                                                 accent = typeColor,
                                                 secondaryAccent = NeonCyan,
@@ -722,7 +724,7 @@ fun CareerScreen(
                                             )
                                             Spacer(Modifier.width(5.dp))
                                             Text(
-                                                text = if (completed) "Rejouer" else "Jouer",
+                                                text = if (completed) s.careerReplay else s.careerPlay,
                                                 style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                                                 color = if (completed) TextSecondary else TextPrimary,
                                                 maxLines = 1

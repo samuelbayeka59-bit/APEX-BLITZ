@@ -1,0 +1,43 @@
+<resources>
+    <string name="app_name">Apex Blitz</string>
+    <string name="tagline">3D боевые городские гонки</string>
+    <string name="nexus_firestore_database_id" translatable="false">ai-studio-android-bonjour-714bf7cf-ae8b-4f04-8b18-c6c2c7f79fab</string>
+    <string name="nexus_title">Единый аккаунт Nexus</string>
+    <string name="nexus_badge">ОБЛАКО NEXUS • МУЛЬТИ-ИГРА</string>
+    <string name="nexus_create_tab">Создать аккаунт</string>
+    <string name="nexus_login_tab">Войти</string>
+    <string name="nexus_create_cta">Создать аккаунт Nexus</string>
+    <string name="nexus_login_cta">Войти через Nexus</string>
+    <string name="nexus_pseudo_hint">Имя или ник Nexus</string>
+    <string name="auth_subtitle">Войдите через Google, чтобы синхронизировать прогресс, авто и способности.</string>
+    <string name="auth_error_generic">Не удалось войти в Nexus. Повторите попытку.</string>
+    <string name="nav_home">Главная</string>
+    <string name="nav_career">Карьера</string>
+    <string name="nav_garage">Гараж</string>
+    <string name="nav_multiplayer">Онлайн</string>
+    <string name="quick_race">Быстрая гонка</string>
+    <string name="leaderboard_title">Рейтинг</string>
+    <string name="create_room">Создать комнату</string>
+    <string name="join_room">Войти</string>
+    <string name="start_race">Начать гонку</string>
+    <string name="leave_room">Выйти</string>
+    <string name="pause">Пауза</string>
+    <string name="resume">Продолжить</string>
+    <string name="restart">Заново</string>
+    <string name="exit_race">Выйти</string>
+    <string name="sign_out">Выйти</string>
+    <string name="cd_car_preview">3D просмотр авто</string>
+    <string name="cd_hero_banner">Apex Blitz боевые гонки</string>
+    <string name="cd_track_preview">Просмотр трассы</string>
+    <string name="cd_back">Назад</string>
+    <string name="cd_sound_toggle">Звук</string>
+    <string name="cd_music_toggle">Музыка</string>
+    <string name="cd_sfx_toggle">Эффекты</string>
+    <string name="cd_tilt_toggle">Сменить управление</string>
+    <string name="cd_steer_left">Повернуть налево</string>
+    <string name="cd_steer_right">Повернуть направо</string>
+    <string name="cd_drift">Дрифт и тормоз</string>
+    <string name="cd_powerup_slot">Использовать силу</string>
+    <string name="cd_fire_reverse">Выстрел назад</string>
+    <string name="cd_swap_powerup">Сменить силу</string>
+</resources>

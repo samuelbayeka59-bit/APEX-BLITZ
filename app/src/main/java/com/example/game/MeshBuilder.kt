@@ -2703,6 +2703,48 @@ object MeshBuilder {
                     acc.box(cos(ang) * 0.80f, 0.10f, sin(ang) * 0.80f, 0.22f, 0.22f, 0.22f, 1f, 0.96f, 1f, 1f, 1f)
                 }
             }
+            PowerUpType.GRAVITY_WELL -> {
+                // Dark core singularity ringed by violet gravitational horizon cubes
+                acc.sphere(0f, 0.10f, 0f, 0.40f, 10, 6, 0.12f, 0.04f, 0.25f, 1f, 0.8f)
+                for (i in 0 until 10) {
+                    val ang = (i.toFloat() / 10f) * 2f * PI.toFloat()
+                    acc.box(cos(ang) * 0.88f, 0.10f, sin(ang) * 0.88f, 0.20f, 0.12f, 0.28f, r, g, b, 1f, 1f)
+                    acc.box(cos(ang) * 0.62f, 0.10f + sin(ang) * 0.34f, sin(ang) * 0.62f, 0.14f, 0.14f, 0.14f, 0.82f, 0.72f, 1f, 1f, 1f)
+                }
+            }
+            PowerUpType.PHASE_SHIFT -> {
+                // Translucent spectral diamond chassis with twin cyan wings
+                acc.sphere(0f, 0.14f, 0f, 0.46f, 10, 6, r, g, b, 0.78f, 1f)
+                acc.box(-0.74f, 0.14f, 0f, 0.56f, 0.16f, 0.95f, 1f, 1f, 1f, 0.82f, 1f)
+                acc.box(0.74f, 0.14f, 0f, 0.56f, 0.16f, 0.95f, 1f, 1f, 1f, 0.82f, 1f)
+                acc.cylinderZ(0f, 0.14f, 0.62f, 0.26f, 0.05f, 0.78f, 8, r, g, b, 0.9f, 1f)
+            }
+            PowerUpType.CRYO_LOCK -> {
+                // Heavy glowing absolute-zero ice prison crystal
+                acc.box(0f, 0.12f, 0f, 0.96f, 0.96f, 0.96f, r, g, b, 0.88f, 1f)
+                acc.sphere(0f, 0.12f, 0f, 0.36f, 8, 5, 1f, 1f, 1f, 1f, 1f)
+                for (sx in listOf(-0.62f, 0.62f)) {
+                    for (sy in listOf(-0.48f, 0.72f)) {
+                        acc.box(sx, sy, 0f, 0.20f, 0.26f, 0.20f, 0.85f, 0.99f, 1f, 1f, 1f)
+                    }
+                }
+            }
+            PowerUpType.POWER_CUT -> {
+                // Cracked amber high-voltage circuit breaker emblem
+                acc.box(0f, 0.12f, 0f, 0.92f, 0.58f, 0.36f, 0.16f, 0.14f, 0.10f, 1f, 0.2f)
+                acc.box(-0.24f, 0.22f, 0.24f, 0.28f, 0.68f, 0.16f, r, g, b, 1f, 1f)
+                acc.box(0.24f, -0.02f, 0.24f, 0.28f, 0.68f, 0.16f, 1f, 0.88f, 0.20f, 1f, 1f)
+                acc.sphere(0f, 0.58f, 0f, 0.22f, 8, 5, r, g, b, 1f, 1f)
+            }
+            PowerUpType.VOLT_STORM -> {
+                // Triple golden storm crown radiating lightning prongs
+                acc.sphere(0f, 0.26f, 0f, 0.42f, 10, 6, 1f, 1f, 1f, 1f, 1f)
+                for (i in 0 until 6) {
+                    val ang = (i.toFloat() / 6f) * 2f * PI.toFloat()
+                    acc.cylinderY(cos(ang) * 0.72f, -0.45f, sin(ang) * 0.72f, 0.14f, 0.04f, 1.35f, 6, r, g, b, 1f, 1f)
+                }
+                acc.box(0f, 0.26f, 0f, 1.65f, 0.16f, 0.16f, r, g, b, 1f, 1f)
+            }
         }
         return acc.build()
     }
