@@ -131,6 +131,15 @@ class TrackGeometry(val trackId: TrackId) {
 
     companion object {
         const val DOUBLE_ROAD_MEDIAN_HALF_WIDTH = 0.58f
+
+        /**
+         * Exact worst-case horizontal outer radius (in meters) rendered by MeshBuilder.addSculptedMountain
+         * including ridge wobble (max 1.24x) and any secondary shoulder ridge offset.
+         */
+        fun mountainMaxHorizontalRadius(width: Float, depth: Float): Float {
+            val baseRx = maxOf(width, depth) * 0.50f
+            return baseRx * 1.24f
+        }
     }
 
     init {
@@ -422,7 +431,21 @@ class TrackGeometry(val trackId: TrackId) {
                     bankingMultiplier *
                     (0.65f + 0.35f * bankResponse)
                 ).coerceIn(-0.48f, 0.48f)
-            val bank = targetBank
+            // Taper banking smoothly to 0 across all branch/tunnel junctions so entry & exit ramps meet flush (zero step/gap!)
+            var bankScale = 1f
+            for (jo in junctionOpenings) {
+                val pad = 5
+                val d = when {
+                    i in jo.startIdx..jo.endIdx -> 0f
+                    i in (jo.startIdx - pad) until jo.startIdx -> (jo.startIdx - i).toFloat() / pad
+                    i in (jo.endIdx + 1)..(jo.endIdx + pad) -> (i - jo.endIdx).toFloat() / pad
+                    else -> 1f
+                }
+                if (d < bankScale) {
+                    bankScale = d * d * (3f - 2f * d) // smoothstep
+                }
+            }
+            val bank = (targetBank * bankScale).coerceIn(-0.34f, 0.34f)
 
             val worldUp = Vec3(0f, 1f, 0f)
             val baseRight = forward.cross(worldUp).normalized()
@@ -1972,6 +1995,70 @@ class TrackGeometry(val trackId: TrackId) {
                 }
             }
         }
-        return list
+        // Final airtight safety post-filter: mathematically guarantee NO mountain, skyscraper,
+        // warehouse, container, house, or crane EVER clips any main road, tunnel mouth, or branch route!
+        val mainMouthIndices = HashSet<Int>()
+        for (tz in tunnelZones) {
+            for (k in (tz.startIdx - 4)..(tz.startIdx + 4)) if (k in pts.indices) mainMouthIndices.add(k)
+            for (k in (tz.endIdx - 4)..(tz.endIdx + 4)) if (k in pts.indices) mainMouthIndices.add(k)
+        }
+        val branchMouthPoints = ArrayList<Vec3>()
+        for (br in branchList) {
+            val firstTun = br.samples.indexOfFirst { it.inTunnel }
+            val lastTun = br.samples.indexOfLast { it.inTunnel }
+            if (firstTun >= 0) branchMouthPoints.add(br.samples[firstTun].pos)
+            if (lastTun >= 0) branchMouthPoints.add(br.samples[lastTun].pos)
+            if (br.samples.isNotEmpty()) {
+                branchMouthPoints.add(br.samples.first().pos)
+                branchMouthPoints.add(br.samples.last().pos)
+            }
+        }
+
+        return list.filter { prop ->
+            val footprint = when (prop.kind) {
+                1 -> mountainMaxHorizontalRadius(prop.width, prop.depth)
+                0, 7, 11, 12, 27, 28, 29 -> kotlin.math.hypot(prop.width, prop.depth) * 0.56f
+                else -> return@filter true
+            }
+            val extraMainPad = if (prop.kind == 1) 8.0f else 4.5f
+            val extraBranchPad = if (prop.kind == 1) 7.5f else 4.0f
+            val vertWindow = if (prop.kind == 1) maxOf(prop.height + 16f, 48f) else 34f
+            // 1) Check EVERY main road sample
+            for (k in pts.indices) {
+                val mp = pts[k].pos
+                val dx = prop.pos.x - mp.x
+                val dz = prop.pos.z - mp.z
+                val isMouth = k in mainMouthIndices
+                val req = roadHalfWidth + footprint + (if (isMouth && prop.kind == 1) 14f else extraMainPad)
+                if (dx * dx + dz * dz < req * req) {
+                    val vLim = if (isMouth) vertWindow + 24f else vertWindow
+                    if (abs(prop.pos.y - mp.y) < vLim) return@filter false
+                }
+            }
+            // 2) Check EVERY branch sample
+            for (br in branchList) {
+                val req = br.roadHalfWidth + footprint + extraBranchPad
+                val req2 = req * req
+                for (bpSample in br.samples) {
+                    val bp = bpSample.pos
+                    val dx = prop.pos.x - bp.x
+                    val dz = prop.pos.z - bp.z
+                    if (dx * dx + dz * dz < req2 && abs(prop.pos.y - bp.y) < vertWindow) {
+                        return@filter false
+                    }
+                }
+            }
+            // 3) Extra strict clearance bubble around every branch tunnel portal mouth
+            if (prop.kind == 1) {
+                val mouthReq = footprint + 22f
+                val mouthReq2 = mouthReq * mouthReq
+                for (mp in branchMouthPoints) {
+                    val dx = prop.pos.x - mp.x
+                    val dz = prop.pos.z - mp.z
+                    if (dx * dx + dz * dz < mouthReq2) return@filter false
+                }
+            }
+            true
+        }
     }
 }

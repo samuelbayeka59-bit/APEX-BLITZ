@@ -168,4 +168,84 @@ class V1013UpgradeTest {
         )
         assertNull(AdSlotCatalog.resolveSlot(mapOf(disabled.slotId to disabled), TrackId.NEON_BAY, AdSlotCatalog.PLACEMENT_ROADSIDE, 0, now))
     }
+
+    @Test
+    fun allFifteenTracksHaveZeroTerrainOrTunnelClipping() {
+        val solidBuildingKinds = setOf(0, 7, 11, 12, 27, 28, 29)
+        for (id in TrackId.entries) {
+            val track = TrackGeometry(id)
+            val pts = track.samples
+
+            // 1) Main tunnel zones must NOT overlap bridges or branch junction openings
+            for (tz in track.tunnelZones) {
+                for (i in tz.startIdx..tz.endIdx) {
+                    val s = pts[i]
+                    assertFalse("${id}: tunnel sample $i overlaps bridge", s.onBridge)
+                    assertEquals("${id}: tunnel sample $i overlaps open branch junction", 0, s.shortcutSide)
+                }
+            }
+
+            // 2) Banking must be leveled to 0 at every open branch/tunnel junction so decks meet flush
+            for (i in pts.indices) {
+                val s = pts[i]
+                if (s.shortcutSide != 0) {
+                    assertTrue(
+                        "${id}: sample $i at branch/tunnel junction has un-leveled bank=${s.bank}",
+                        kotlin.math.abs(s.bank) < 1e-4f
+                    )
+                }
+            }
+
+            // 3) Every underground tunnel branch ramp must descend/ascend smoothly (no vertical cliff/step)
+            for (br in track.branches) {
+                for (k in 0 until br.samples.size - 1) {
+                    val dy = kotlin.math.abs(br.samples[k + 1].pos.y - br.samples[k].pos.y)
+                    assertTrue(
+                        "${id}/${br.name}: vertical jump dy=$dy between branch samples $k and ${k + 1}",
+                        dy < 3.5f
+                    )
+                }
+            }
+
+            // 4) ZERO sculpted mountains or solid buildings may penetrate ANY main road, tunnel mouth, or branch!
+            for (prop in track.scenery) {
+                val footprint = when (prop.kind) {
+                    1 -> TrackGeometry.mountainMaxHorizontalRadius(prop.width, prop.depth)
+                    in solidBuildingKinds -> kotlin.math.hypot(prop.width, prop.depth) * 0.56f
+                    else -> continue
+                }
+                val vertWindow = if (prop.kind == 1) maxOf(prop.height + 16f, 48f) else 34f
+                val mainPad = if (prop.kind == 1) 6.0f else 3.5f
+                val branchPad = if (prop.kind == 1) 5.5f else 3.0f
+
+                for (k in pts.indices) {
+                    val mp = pts[k].pos
+                    val dx = prop.pos.x - mp.x
+                    val dz = prop.pos.z - mp.z
+                    val req = track.roadHalfWidth + footprint + mainPad
+                    if (dx * dx + dz * dz < req * req) {
+                        assertTrue(
+                            "${id}: prop kind=${prop.kind} clips main road at sample $k (dist=${sqrt((dx * dx + dz * dz).toDouble())}, req=$req, yDiff=${kotlin.math.abs(prop.pos.y - mp.y)})",
+                            kotlin.math.abs(prop.pos.y - mp.y) >= vertWindow
+                        )
+                    }
+                }
+                for (br in track.branches) {
+                    val req = br.roadHalfWidth + footprint + branchPad
+                    for (bpSample in br.samples) {
+                        val bp = bpSample.pos
+                        val dx = prop.pos.x - bp.x
+                        val dz = prop.pos.z - bp.z
+                        if (dx * dx + dz * dz < req * req) {
+                            assertTrue(
+                                "${id}/${br.name}: prop kind=${prop.kind} clips branch (dist=${sqrt((dx * dx + dz * dz).toDouble())}, req=$req)",
+                                kotlin.math.abs(prop.pos.y - bp.y) >= vertWindow
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
+

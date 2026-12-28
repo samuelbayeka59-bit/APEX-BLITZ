@@ -367,7 +367,7 @@ object MeshBuilder {
             TrackId.CONTAINER_PORT -> floatArrayOf(0.32f, 0.34f, 0.37f)  // industrial port concrete yard
             else -> floatArrayOf(0.20f, 0.24f, 0.28f)
         }
-        // Carve clean open corridors in the main-road apron around UNDERGROUND_TUNNEL branch ramps so zero floating sheet hides the tunnel mouth!
+        // Carve clean open corridors in the main-road embankment around UNDERGROUND_TUNNEL branch ramps & main tunnel mouths
         val tunnelCutL = BooleanArray(count)
         val tunnelCutR = BooleanArray(count)
         for (br in track.branches) {
@@ -377,6 +377,41 @@ object MeshBuilder {
             for (idx in lo..hi) {
                 if (br.sideSign < 0) tunnelCutL[idx] = true else tunnelCutR[idx] = true
             }
+        }
+        for (tz in track.tunnelZones) {
+            for (idx in (tz.startIdx - 3)..(tz.startIdx + 2)) {
+                if (idx in 0 until count) { tunnelCutL[idx] = true; tunnelCutR[idx] = true }
+            }
+            for (idx in (tz.endIdx - 2)..(tz.endIdx + 3)) {
+                if (idx in 0 until count) { tunnelCutL[idx] = true; tunnelCutR[idx] = true }
+            }
+        }
+        fun flatRightOf(s: TrackSample): Vec3 {
+            val f = Vec3(s.right.x, 0f, s.right.z)
+            return if (f.length() > 1e-4f) f.normalized() else Vec3(1f, 0f, 0f)
+        }
+        fun clearEmbankmentOuter(p: Vec3, ownerIdx: Int, excludeBranch: BranchRoute? = null): Boolean {
+            val mainReq2 = (hw + 2.8f) * (hw + 2.8f)
+            for (k in 0 until count step 2) {
+                val dk = kotlin.math.abs(k - ownerIdx)
+                val wrapDk = kotlin.math.min(dk, count - dk)
+                if (wrapDk < 14) continue
+                val mp = pts[k].pos
+                val dx = p.x - mp.x
+                val dz = p.z - mp.z
+                if (dx * dx + dz * dz < mainReq2 && kotlin.math.abs(p.y - mp.y) < 18f) return false
+            }
+            for (br in track.branches) {
+                if (br === excludeBranch) continue
+                val bReq2 = (br.roadHalfWidth + 2.8f) * (br.roadHalfWidth + 2.8f)
+                for (bpS in br.samples) {
+                    val bp = bpS.pos
+                    val dx = p.x - bp.x
+                    val dz = p.z - bp.z
+                    if (dx * dx + dz * dz < bReq2 && kotlin.math.abs(p.y - bp.y) < 18f) return false
+                }
+            }
+            return true
         }
         val concrete = floatArrayOf(0.62f, 0.64f, 0.68f)
         val steelPost = floatArrayOf(0.56f, 0.60f, 0.66f)
@@ -598,48 +633,53 @@ object MeshBuilder {
                 acc.quad(aR + a.up * curbH, aR + a.right * ledgeW + a.up * curbH, bR + b.right * ledgeW + b.up * curbH, bR + b.up * curbH, swTunnelCol[0], swTunnelCol[1], swTunnelCol[2], 1f, -1.25f, a.up)
                 acc.quad(aR + a.up * curbH, aR, bR, bR + b.up * curbH, hazardCol[0], hazardCol[1], hazardCol[2], 1f, if (i % 2 == 0) 0.18f else 0f, a.right * -1f)
             } else {
-                // Continuous ground/shoulder skirt, carved back cleanly beside UNDERGROUND_TUNNEL ramps so doors & ramps are 100% open!
-                val swW = 3.8f
-                val apronW = 72f
+                // Compact horizontal downward-sloped road embankment (NEVER tilted into sky on banked turns,
+                // NEVER slices across neighboring lanes, branches, or tunnel mouths!)
+                val swW = 3.2f
+                val apronW = 9.0f
+                val slopeDrop = -4.2f
                 val swCol = floatArrayOf(0.24f, 0.25f, 0.28f)
-                val leftDrop = if (a.shortcutSide == -1) -0.55f else -0.35f
-                val rightDrop = if (a.shortcutSide == 1) -0.55f else -0.35f
+                val aFlatR = flatRightOf(a)
+                val bFlatR = flatRightOf(b)
                 val cutL = tunnelCutL[i]
                 val cutR = tunnelCutR[i]
+                val aOuterL = aL - aFlatR * (swW + apronW) + Vec3(0f, slopeDrop, 0f)
+                val bOuterL = bL - bFlatR * (swW + apronW) + Vec3(0f, slopeDrop, 0f)
+                val aOuterR = aR + aFlatR * (swW + apronW) + Vec3(0f, slopeDrop, 0f)
+                val bOuterR = bR + bFlatR * (swW + apronW) + Vec3(0f, slopeDrop, 0f)
                 if (a.shortcutSide != -1) {
-                    acc.quad(aL - a.right * swW + a.up * 0.12f, aL + a.up * 0.12f, bL + b.up * 0.12f, bL - b.right * swW + b.up * 0.12f, swCol[0], swCol[1], swCol[2], 1f, -1.25f, customNormal = a.up)
-                }
-                if (!cutL) {
-                    acc.quad(
-                        aL - a.right * (swW + apronW) + a.up * leftDrop, aL - a.right * (if (a.shortcutSide == -1) 0f else swW) + a.up * leftDrop,
-                        bL - b.right * (if (a.shortcutSide == -1) 0f else swW) + b.up * leftDrop, bL - b.right * (swW + apronW) + b.up * leftDrop,
-                        apronCol[0], apronCol[1], apronCol[2], 1f, -1.28f, customNormal = a.up
-                    )
-                } else {
-                    // Narrow shoulder curb edge dropping down into the open tunnel cut trench
-                    val edgeDrop = 9.5f
-                    acc.quad(
-                        aL - a.right * swW - a.up * edgeDrop, aL - a.right * swW + a.up * 0.12f,
-                        bL - b.right * swW + b.up * 0.12f, bL - b.right * swW - b.up * edgeDrop,
-                        0.32f, 0.34f, 0.38f, 1f, -1.25f, a.right * -1f
-                    )
+                    acc.quad(aL - aFlatR * swW - Vec3(0f, 0.08f, 0f), aL + a.up * 0.04f, bL + b.up * 0.04f, bL - bFlatR * swW - Vec3(0f, 0.08f, 0f), swCol[0], swCol[1], swCol[2], 1f, -1.25f, customNormal = Vec3(0f, 1f, 0f))
+                    if (!cutL && clearEmbankmentOuter(aOuterL, i) && clearEmbankmentOuter(bOuterL, (i + 1) % count)) {
+                        acc.quad(
+                            aOuterL, aL - aFlatR * swW - Vec3(0f, 0.08f, 0f),
+                            bL - bFlatR * swW - Vec3(0f, 0.08f, 0f), bOuterL,
+                            apronCol[0], apronCol[1], apronCol[2], 1f, -1.28f, customNormal = (aFlatR * -0.45f + Vec3(0f, 0.9f, 0f)).normalized()
+                        )
+                    } else if (cutL) {
+                        val edgeDrop = 4.2f
+                        acc.quad(
+                            aL - aFlatR * swW - Vec3(0f, edgeDrop, 0f), aL - aFlatR * swW - Vec3(0f, 0.08f, 0f),
+                            bL - bFlatR * swW - Vec3(0f, 0.08f, 0f), bL - bFlatR * swW - Vec3(0f, edgeDrop, 0f),
+                            0.32f, 0.34f, 0.38f, 1f, -1.25f, aFlatR * -1f
+                        )
+                    }
                 }
                 if (a.shortcutSide != 1) {
-                    acc.quad(aR + a.up * 0.12f, aR + a.right * swW + a.up * 0.12f, bR + b.right * swW + b.up * 0.12f, bR + a.up * 0.12f, swCol[0], swCol[1], swCol[2], 1f, -1.25f, customNormal = a.up)
-                }
-                if (!cutR) {
-                    acc.quad(
-                        aR + a.right * (if (a.shortcutSide == 1) 0f else swW) + a.up * rightDrop, aR + a.right * (swW + apronW) + a.up * rightDrop,
-                        bR + b.right * (swW + apronW) + b.up * rightDrop, bR + b.right * (if (a.shortcutSide == 1) 0f else swW) + b.up * rightDrop,
-                        apronCol[0], apronCol[1], apronCol[2], 1f, -1.28f, customNormal = a.up
-                    )
-                } else {
-                    val edgeDrop = 9.5f
-                    acc.quad(
-                        aR + a.right * swW + a.up * 0.12f, aR + a.right * swW - a.up * edgeDrop,
-                        bR + b.right * swW - b.up * edgeDrop, bR + b.right * swW + b.up * 0.12f,
-                        0.32f, 0.34f, 0.38f, 1f, -1.25f, a.right
-                    )
+                    acc.quad(aR + a.up * 0.04f, aR + aFlatR * swW - Vec3(0f, 0.08f, 0f), bR + bFlatR * swW - Vec3(0f, 0.08f, 0f), bR + b.up * 0.04f, swCol[0], swCol[1], swCol[2], 1f, -1.25f, customNormal = Vec3(0f, 1f, 0f))
+                    if (!cutR && clearEmbankmentOuter(aOuterR, i) && clearEmbankmentOuter(bOuterR, (i + 1) % count)) {
+                        acc.quad(
+                            aR + aFlatR * swW - Vec3(0f, 0.08f, 0f), aOuterR,
+                            bOuterR, bR + bFlatR * swW - Vec3(0f, 0.08f, 0f),
+                            apronCol[0], apronCol[1], apronCol[2], 1f, -1.28f, customNormal = (aFlatR * 0.45f + Vec3(0f, 0.9f, 0f)).normalized()
+                        )
+                    } else if (cutR) {
+                        val edgeDrop = 4.2f
+                        acc.quad(
+                            aR + aFlatR * swW - Vec3(0f, 0.08f, 0f), aR + aFlatR * swW - Vec3(0f, edgeDrop, 0f),
+                            bR + bFlatR * swW - Vec3(0f, edgeDrop, 0f), bR + bFlatR * swW - Vec3(0f, 0.08f, 0f),
+                            0.32f, 0.34f, 0.38f, 1f, -1.25f, aFlatR
+                        )
+                    }
                 }
             }
         }
@@ -695,12 +735,24 @@ object MeshBuilder {
                 acc.quad(aL + a.right * 0.26f + a.up * 0.025f, aL + a.right * (0.26f + edgeStripe) + a.up * 0.025f, bL + b.right * (0.26f + edgeStripe) + b.up * 0.025f, bL + b.right * 0.26f + b.up * 0.025f, bEdgeCol[0], bEdgeCol[1], bEdgeCol[2], 1f, 0.04f, a.up)
                 acc.quad(aR - a.right * (0.26f + edgeStripe) + a.up * 0.025f, aR - a.right * 0.26f + a.up * 0.025f, bR - b.right * 0.26f + b.up * 0.025f, bR - b.right * (0.26f + edgeStripe) + b.up * 0.025f, bEdgeCol[0], bEdgeCol[1], bEdgeCol[2], 1f, 0.04f, a.up)
 
-                // Continuous earthy embankment under ground-level branches so there is ZERO floating seam or void!
+                // Narrow horizontal downward-sloped shoulder under ground-level branches, skipped near fork/merge mouths & main road!
                 val bFrac = k.toFloat() / (bPts.size - 1).coerceAtLeast(1)
                 if (br.kind != BranchKind.ELEVATED_BYPASS && br.kind != BranchKind.UNDERGROUND_TUNNEL && br.kind != BranchKind.JUMP_RAMP) {
-                    val skirtW = 14f
-                    acc.quad(aL - a.right * skirtW - a.up * 0.35f, aL - a.up * 0.15f, bL - b.up * 0.15f, bL - b.right * skirtW - b.up * 0.35f, apronCol[0], apronCol[1], apronCol[2], 1f, -1.28f, a.up)
-                    acc.quad(aR - a.up * 0.15f, aR + a.right * skirtW - a.up * 0.35f, bR + b.right * skirtW - b.up * 0.35f, bR - b.up * 0.15f, apronCol[0], apronCol[1], apronCol[2], 1f, -1.28f, a.up)
+                    val skirtW = 4.6f
+                    val bDrop = -2.2f
+                    val baFlatR = flatRightOf(a)
+                    val bbFlatR = flatRightOf(b)
+                    val skipInner = bFrac < 0.16f || bFrac > 0.84f
+                    val aSkL = aL - baFlatR * skirtW + Vec3(0f, bDrop, 0f)
+                    val bSkL = bL - bbFlatR * skirtW + Vec3(0f, bDrop, 0f)
+                    val aSkR = aR + baFlatR * skirtW + Vec3(0f, bDrop, 0f)
+                    val bSkR = bR + bbFlatR * skirtW + Vec3(0f, bDrop, 0f)
+                    if (!(skipInner && br.sideSign > 0) && clearEmbankmentOuter(aSkL, -999, br) && clearEmbankmentOuter(bSkL, -999, br)) {
+                        acc.quad(aSkL, aL - Vec3(0f, 0.08f, 0f), bL - Vec3(0f, 0.08f, 0f), bSkL, apronCol[0], apronCol[1], apronCol[2], 1f, -1.28f, (baFlatR * -0.45f + Vec3(0f, 0.9f, 0f)).normalized())
+                    }
+                    if (!(skipInner && br.sideSign < 0) && clearEmbankmentOuter(aSkR, -999, br) && clearEmbankmentOuter(bSkR, -999, br)) {
+                        acc.quad(aR - Vec3(0f, 0.08f, 0f), aSkR, bSkR, bR - Vec3(0f, 0.08f, 0f), apronCol[0], apronCol[1], apronCol[2], 1f, -1.28f, (baFlatR * 0.45f + Vec3(0f, 0.9f, 0f)).normalized())
+                    }
                 }
 
                 // Galvanized steel guardrails / earthen berms (keep entry & exit inner side open for smooth merge!)
@@ -915,23 +967,24 @@ object MeshBuilder {
                         tunnelLightCol[0], tunnelLightCol[1], tunnelLightCol[2], 1f, 0.9f, a.right * -1f
                     )
                 }
-                // Monumental solid concrete/rock entrance & exit portal headwalls with hazard clearance chevron bar!
+                // Monumental solid concrete/rock entrance & exit portal headwalls seated FLUSH at zone.startIdx and zone.endIdx!
                 if (i == zone.startIdx || i == zone.endIdx - 1) {
                     val isEntrance = (i == zone.startIdx)
                     val outSign = if (isEntrance) -1f else 1f
-                    val pHead = a.pos + a.forward * (outSign * 0.6f)
+                    val pEdge = if (isEntrance) a else b
+                    val pHead = pEdge.pos + pEdge.forward * (outSign * 0.6f)
                     val headMat = if (isBoxTunnel) -1.42f else -1.28f
                     val headRgb = if (isBoxTunnel) floatArrayOf(0.42f, 0.44f, 0.48f) else caveShellCol
                     for (side in listOf(-1f, 1f)) {
-                        addOrientedBox(acc, pHead + a.right * (side * (tunnelWallR + 2.6f)) + a.up * ((tunnelWallH + 4.8f) * 0.5f - floorSkirtDrop * 0.5f), a.right, a.forward, 5.2f, tunnelWallH + 4.8f + floorSkirtDrop, 3.2f, headRgb, headMat)
+                        addOrientedBox(acc, pHead + pEdge.right * (side * (tunnelWallR + 2.6f)) + pEdge.up * ((tunnelWallH + 4.8f) * 0.5f - floorSkirtDrop * 0.7f), pEdge.right, pEdge.forward, 5.2f, tunnelWallH + 4.8f + floorSkirtDrop * 1.4f, 3.2f, headRgb, headMat)
                     }
-                    addOrientedBox(acc, pHead + a.up * (tunnelWallH + 2.6f), a.right, a.forward, (tunnelWallR + 5.2f) * 2f, 5.2f, 3.2f, headRgb, headMat)
+                    addOrientedBox(acc, pHead + pEdge.up * (tunnelWallH + 2.6f), pEdge.right, pEdge.forward, (tunnelWallR + 5.2f) * 2f, 5.2f, 3.2f, headRgb, headMat)
                     val chevCount = 12
                     val chevW = (tunnelWallR * 2f) / chevCount
                     for (ci in 0 until chevCount) {
                         val cx = -tunnelWallR + (ci + 0.5f) * chevW
                         val cCol = if (ci % 2 == 0) hazardYel else hazardBlk
-                        addOrientedBox(acc, pHead + a.forward * (outSign * 1.75f) + a.right * cx + a.up * (tunnelWallH - 0.15f), a.right, a.forward, chevW * 0.96f, 0.85f, 0.36f, cCol, if (ci % 2 == 0) 0.55f else 0f)
+                        addOrientedBox(acc, pHead + pEdge.forward * (outSign * 1.75f) + pEdge.right * cx + pEdge.up * (tunnelWallH - 0.15f), pEdge.right, pEdge.forward, chevW * 0.96f, 0.85f, 0.36f, cCol, if (ci % 2 == 0) 0.55f else 0f)
                     }
                 }
             }
@@ -1267,24 +1320,25 @@ object MeshBuilder {
                     addOrientedBox(acc, base + Vec3(0f, towerH + tierH + 9.2f, 0f), right, forward, 0.65f, 0.65f, 0.65f, floatArrayOf(1f, 0.18f, 0.18f), 1f)
                 }
                 1 -> {
-                    // Smooth sculpted 16-segment ridged mountains & flat-topped stratified mesas (NO blocky 4-sided pyramids!)
-                    val rx = prop.width * 0.62f
-                    val rz = prop.depth * 0.62f
+                    // Smooth sculpted ridged mountains & flat-topped stratified mesas strictly bounded to TrackGeometry.mountainMaxHorizontalRadius!
+                    val rx = prop.width * 0.50f
+                    val rz = prop.depth * 0.50f
                     val h = prop.height
                     val seed = (prop.pos.x * 0.13f + prop.pos.z * 0.17f)
                     when (track.trackId) {
                         TrackId.CANYON_RUN, TrackId.SOLAR_DESERT -> {
-                            addSculptedMountain(acc, base, right, forward, rx * 1.25f, rz * 1.15f, h, prop.colorRgb, prop.accentRgb, isMesa = true, isSnowCapped = false, seed = seed)
+                            addSculptedMountain(acc, base, right, forward, rx, rz, h, prop.colorRgb, prop.accentRgb, isMesa = true, isSnowCapped = false, seed = seed)
                         }
                         TrackId.REDLINE_GORGE, TrackId.ALPINE_SNOW -> {
-                            addSculptedMountain(acc, base, right, forward, rx * 1.48f, rz * 1.34f, h, prop.colorRgb, floatArrayOf(0.93f, 0.96f, 1.0f), isMesa = false, isSnowCapped = true, seed = seed)
-                            addSculptedMountain(acc, base + right * (rx * 0.56f), right, forward, rx * 0.92f, rz * 0.85f, h * 0.68f, prop.colorRgb, floatArrayOf(0.90f, 0.94f, 0.99f), isMesa = false, isSnowCapped = true, seed = seed + 2.3f, segs = 7, rings = 2)
+                            addSculptedMountain(acc, base, right, forward, rx, rz, h, prop.colorRgb, floatArrayOf(0.93f, 0.96f, 1.0f), isMesa = false, isSnowCapped = true, seed = seed)
+                            // Secondary ridge strictly tucked inside the SAME horizontal footprint (0.18 + 0.62 = 0.80 <= 1.0)
+                            addSculptedMountain(acc, base + right * (rx * 0.18f), right, forward, rx * 0.62f, rz * 0.60f, h * 0.78f, prop.colorRgb, floatArrayOf(0.90f, 0.94f, 0.99f), isMesa = false, isSnowCapped = true, seed = seed + 2.3f, segs = 7, rings = 2)
                         }
                         TrackId.SAKURA_PASS -> {
-                            addSculptedMountain(acc, base, right, forward, rx * 1.48f, rz * 1.34f, h, prop.colorRgb, floatArrayOf(0.86f, 0.90f, 0.95f), isMesa = false, isSnowCapped = true, seed = seed)
+                            addSculptedMountain(acc, base, right, forward, rx, rz, h, prop.colorRgb, floatArrayOf(0.86f, 0.90f, 0.95f), isMesa = false, isSnowCapped = true, seed = seed)
                         }
                         else -> {
-                            addSculptedMountain(acc, base, right, forward, rx * 1.42f, rz * 1.28f, h, prop.colorRgb, prop.accentRgb, isMesa = false, isSnowCapped = false, seed = seed)
+                            addSculptedMountain(acc, base, right, forward, rx, rz, h, prop.colorRgb, prop.accentRgb, isMesa = false, isSnowCapped = false, seed = seed)
                         }
                     }
                 }
@@ -1641,8 +1695,8 @@ object MeshBuilder {
         segs: Int = 9, rings: Int = 3
     ) {
         val up = Vec3(0f, 1f, 0f)
-        val broadRx = if (isMesa) rx * 1.28f else rx * 1.38f
-        val broadRz = if (isMesa) rz * 1.28f else rz * 1.32f
+        val broadRx = rx
+        val broadRz = rz
         val naturalH = if (isMesa) h * 0.78f else h * 0.72f
         fun ringRadiusFactor(t: Float): Float = if (isMesa) {
             when {
@@ -1660,10 +1714,10 @@ object MeshBuilder {
         fun vertexAt(segIdx: Int, ringIdx: Int): Pair<Vec3, FloatArray> {
             val ang = (segIdx.toFloat() / segs) * 2f * PI.toFloat()
             val t = ringIdx.toFloat() / rings
-            val ridge = 1f +
-                0.18f * sin(ang * 2f + seed) +
-                0.12f * cos(ang * 4f - seed * 1.3f + t * 1.7f) +
-                0.06f * sin(ang * 6f + seed * 0.7f - t * 2.2f)
+            val ridge = (1f +
+                0.14f * sin(ang * 2f + seed) +
+                0.08f * cos(ang * 4f - seed * 1.3f + t * 1.7f) +
+                0.04f * sin(ang * 6f + seed * 0.7f - t * 2.2f)).coerceIn(0.76f, 1.24f)
             val rf = ringRadiusFactor(t) * ridge
             val hWobble = if (isMesa && ringIdx == rings) 0f else (sin(ang * 2f + seed * 0.6f) * 0.09f + cos(ang * 3f - seed) * 0.05f) * naturalH * t * (1f - t * 0.25f)
             val py = (t * naturalH + hWobble).coerceAtLeast(0f)
