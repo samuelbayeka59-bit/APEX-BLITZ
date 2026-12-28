@@ -112,8 +112,10 @@ import com.example.data.RaceConfig
 import com.example.data.UiState
 import com.example.game.Race3DRenderer
 import com.example.game.RaceEngine
+import com.example.game.RaceFinishRules
 import com.example.game.RaceHudSnapshot
 import com.example.game.TrackGeometry
+import com.example.util.V1013Strings
 import com.example.ui.theme.CarbonBorder
 import com.example.ui.theme.CarbonSurface
 import com.example.ui.theme.DangerCrimson
@@ -183,6 +185,7 @@ fun RaceScreen(
         viewModel.audioEngine.startEngine(config.carSpec.bodyStyle)
         onDispose {
             viewModel.audioEngine.stopEngine()
+            renderer.releaseVideoPlayers()
         }
     }
 
@@ -205,6 +208,13 @@ fun RaceScreen(
             val (emoji, _) = GameCatalog.stickers[sIdx]
             activeEmoteBanner = emoji to latest.senderName
         }
+    }
+    LaunchedEffect(hud.botStickerSeq) {
+        val sender = hud.botStickerSender ?: return@LaunchedEffect
+        if (config.onlineRoomId == null || hud.botStickerSeq <= 0 || sender.isBlank()) return@LaunchedEffect
+        val sIdx = hud.botStickerId.coerceIn(0, GameCatalog.stickers.lastIndex)
+        val (emoji, _) = GameCatalog.stickers[sIdx]
+        activeEmoteBanner = emoji to sender
     }
     LaunchedEffect(activeEmoteBanner) {
         if (activeEmoteBanner != null) {
@@ -586,12 +596,24 @@ fun RaceScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    val vtxTop = remember(s.langCode) { V1013Strings.forLang(s.langCode) }
                     if (hud.countdownValue >= 0) {
                         Text(
                             text = if (hud.countdownValue == 0) s.raceGo else "${hud.countdownValue}",
                             style = MaterialTheme.typography.displayLarge.copy(fontSize = 62.sp),
                             color = if (hud.countdownValue == 0) NeonEmerald else NitroAmber
                         )
+                    } else if (hud.playerEliminated) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50.dp))
+                                .background(DangerCrimson.copy(alpha = 0.92f))
+                                .border(1.5.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(50.dp))
+                                .padding(horizontal = 16.dp, vertical = 5.dp)
+                                .testTag("hud_player_eliminated_banner")
+                        ) {
+                            Text(vtxTop.eliminatedBanner, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Black), color = Color.White)
+                        }
                     } else if (hud.isWrecked) {
                         Box(
                             modifier = Modifier
@@ -600,6 +622,22 @@ fun RaceScreen(
                                 .padding(horizontal = 16.dp, vertical = 5.dp)
                         ) {
                             Text(s.raceDefeat, style = MaterialTheme.typography.labelMedium, color = Color.White)
+                        }
+                    } else if (hud.isElimination && !hud.eliminatedName.isNullOrBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50.dp))
+                                .background(Color(0xE87F1D1D))
+                                .border(1.5.dp, DangerCrimson, RoundedCornerShape(50.dp))
+                                .padding(horizontal = 14.dp, vertical = 4.dp)
+                                .testTag("hud_elim_event_banner")
+                        ) {
+                            Text(
+                                "${vtxTop.eliminatedBanner} ${hud.eliminatedName}",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                                maxLines = 1
+                            )
                         }
                     } else if (activeEmoteBanner != null) {
                         val (emoji, senderPseudo) = activeEmoteBanner!!
@@ -624,6 +662,30 @@ fun RaceScreen(
                                 .padding(horizontal = 14.dp, vertical = 4.dp)
                         ) {
                             Text(hud.fanPopup ?: "", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+                        }
+                    }
+                    if (hud.isElimination && !hud.playerEliminated && hud.countdownValue < 0) {
+                        val urgencyColor = if (hud.eliminationCountdownSec <= 3) DangerCrimson else NitroAmber
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50.dp))
+                                .background(Color(0xE6101726))
+                                .border(1.5.dp, urgencyColor, RoundedCornerShape(50.dp))
+                                .padding(horizontal = 14.dp, vertical = 4.dp)
+                                .testTag("hud_elim_countdown_badge"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "${vtxTop.eliminationNextIn}: ${hud.eliminationCountdownSec}s",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                                color = urgencyColor
+                            )
+                            Text(
+                                text = "• ${hud.activeRacersCount} ${vtxTop.lastSurvivor.take(4)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.85f)
+                            )
                         }
                     }
                     if (hud.frozenActive) {
@@ -768,10 +830,15 @@ fun RaceScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            val vtxHud = remember(s.langCode) { V1013Strings.forLang(s.langCode) }
                             Text(
-                                text = "T${hud.lap}/${hud.totalLaps} • ${formatRaceTime(hud.elapsedMs)}",
+                                text = if (hud.isElimination) {
+                                    "${vtxHud.eliminationLabel} • ${hud.activeRacersCount}/${hud.totalRacers} • ${formatRaceTime(hud.elapsedMs)}"
+                                } else {
+                                    "T${hud.lap}/${hud.totalLaps} • ${formatRaceTime(hud.elapsedMs)}"
+                                },
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color.White.copy(alpha = 0.92f),
+                                color = if (hud.isElimination) NitroAmber else Color.White.copy(alpha = 0.92f),
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(ObsidianBg.copy(alpha = 0.62f))
@@ -1684,6 +1751,25 @@ fun RaceScreen(
                             }
                         }
 
+                        // Progressive Standings Reveal + 5s Continue Lock for Online Races
+                        val isOnlineRace = config.onlineRoomId != null
+                        val vtxFin = remember(s.langCode) { V1013Strings.forLang(s.langCode) }
+                        var finishElapsedSec by remember(config.raceSessionId) { mutableStateOf(0f) }
+                        LaunchedEffect(config.raceSessionId, isOnlineRace) {
+                            if (!isOnlineRace) return@LaunchedEffect
+                            val startMs = System.currentTimeMillis()
+                            while (finishElapsedSec < 14f) {
+                                finishElapsedSec = ((System.currentTimeMillis() - startMs) / 1000f).coerceAtLeast(0f)
+                                delay(250L)
+                            }
+                        }
+                        val shownStandings = remember(out.standings, isOnlineRace, finishElapsedSec) {
+                            RaceFinishRules.visibleStandings(out.standings, isOnlineRace, finishElapsedSec)
+                        }
+                        val waitingForOthers = isOnlineRace && shownStandings.size < out.standings.size
+                        val continueRemSec = RaceFinishRules.continueSecondsRemaining(isOnlineRace, finishElapsedSec)
+                        val continueEnabled = RaceFinishRules.isContinueEnabled(isOnlineRace, finishElapsedSec)
+
                         // Full Scrollable Standings Table
                         if (out.standings.isNotEmpty()) {
                             Box(
@@ -1696,7 +1782,7 @@ fun RaceScreen(
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
                                 LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    items(out.standings, key = { "${it.position}_${it.name}" }) { row ->
+                                    items(shownStandings, key = { "${it.position}_${it.name}" }) { row ->
                                         val rowColor = when (row.position) {
                                             1 -> NitroAmber
                                             2 -> TextPrimary
@@ -1751,6 +1837,19 @@ fun RaceScreen(
                                             )
                                         }
                                     }
+                                    if (waitingForOthers) {
+                                        item(key = "waiting_racers_footer") {
+                                            Text(
+                                                text = "${vtxFin.waitingRacers} (${shownStandings.size}/${out.standings.size})",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = NitroAmber,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(vertical = 4.dp),
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1768,10 +1867,15 @@ fun RaceScreen(
                                 )
                             }
                             NeonActionButton(
-                                text = "Continuer",
+                                text = if (!continueEnabled) {
+                                    String.format(vtxFin.continueCountdownFmt, continueRemSec)
+                                } else {
+                                    "Continuer"
+                                },
                                 icon = Icons.Filled.PlayArrow,
                                 accent = NeonEmerald,
                                 secondaryAccent = NeonCyan,
+                                enabled = continueEnabled,
                                 testTag = "finish_continue_button",
                                 onClick = { viewModel.quitRace() },
                                 modifier = Modifier.weight(1f)

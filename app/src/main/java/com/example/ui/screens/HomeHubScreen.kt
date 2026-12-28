@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -14,13 +17,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -28,22 +34,34 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MusicOff
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.AlertDialog
@@ -76,6 +94,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.CarSpec
+import com.example.data.ControlMode
 import com.example.data.GameCatalog
 import com.example.data.OwnedCar
 import com.example.data.PlayerProfile
@@ -86,6 +105,7 @@ import com.example.data.UiState
 import com.example.ui.theme.CarbonBorder
 import com.example.ui.theme.CarbonElevated
 import com.example.ui.theme.CarbonSurface
+import com.example.ui.theme.DangerCrimson
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NeonEmerald
 import com.example.ui.theme.NitroAmber
@@ -98,6 +118,7 @@ import com.example.util.AppLanguage
 import com.example.util.AppLocale
 import com.example.util.LocalAppStrings
 import com.example.util.NotificationHelper
+import com.example.util.V1013Strings
 import com.example.viewmodel.AppScreen
 import com.example.viewmodel.AppViewModel
 
@@ -116,6 +137,7 @@ fun HomeHubScreen(
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     val lang by viewModel.currentLanguage.collectAsStateWithLifecycle()
     val langCode by viewModel.languageCode.collectAsStateWithLifecycle()
+    val controlMode by viewModel.controlMode.collectAsStateWithLifecycle()
 
     val profile = (profileState as? UiState.Success)?.data ?: viewModel.currentProfile()
     val nexus = (nexusState as? UiState.Success)?.data
@@ -640,162 +662,390 @@ fun HomeHubScreen(
     }
 
     if (showSettingsDialog) {
-        SettingsLanguageDialog(
+        SettingsFullScreenOverlay(
             lang = lang,
             selectedCode = langCode,
+            profile = profile,
+            controlMode = controlMode,
             musicMuted = musicMuted,
             sfxMuted = sfxMuted,
             onToggleMusic = { viewModel.toggleMusic() },
             onToggleSfx = { viewModel.toggleSfx() },
+            onSelectControlMode = { viewModel.setControlMode(it) },
             onSelectLanguage = { code -> viewModel.setLanguage(code) },
+            onSignOut = {
+                showSettingsDialog = false
+                onSignOut()
+            },
             onDismiss = { showSettingsDialog = false }
         )
     }
 }
 
+/** Set this constant to your deployed Cloudflare Pages URL (e.g. "https://apexblitz.pages.dev") after publishing /site/. */
+private const val OFFICIAL_SITE_BASE_URL = ""
+
 @Composable
-private fun SettingsLanguageDialog(
+private fun SettingsFullScreenOverlay(
     lang: AppLanguage,
     selectedCode: String,
+    profile: PlayerProfile,
+    controlMode: ControlMode,
     musicMuted: Boolean,
     sfxMuted: Boolean,
     onToggleMusic: () -> Unit,
     onToggleSfx: () -> Unit,
+    onSelectControlMode: (ControlMode) -> Unit,
     onSelectLanguage: (String) -> Unit,
+    onSignOut: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val vtx = remember(selectedCode) { V1013Strings.forLang(selectedCode) }
     val notifGranted = remember { NotificationHelper.hasNotificationPermission(context) }
+    var legalNotice by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = CarbonElevated,
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = lang.settings.uppercase(),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = NeonCyan
+    BackHandler(onBack = onDismiss)
+
+    fun openSitePage(path: String) {
+        val base = OFFICIAL_SITE_BASE_URL.trim().trimEnd('/')
+        if (base.startsWith("https://")) {
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$base/$path")))
+            }.onFailure {
+                legalNotice = vtx.websiteNotConfigured
+            }
+        } else {
+            legalNotice = vtx.websiteNotConfigured
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF070C16), Color(0xFF0B1424), Color(0xFF060A12))
                 )
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50.dp))
-                        .background(ObsidianBg.copy(alpha = 0.85f))
-                        .border(1.dp, NeonCyan.copy(alpha = 0.45f), RoundedCornerShape(50.dp))
-                        .padding(horizontal = 10.dp, vertical = 3.dp)
-                ) {
+            )
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .testTag("settings_fullscreen_overlay")
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Top Header Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(CarbonSurface.copy(alpha = 0.88f))
+                    .border(1.dp, CarbonBorder)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("settings_back_button")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = lang.close, tint = NeonCyan)
+                    }
                     Text(
-                        text = com.example.BuildConfig.VERSION_NAME,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        text = vtx.settingsTitle,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                         color = Color.White
                     )
                 }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50.dp))
+                        .background(ObsidianBg.copy(alpha = 0.90f))
+                        .border(1.dp, NeonCyan.copy(alpha = 0.50f), RoundedCornerShape(50.dp))
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "${vtx.versionLabel} ${com.example.BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = NeonCyan
+                    )
+                }
             }
-        },
-        text = {
+
+            // Scrollable Settings Body
             Column(
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (!musicMuted) NeonCyan.copy(alpha = 0.16f) else ObsidianBg)
-                            .border(1.dp, if (!musicMuted) NeonCyan else CarbonBorder, RoundedCornerShape(10.dp))
-                            .clickable(onClick = onToggleMusic)
-                            .padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(if (musicMuted) Icons.Filled.MusicOff else Icons.Filled.MusicNote, contentDescription = null, tint = if (musicMuted) TextMuted else NeonCyan, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text(lang.music, style = MaterialTheme.typography.labelSmall, color = TextPrimary, maxLines = 1)
+                // 1. Audio & Notifications
+                SettingsSectionCard(title = vtx.settingsAudio, icon = Icons.Filled.MusicNote, accent = NeonCyan) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SettingsTogglePill(
+                            label = lang.music,
+                            active = !musicMuted,
+                            activeColor = NeonCyan,
+                            icon = if (musicMuted) Icons.Filled.MusicOff else Icons.Filled.MusicNote,
+                            testTag = "settings_music_toggle",
+                            onClick = onToggleMusic,
+                            modifier = Modifier.weight(1f)
+                        )
+                        SettingsTogglePill(
+                            label = lang.soundFx,
+                            active = !sfxMuted,
+                            activeColor = NitroAmber,
+                            icon = if (sfxMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                            testTag = "settings_sfx_toggle",
+                            onClick = onToggleSfx,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                     Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
+                            .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (!sfxMuted) NitroAmber.copy(alpha = 0.16f) else ObsidianBg)
-                            .border(1.dp, if (!sfxMuted) NitroAmber else CarbonBorder, RoundedCornerShape(10.dp))
-                            .clickable(onClick = onToggleSfx)
-                            .padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
+                            .background(ObsidianBg.copy(alpha = 0.72f))
+                            .border(1.dp, if (notifGranted) NeonEmerald.copy(alpha = 0.55f) else CarbonBorder, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(if (sfxMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, tint = if (sfxMuted) TextMuted else NitroAmber, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text(lang.soundFx, style = MaterialTheme.typography.labelSmall, color = TextPrimary, maxLines = 1)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Filled.Notifications, contentDescription = null, tint = if (notifGranted) NeonEmerald else TextMuted, modifier = Modifier.size(18.dp))
+                            Text(vtx.settingsNotifications, style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                        }
+                        Text(
+                            text = if (notifGranted) "ON" else "OFF",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = if (notifGranted) NeonEmerald else TextMuted
+                        )
                     }
                 }
-                Text(
-                    text = "${lang.notifications} : ${if (notifGranted) "ON" else "OFF"}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (notifGranted) NeonEmerald else TextMuted
-                )
-                Text(
-                    text = "${lang.language.uppercase()} (20)",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = NitroAmber
-                )
-                val rows = remember { AppLocale.supportedLanguages.chunked(2) }
-                rows.forEach { pair ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        pair.forEach { option ->
-                            val isSelected = option.code == selectedCode
+
+                // 2. Controls & Graphics
+                SettingsSectionCard(title = vtx.settingsControls, icon = Icons.Filled.SportsEsports, accent = PlasmaMagenta) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            Triple(ControlMode.TOUCH, "Touch", Icons.Filled.TouchApp),
+                            Triple(ControlMode.JOYSTICK, "Joystick", Icons.Filled.SportsEsports),
+                            Triple(ControlMode.TILT, "Tilt", Icons.Filled.ScreenRotation)
+                        ).forEach { (mode, label, ic) ->
+                            val selected = controlMode == mode
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSelected) NeonCyan.copy(alpha = 0.20f) else ObsidianBg.copy(alpha = 0.72f))
-                                    .border(1.dp, if (isSelected) NeonCyan else CarbonBorder, RoundedCornerShape(10.dp))
-                                    .clickable { onSelectLanguage(option.code) }
-                                    .padding(horizontal = 10.dp)
-                                    .testTag("lang_option_${option.code}"),
+                                    .background(if (selected) PlasmaMagenta.copy(alpha = 0.24f) else ObsidianBg)
+                                    .border(1.dp, if (selected) PlasmaMagenta else CarbonBorder, RoundedCornerShape(10.dp))
+                                    .clickable { onSelectControlMode(mode) }
+                                    .testTag("settings_control_${mode.name.lowercase()}"),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.Center
                             ) {
-                                Text(
-                                    text = option.nativeName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isSelected) NeonCyan else TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (isSelected) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(15.dp))
-                                }
+                                Icon(ic, contentDescription = null, tint = if (selected) PlasmaMagenta else TextSecondary, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(label, style = MaterialTheme.typography.labelMedium, color = if (selected) Color.White else TextSecondary, maxLines = 1)
                             }
                         }
-                        if (pair.size == 1) {
-                            Spacer(Modifier.weight(1f))
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(ObsidianBg.copy(alpha = 0.72f))
+                            .border(1.dp, CarbonBorder, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Filled.Tune, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(18.dp))
+                            Text(vtx.settingsGraphics, style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                        }
+                        Text("OpenGL ES 2.0 • 60 FPS", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = NeonCyan)
+                    }
+                }
+
+                // 3. Language Selector (all 20 languages, synced automatically with device language)
+                SettingsSectionCard(title = "${vtx.settingsLanguage} (20)", icon = Icons.Filled.Public, accent = NitroAmber) {
+                    val rows = remember { AppLocale.supportedLanguages.chunked(2) }
+                    rows.forEach { pair ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pair.forEach { option ->
+                                val isSelected = option.code == selectedCode
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isSelected) NeonCyan.copy(alpha = 0.20f) else ObsidianBg.copy(alpha = 0.76f))
+                                        .border(1.dp, if (isSelected) NeonCyan else CarbonBorder, RoundedCornerShape(10.dp))
+                                        .clickable { onSelectLanguage(option.code) }
+                                        .padding(horizontal = 10.dp)
+                                        .testTag("lang_option_${option.code}"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = option.nativeName,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (isSelected) NeonCyan else TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (isSelected) {
+                                        Icon(Icons.Filled.Check, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
                 }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(lang.close, color = NeonCyan)
+
+                // 4. Legal & Official Website (Privacy, Terms, Data Deletion, Contact, Website — NO AdMob policy yet!)
+                SettingsSectionCard(title = vtx.settingsLegal, icon = Icons.Filled.Policy, accent = NeonEmerald) {
+                    Text(
+                        text = vtx.siteLanguageNote,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary
+                    )
+                    SettingsActionRow(vtx.privacyPolicy, Icons.Filled.Policy, NeonEmerald, "settings_privacy_btn") { openSitePage("privacy.html") }
+                    SettingsActionRow(vtx.termsOfUse, Icons.Filled.Description, NeonCyan, "settings_terms_btn") { openSitePage("terms.html") }
+                    SettingsActionRow(vtx.dataDeletion, Icons.Filled.DeleteOutline, NitroAmber, "settings_data_deletion_btn") { openSitePage("data-deletion.html") }
+                    SettingsActionRow(vtx.contactUs, Icons.Filled.MailOutline, PlasmaMagenta, "settings_contact_btn") { openSitePage("contact.html") }
+                    SettingsActionRow(vtx.officialWebsite, Icons.Filled.Public, NeonCyan, "settings_website_btn") { openSitePage("index.html") }
+                    if (legalNotice != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(NitroAmber.copy(alpha = 0.14f))
+                                .border(1.dp, NitroAmber.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("settings_legal_notice")
+                        ) {
+                            Text(legalNotice!!, style = MaterialTheme.typography.labelSmall, color = NitroAmber)
+                        }
+                    }
+                }
+
+                // 5. Account & Cloud Sync
+                SettingsSectionCard(title = vtx.settingsAccount, icon = Icons.Filled.Person, accent = NeonCyan) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(profile.displayName, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1)
+                            Text("${lang.credits}: ${profile.credits} • ${lang.fans}: ${profile.fans} • ${lang.wins}: ${profile.wins}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(DangerCrimson.copy(alpha = 0.22f))
+                                .border(1.dp, DangerCrimson.copy(alpha = 0.70f), RoundedCornerShape(10.dp))
+                                .clickable(onClick = onSignOut)
+                                .padding(horizontal = 14.dp)
+                                .testTag("settings_signout_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = DangerCrimson, modifier = Modifier.size(16.dp))
+                                Text("Déconnexion", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
             }
         }
-    )
+    }
+}
+
+@Composable
+private fun SettingsSectionCard(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accent: Color,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(CarbonElevated.copy(alpha = 0.85f))
+            .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+            Text(title.uppercase(), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = accent)
+        }
+        content()
+    }
+}
+
+@Composable
+private fun SettingsTogglePill(
+    label: String,
+    active: Boolean,
+    activeColor: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (active) activeColor.copy(alpha = 0.18f) else ObsidianBg)
+            .border(1.dp, if (active) activeColor else CarbonBorder, RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = if (active) activeColor else TextMuted, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = if (active) Color.White else TextSecondary, maxLines = 1)
+    }
+}
+
+@Composable
+private fun SettingsActionRow(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accent: Color,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(ObsidianBg.copy(alpha = 0.78f))
+            .border(1.dp, CarbonBorder, RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
+    }
 }
 
 @Composable

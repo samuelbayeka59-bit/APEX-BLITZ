@@ -881,7 +881,7 @@ class GameRepository(
                     "paintHex" to paintHex,
                     "rimHex" to rimHex,
                     "underglowHex" to underglowHex,
-                    "liveryIndex" to liveryIndex.coerceIn(0, 3).toLong(),
+                    "liveryIndex" to liveryIndex.coerceIn(0, 49).toLong(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -1033,17 +1033,17 @@ class GameRepository(
                     )
                 }
 
-                // Immutable anti-cheat reward claim receipt
+                // Immutable anti-cheat reward claim receipt (strictly matches firestore.rules keys)
                 tx.set(
                     claimRef,
                     mapOf(
                         "userId" to uid,
+                        "claimId" to claimId,
                         "trackId" to outcome.config.trackId.name,
                         "position" to outcome.position.coerceIn(1, 30).toLong(),
                         "creditsAwarded" to safeCreditsDelta,
                         "fansAwarded" to safeFansDelta,
                         "xpAwarded" to safeXpDelta,
-                        "raceTimeMs" to outcome.raceTimeMs.coerceIn(1000L, 3_600_000L),
                         "createdAt" to FieldValue.serverTimestamp()
                     )
                 )

@@ -67,6 +67,39 @@ import com.example.util.LocalAppStrings
 import com.example.util.NotificationHelper
 import com.example.viewmodel.AppScreen
 import com.example.viewmodel.AppViewModel
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.GroupAdd
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.core.content.ContextCompat
+import com.example.data.FriendInvite
+import com.example.data.TrackId
+import com.example.data.UiState
+import com.example.util.V1013Strings
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -123,6 +156,25 @@ private fun ApexBlitzRoot() {
         onDispose { splashNetMonitor.release() }
     }
 
+    DisposableEffect(Unit) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (intent?.action == Intent.ACTION_LOCALE_CHANGED) {
+                    rootLanguageCode = AppLocale.syncWithSystemLanguage(context)
+                }
+            }
+        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter(Intent.ACTION_LOCALE_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
+
     var splashDone by remember { mutableStateOf(false) }
     var lastBackgroundMs by remember { mutableStateOf(0L) }
     val bgLifecycleOwner = LocalLifecycleOwner.current
@@ -131,6 +183,7 @@ private fun ApexBlitzRoot() {
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> lastBackgroundMs = System.currentTimeMillis()
                 Lifecycle.Event.ON_RESUME -> {
+                    rootLanguageCode = AppLocale.syncWithSystemLanguage(context)
                     val awayMs = if (lastBackgroundMs > 0L) System.currentTimeMillis() - lastBackgroundMs else 0L
                     if (lastBackgroundMs > 0L && awayMs >= 10L * 60_000L) {
                         splashDone = false
@@ -259,6 +312,7 @@ private fun ApexBlitzAuthenticatedApp(
                     )
                 }
                 Lifecycle.Event.ON_RESUME -> {
+                    viewModel.syncSystemLanguage()
                     viewModel.audioEngine.resumeAudio()
                     viewModel.verifyFirebaseConnection()
                     val nowOnline = viewModel.networkMonitor.checkCurrentlyOnline()
@@ -341,6 +395,102 @@ private fun ApexBlitzAuthenticatedApp(
                         viewModel.verifyFirebaseConnection()
                     }
                 )
+            }
+
+            // Global incoming friend invite popup shown on ANY non-racing menu screen
+            val incomingInvitesState by viewModel.incomingInvitesState.collectAsStateWithLifecycle()
+            val pendingInvite = (incomingInvitesState as? UiState.Success)
+                ?.data
+                ?.firstOrNull { it.status == "pending" }
+            val vmLangCode by viewModel.languageCode.collectAsStateWithLifecycle()
+            if (pendingInvite != null && isOnline && activeRaceConfig == null) {
+                val tx = V1013Strings.forLang(vmLangCode)
+                GlobalFriendInviteDialog(
+                    invite = pendingInvite,
+                    title = tx.inviteReceivedTitle,
+                    joinLabel = tx.inviteJoin,
+                    declineLabel = tx.inviteDecline,
+                    onAccept = {
+                        viewModel.audioEngine.playUiClick()
+                        viewModel.acceptFriendInvite(pendingInvite)
+                    },
+                    onDecline = {
+                        viewModel.audioEngine.playUiClick()
+                        viewModel.declineFriendInvite(pendingInvite)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlobalFriendInviteDialog(
+    invite: FriendInvite,
+    title: String,
+    joinLabel: String,
+    declineLabel: String,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit
+) {
+    val trackLabel = TrackId.fromRaw(invite.trackId).label
+    Dialog(onDismissRequest = onDecline) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 420.dp),
+            shape = RoundedCornerShape(18.dp),
+            color = CarbonSurface,
+            tonalElevation = 8.dp
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.GroupAdd,
+                    contentDescription = title,
+                    tint = NeonCyan
+                )
+                Text(
+                    text = title,
+                    color = NeonCyan,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.sp
+                )
+                Text(
+                    text = "${invite.fromName} • $trackLabel (${invite.laps}T)",
+                    color = TextPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDecline,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("global_invite_decline_button")
+                    ) {
+                        Text(declineLabel, color = Color(0xFFFF6B8A), fontWeight = FontWeight.Bold)
+                    }
+                    Button(
+                        onClick = onAccept,
+                        colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = Color.Black),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("global_invite_accept_button")
+                    ) {
+                        Text(joinLabel, fontWeight = FontWeight.Black)
+                    }
+                }
             }
         }
     }

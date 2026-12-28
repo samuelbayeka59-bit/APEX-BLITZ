@@ -31,6 +31,7 @@ data class AppLanguage(
 object AppLocale {
     private const val PREFS_NAME = "apex_blitz_prefs"
     private const val KEY_LANG = "app_language_code"
+    private const val KEY_LAST_SYSTEM_LANG = "last_system_language_code"
 
     val supportedLanguages: List<AppLanguage> = listOf(
         AppLanguage("fr", "Français", "Jouer", "Carrière", "Garage", "En ligne", "Paramètres", "Langue", "Connexion internet requise.", "Crédits", "Fans", "Vict.", "Compte", "Amis", "Générer un code", "Nouveau code", "Expiré", "Notifications", "Musique", "Effets sonores", "Fermer", "Enregistrer"),
@@ -60,20 +61,34 @@ object AppLocale {
         return supportedLanguages.firstOrNull { it.code == sysLang }?.code ?: "en"
     }
 
-    fun getSavedLanguageCode(context: Context): String {
+    /**
+     * Checks if the phone's system language changed since the last check.
+     * If it changed, automatically updates the saved app language to match the phone!
+     */
+    fun syncWithSystemLanguage(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val saved = prefs.getString(KEY_LANG, null)
-        if (saved != null && supportedLanguages.any { it.code == saved }) {
-            return saved
+        val sysLang = detectDeviceLanguageCode()
+        val lastSys = prefs.getString(KEY_LAST_SYSTEM_LANG, null)
+        if (lastSys == null || lastSys != sysLang) {
+            prefs.edit()
+                .putString(KEY_LAST_SYSTEM_LANG, sysLang)
+                .putString(KEY_LANG, sysLang)
+                .apply()
+            return sysLang
         }
-        return detectDeviceLanguageCode()
+        val saved = prefs.getString(KEY_LANG, null)
+        return if (saved != null && supportedLanguages.any { it.code == saved }) saved else sysLang
     }
+
+    fun getSavedLanguageCode(context: Context): String = syncWithSystemLanguage(context)
 
     fun saveLanguageCode(context: Context, code: String) {
         val valid = supportedLanguages.firstOrNull { it.code == code }?.code ?: detectDeviceLanguageCode()
+        val sysLang = detectDeviceLanguageCode()
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_LANG, valid)
+            .putString(KEY_LAST_SYSTEM_LANG, sysLang)
             .apply()
     }
 

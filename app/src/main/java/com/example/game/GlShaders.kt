@@ -376,12 +376,33 @@ object GlShaders {
         uniform sampler2D uTexture;
         uniform float uAlpha;
         uniform float uGlow;
+        uniform float uTime;
+        uniform float uAnimMode;
         varying vec2 vUV;
         void main() {
             vec4 tex = texture2D(uTexture, vUV);
             if (tex.a < 0.05) discard;
             vec3 rgb = tex.rgb * uGlow;
+            if (uAnimMode > 0.5) {
+                float sweep = smoothstep(0.0, 0.14, abs(fract(vUV.x * 0.85 - uTime * 0.28) - 0.5));
+                float shimmer = (1.0 - sweep) * 0.22;
+                float scan = 0.94 + 0.06 * sin(vUV.y * 90.0 - uTime * 8.0);
+                rgb = (rgb + vec3(shimmer * 0.45, shimmer * 0.82, shimmer)) * scan;
+            }
             gl_FragColor = vec4(rgb, tex.a * uAlpha);
+        }
+    """
+
+    private const val EXTERNAL_TEXTURED_FRAGMENT_SHADER = """
+        #extension GL_OES_EGL_image_external : require
+        precision mediump float;
+        uniform samplerExternalOES uTexture;
+        uniform float uAlpha;
+        uniform float uGlow;
+        varying vec2 vUV;
+        void main() {
+            vec4 tex = texture2D(uTexture, vUV);
+            gl_FragColor = vec4(tex.rgb * uGlow, uAlpha);
         }
     """
 
@@ -389,6 +410,7 @@ object GlShaders {
     fun createParticleProgram(): Int = linkProgram(PARTICLE_VERTEX_SHADER, PARTICLE_FRAGMENT_SHADER)
     fun createSkyProgram(): Int = linkProgram(SKY_VERTEX_SHADER, SKY_FRAGMENT_SHADER)
     fun createTexturedProgram(): Int = linkProgram(TEXTURED_VERTEX_SHADER, TEXTURED_FRAGMENT_SHADER)
+    fun createExternalTexturedProgram(): Int = linkProgram(TEXTURED_VERTEX_SHADER, EXTERNAL_TEXTURED_FRAGMENT_SHADER)
 
     private fun linkProgram(vs: String, fs: String): Int {
         val vShader = compile(GLES20.GL_VERTEX_SHADER, vs)

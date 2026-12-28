@@ -201,7 +201,8 @@ data class CareerEventDef(
     val mustFinishFirst: Boolean = false,
     val noPowerUps: Boolean = false,
     val mode: CareerMode = CareerMode.HISTOIRE,
-    val totalRacers: Int = 10
+    val totalRacers: Int = 10,
+    val isElimination: Boolean = false
 ) {
     fun evaluateStarFlags(outcome: RaceOutcome): Triple<Boolean, Boolean, Boolean> {
         if (outcome.forfeitedOffline) return Triple(false, false, false)
@@ -288,14 +289,18 @@ data class AdSlot(
     val sponsorName: String = "",
     val sponsorId: String = "",
     val imageUrl: String = "",
+    val videoUrl: String = "",
     val expiresAtEpochMs: Long? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
+    fun hasRemoteVideo(): Boolean = videoUrl.trim().startsWith("https://", ignoreCase = true)
+    fun hasRemoteImage(): Boolean = imageUrl.trim().startsWith("https://", ignoreCase = true)
+
     fun isCurrentlyActive(nowMs: Long = System.currentTimeMillis()): Boolean {
         if (!active) return false
         if (isPermanentOwnApp) return true
         if (expiresAtEpochMs != null && expiresAtEpochMs <= nowMs) return false
-        return imageUrl.trim().startsWith("https://", ignoreCase = true)
+        return hasRemoteImage() || hasRemoteVideo()
     }
 }
 
@@ -495,7 +500,8 @@ data class RaceConfig(
     val requiresInternet: Boolean = false,
     val raceSessionId: Long = 0L,
     val unlockedPowerUps: Set<PowerUpType> = PowerUpType.basePowers.toSet(),
-    val powerUpLevels: Map<PowerUpType, Int> = emptyMap()
+    val powerUpLevels: Map<PowerUpType, Int> = emptyMap(),
+    val isElimination: Boolean = false
 )
 
 data class RaceOutcome(

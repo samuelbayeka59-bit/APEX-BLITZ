@@ -8,11 +8,16 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.SurfaceTexture
 import android.graphics.Typeface
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.opengl.GLES11Ext
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import android.opengl.Matrix
+import android.view.Surface
 import com.example.R
 import com.example.data.AdSlot
 import com.example.data.AdSlotCatalog
@@ -73,6 +78,10 @@ class Race3DRenderer(
     // Textured quad shader handles (NFG billboards & APEX BLITZ license plates)
     private var tPos = 0; private var tUV = 0; private var tMVP = 0
     private var tTex = 0; private var tAlpha = 0; private var tGlow = 0
+    private var tTime = 0; private var tAnimMode = 0
+    private var extTexturedProgram = 0
+    private var etPos = 0; private var etUV = 0; private var etMVP = 0
+    private var etTex = 0; private var etAlpha = 0; private var etGlow = 0
     private var texQuadBuf: FloatBuffer? = null
     private var nfgApexTexId = 0
     private var nfgAtelierTexId = 0
@@ -81,6 +90,8 @@ class Race3DRenderer(
     private var plateTexId = 0
     private var blackTexId = 0
     private val remoteAdTexCache = HashMap<String, Int>()
+    private val videoAdCache = HashMap<String, VideoAdSlotPlayer>()
+    private val failedVideoUrls = HashSet<String>()
     private val billboardProps by lazy { track?.scenery?.filter { it.kind == 10 } ?: emptyList() }
     private val overheadTvProps by lazy { track?.scenery?.filter { it.kind == 30 } ?: emptyList() }
     private val stadiumBoardProps by lazy { track?.scenery?.filter { it.kind == 31 } ?: emptyList() }
@@ -139,6 +150,7 @@ class Race3DRenderer(
         skyProgram = GlShaders.createSkyProgram()
         particleProgram = GlShaders.createParticleProgram()
         texturedProgram = GlShaders.createTexturedProgram()
+        extTexturedProgram = GlShaders.createExternalTexturedProgram()
 
         aPos = GLES20.glGetAttribLocation(litProgram, "aPosition")
         aNormal = GLES20.glGetAttribLocation(litProgram, "aNormal")
@@ -172,6 +184,15 @@ class Race3DRenderer(
         tTex = GLES20.glGetUniformLocation(texturedProgram, "uTexture")
         tAlpha = GLES20.glGetUniformLocation(texturedProgram, "uAlpha")
         tGlow = GLES20.glGetUniformLocation(texturedProgram, "uGlow")
+        tTime = GLES20.glGetUniformLocation(texturedProgram, "uTime")
+        tAnimMode = GLES20.glGetUniformLocation(texturedProgram, "uAnimMode")
+
+        etPos = GLES20.glGetAttribLocation(extTexturedProgram, "aPosition")
+        etUV = GLES20.glGetAttribLocation(extTexturedProgram, "aUV")
+        etMVP = GLES20.glGetUniformLocation(extTexturedProgram, "uMVPMatrix")
+        etTex = GLES20.glGetUniformLocation(extTexturedProgram, "uTexture")
+        etAlpha = GLES20.glGetUniformLocation(extTexturedProgram, "uAlpha")
+        etGlow = GLES20.glGetUniformLocation(extTexturedProgram, "uGlow")
 
         // Reusable unit billboard quad (x, y, z, u, v) for soft smoke/ember/spark rendering
         val qData = floatArrayOf(
@@ -289,16 +310,16 @@ class Race3DRenderer(
         Matrix.setLookAtM(viewMatrix, 0, camPos.x, camPos.y, camPos.z, -0.25f, 0.72f, 0f, 0f, 1f, 0f)
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
-        GLES20.glClearColor(0.84f, 0.87f, 0.92f, 1f)
+        GLES20.glClearColor(0.07f, 0.09f, 0.13f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glUseProgram(litProgram)
-        // Bright sunlit hangar key light tuned for rich deep clearcoat reflections
+        // Moody enclosed motorsport showroom spotlighting tuned for glossy metallic paint reflections
         GLES20.glUniform3f(uCamPos, camPos.x, camPos.y, camPos.z)
-        GLES20.glUniform3fv(uLightDir, 1, floatArrayOf(0.42f, 0.88f, 0.44f), 0)
-        GLES20.glUniform3fv(uLightColor, 1, floatArrayOf(1.0f, 0.99f, 0.97f), 0)
-        GLES20.glUniform3fv(uAmbient, 1, floatArrayOf(0.74f, 0.77f, 0.82f), 0)
-        GLES20.glUniform3fv(uFogColor, 1, floatArrayOf(0.84f, 0.87f, 0.92f), 0)
-        GLES20.glUniform1f(uFogDensity, 0.0045f)
+        GLES20.glUniform3fv(uLightDir, 1, floatArrayOf(0.36f, 0.90f, 0.42f), 0)
+        GLES20.glUniform3fv(uLightColor, 1, floatArrayOf(1.0f, 0.97f, 0.93f), 0)
+        GLES20.glUniform3fv(uAmbient, 1, floatArrayOf(0.46f, 0.50f, 0.58f), 0)
+        GLES20.glUniform3fv(uFogColor, 1, floatArrayOf(0.08f, 0.10f, 0.15f), 0)
+        GLES20.glUniform1f(uFogDensity, 0.0085f)
         GLES20.glUniform1f(uTime, timeSec)
 
         // Draw upgraded AAA motorsport hangar showroom
@@ -1329,6 +1350,9 @@ class Race3DRenderer(
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glUniform1i(tTex, 0)
 
+        GLES20.glUniform1f(tTime, timeSec)
+        GLES20.glUniform1f(tAnimMode, 0.0f)
+
         // Car rear "APEX BLITZ" license plates
         if (plateTexId != 0 && plateDraws.isNotEmpty()) {
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, plateTexId)
@@ -1345,9 +1369,23 @@ class Race3DRenderer(
         val activeTrackId = track?.trackId ?: TrackId.NEON_BAY
         val nowMs = System.currentTimeMillis()
 
-        fun resolveAdTexture(placement: String, idx: Int): Pair<Int, Float> {
+        // Update any prepared remote video SurfaceTextures on the GL thread
+        videoAdCache.values.forEach { it.updateFrameIfReady() }
+
+        // Returns Triple(textureId, glow, isExternalVideo) — isAnimated passed separately via animMode
+        fun resolveAdMedia(placement: String, idx: Int): Triple<Int, Float, Int> {
+            // Int flag: 0 = static 2D, 1 = animated own-app 2D, 2 = external OES video texture
             val slot = AdSlotCatalog.resolveSlot(remoteSlots, activeTrackId, placement, idx, nowMs)
-                ?: return Pair(blackTexId, 0.0f) // Empty or expired -> PURE BLACK SCREEN!
+                ?: return Triple(blackTexId, 0.0f, 0)
+            // 1. Remote HTTPS video ad takes priority if valid & supported
+            val videoUrl = slot.videoUrl.trim()
+            if (videoUrl.startsWith("https://") && videoUrl !in failedVideoUrls && extTexturedProgram != 0) {
+                val player = getOrCreateVideoPlayer(videoUrl)
+                if (player != null && player.isFrameReady) {
+                    return Triple(player.oesTexId, 1.18f, 2)
+                }
+            }
+            // 2. Permanent own-app animated billboard
             if (slot.isPermanentOwnApp) {
                 val ownTid = when (slot.sponsorId) {
                     AdSlotCatalog.OWN_APP_APEX -> nfgApexTexId
@@ -1355,23 +1393,64 @@ class Race3DRenderer(
                     AdSlotCatalog.OWN_APP_NFG -> nfgStudioTexId
                     else -> nfgApexTexId
                 }
-                return if (ownTid != 0) Pair(ownTid, 1.24f) else Pair(blackTexId, 0.0f)
+                return if (ownTid != 0) Triple(ownTid, 1.24f, 1) else Triple(blackTexId, 0.0f, 0)
             }
+            // 3. Remote HTTPS image ad
             val url = slot.imageUrl.trim()
             if (url.startsWith("https://")) {
                 val existing = remoteAdTexCache[url]
-                if (existing != null && existing != 0) return Pair(existing, 1.22f)
+                if (existing != null && existing != 0) return Triple(existing, 1.22f, 0)
                 val bmp = AdTextureCache.getOrRequestBitmap(url)
                 if (bmp != null && !bmp.isRecycled) {
                     val uploaded = uploadBitmapTexture(bmp)
                     if (uploaded != 0) {
                         remoteAdTexCache[url] = uploaded
-                        return Pair(uploaded, 1.22f)
+                        return Triple(uploaded, 1.22f, 0)
                     }
                 }
             }
-            // Active sponsor image still loading or missing -> pure black (no stale fallback!)
-            return Pair(blackTexId, 0.0f)
+            // Active sponsor media still loading or missing -> pure black
+            return Triple(blackTexId, 0.0f, 0)
+        }
+
+        fun drawAdQuad(tid: Int, glow: Float, mode: Int, mvp: FloatArray) {
+            if (tid == 0) return
+            if (mode == 2 && extTexturedProgram != 0) {
+                GLES20.glUseProgram(extTexturedProgram)
+                buf.position(0)
+                GLES20.glEnableVertexAttribArray(etPos)
+                GLES20.glVertexAttribPointer(etPos, 3, GLES20.GL_FLOAT, false, 20, buf)
+                buf.position(3)
+                GLES20.glEnableVertexAttribArray(etUV)
+                GLES20.glVertexAttribPointer(etUV, 2, GLES20.GL_FLOAT, false, 20, buf)
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tid)
+                GLES20.glUniform1i(etTex, 0)
+                GLES20.glUniform1f(etAlpha, 1.0f)
+                GLES20.glUniform1f(etGlow, glow)
+                GLES20.glUniformMatrix4fv(etMVP, 1, false, mvp, 0)
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+                GLES20.glDisableVertexAttribArray(etPos)
+                GLES20.glDisableVertexAttribArray(etUV)
+                // Restore standard 2D textured program
+                GLES20.glUseProgram(texturedProgram)
+                buf.position(0)
+                GLES20.glEnableVertexAttribArray(tPos)
+                GLES20.glVertexAttribPointer(tPos, 3, GLES20.GL_FLOAT, false, 20, buf)
+                buf.position(3)
+                GLES20.glEnableVertexAttribArray(tUV)
+                GLES20.glVertexAttribPointer(tUV, 2, GLES20.GL_FLOAT, false, 20, buf)
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                GLES20.glUniform1i(tTex, 0)
+                GLES20.glUniform1f(tTime, timeSec)
+                GLES20.glUniform1f(tAlpha, 1.0f)
+            } else {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tid)
+                GLES20.glUniform1f(tGlow, glow)
+                GLES20.glUniform1f(tAnimMode, if (mode == 1) 1.0f else 0.0f)
+                GLES20.glUniformMatrix4fv(tMVP, 1, false, mvp, 0)
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+            }
         }
 
         // Lower & larger roadside billboards (connected to Firebase ad_slots!)
@@ -1379,10 +1458,8 @@ class Race3DRenderer(
             GLES20.glUniform1f(tAlpha, 1.0f)
             for ((idx, prop) in billboardProps.withIndex()) {
                 if ((prop.pos - camPos).length() > 340f) continue
-                val (tid, glow) = resolveAdTexture(AdSlotCatalog.PLACEMENT_ROADSIDE, idx)
+                val (tid, glow, mode) = resolveAdMedia(AdSlotCatalog.PLACEMENT_ROADSIDE, idx)
                 if (tid == 0) continue
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tid)
-                GLES20.glUniform1f(tGlow, glow)
                 val yawDeg = Math.toDegrees(prop.yaw.toDouble()).toFloat()
                 val cy = prop.pos.y + prop.height * 0.56f
                 val faceOff = prop.depth * 0.5f + 0.14f
@@ -1394,8 +1471,7 @@ class Race3DRenderer(
                     if (sign < 0f) Matrix.rotateM(faceMat, 0, 180f, 0f, 1f, 0f)
                     Matrix.scaleM(faceMat, 0, prop.width * 0.96f, 5.75f, 1f)
                     Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, faceMat, 0)
-                    GLES20.glUniformMatrix4fv(tMVP, 1, false, mvpMatrix, 0)
-                    GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+                    drawAdQuad(tid, glow, mode, mvpMatrix)
                 }
             }
         }
@@ -1405,11 +1481,9 @@ class Race3DRenderer(
             GLES20.glUniform1f(tAlpha, 1.0f)
             for ((idx, prop) in overheadTvProps.withIndex()) {
                 if ((prop.pos - camPos).length() > 380f) continue
-                val (tid, baseGlow) = resolveAdTexture(AdSlotCatalog.PLACEMENT_OVERHEAD_CENTER, idx)
+                val (tid, baseGlow, mode) = resolveAdMedia(AdSlotCatalog.PLACEMENT_OVERHEAD_CENTER, idx)
                 if (tid == 0) continue
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tid)
                 val pulseGlow = if (baseGlow > 0f) baseGlow + 0.10f * sin(timeSec * 3.2f) else 0.0f
-                GLES20.glUniform1f(tGlow, pulseGlow)
                 val yawDeg = Math.toDegrees(prop.yaw.toDouble()).toFloat()
                 val cy = prop.pos.y + prop.height * 0.82f
                 val faceOff = prop.depth * 0.5f + 0.16f
@@ -1421,8 +1495,7 @@ class Race3DRenderer(
                     if (sign < 0f) Matrix.rotateM(faceMat, 0, 180f, 0f, 1f, 0f)
                     Matrix.scaleM(faceMat, 0, prop.width * 0.84f, 4.75f, 1f)
                     Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, faceMat, 0)
-                    GLES20.glUniformMatrix4fv(tMVP, 1, false, mvpMatrix, 0)
-                    GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+                    drawAdQuad(tid, pulseGlow, mode, mvpMatrix)
                 }
             }
         }
@@ -1432,11 +1505,9 @@ class Race3DRenderer(
             GLES20.glUniform1f(tAlpha, 1.0f)
             for ((idx, prop) in stadiumBoardProps.withIndex()) {
                 if ((prop.pos - camPos).length() > 220f) continue
-                val (tid, baseGlow) = resolveAdTexture(AdSlotCatalog.PLACEMENT_STADIUM_EDGE, idx)
+                val (tid, baseGlow, mode) = resolveAdMedia(AdSlotCatalog.PLACEMENT_STADIUM_EDGE, idx)
                 if (tid == 0) continue
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tid)
                 val ledPulse = if (baseGlow > 0f) baseGlow + 0.12f * sin(timeSec * 5.0f + idx * 0.7f) else 0.0f
-                GLES20.glUniform1f(tGlow, ledPulse)
                 val yawDeg = Math.toDegrees(prop.yaw.toDouble()).toFloat()
                 val cy = prop.pos.y + prop.height * 0.52f
                 val faceOff = prop.depth * 0.5f + 0.10f
@@ -1446,14 +1517,98 @@ class Race3DRenderer(
                 Matrix.translateM(faceMat, 0, 0f, 0f, faceOff)
                 Matrix.scaleM(faceMat, 0, prop.width * 0.98f, prop.height * 0.90f, 1f)
                 Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, faceMat, 0)
-                GLES20.glUniformMatrix4fv(tMVP, 1, false, mvpMatrix, 0)
-                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+                drawAdQuad(tid, ledPulse, mode, mvpMatrix)
             }
         }
 
         GLES20.glDisableVertexAttribArray(tPos)
         GLES20.glDisableVertexAttribArray(tUV)
         GLES20.glUseProgram(litProgram)
+    }
+
+    private fun getOrCreateVideoPlayer(url: String): VideoAdSlotPlayer? {
+        videoAdCache[url]?.let { return it }
+        if (videoAdCache.size >= 3) return null // Keep decoder count safe across all Android devices
+        val texIds = IntArray(1)
+        GLES20.glGenTextures(1, texIds, 0)
+        val oesTexId = texIds[0]
+        if (oesTexId == 0) return null
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTexId)
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        val player = VideoAdSlotPlayer(url, oesTexId) {
+            failedVideoUrls.add(url)
+        }
+        videoAdCache[url] = player
+        return player
+    }
+
+    fun releaseVideoPlayers() {
+        videoAdCache.values.forEach { it.release() }
+        videoAdCache.clear()
+    }
+
+    private class VideoAdSlotPlayer(
+        url: String,
+        val oesTexId: Int,
+        onError: () -> Unit
+    ) {
+        private val surfaceTexture = SurfaceTexture(oesTexId)
+        private val surface = Surface(surfaceTexture)
+        private var mediaPlayer: MediaPlayer? = null
+        @Volatile private var frameAvailable = false
+        @Volatile var isFrameReady = false
+            private set
+
+        init {
+            surfaceTexture.setOnFrameAvailableListener { frameAvailable = true }
+            runCatching {
+                val mp = MediaPlayer()
+                mp.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                        .build()
+                )
+                mp.setVolume(0f, 0f)
+                mp.isLooping = true
+                mp.setSurface(surface)
+                mp.setDataSource(url)
+                mp.setOnPreparedListener { prepared ->
+                    runCatching { prepared.start() }
+                }
+                mp.setOnErrorListener { _, _, _ ->
+                    onError()
+                    release()
+                    true
+                }
+                mp.prepareAsync()
+                mediaPlayer = mp
+            }.onFailure {
+                onError()
+                release()
+            }
+        }
+
+        fun updateFrameIfReady() {
+            if (!frameAvailable) return
+            frameAvailable = false
+            runCatching {
+                surfaceTexture.updateTexImage()
+                isFrameReady = true
+            }
+        }
+
+        fun release() {
+            runCatching { mediaPlayer?.stop() }
+            runCatching { mediaPlayer?.release() }
+            mediaPlayer = null
+            runCatching { surface.release() }
+            runCatching { surfaceTexture.release() }
+            isFrameReady = false
+        }
     }
 
     private fun createSolidBlackTexture(): Int {

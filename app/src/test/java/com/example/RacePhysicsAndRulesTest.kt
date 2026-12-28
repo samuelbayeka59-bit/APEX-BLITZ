@@ -1051,7 +1051,7 @@ class RacePhysicsAndRulesTest {
         assertNotNull("Permanent Atelier TV slot must remain active", own)
         assertTrue(own!!.isPermanentOwnApp)
 
-        // Empty sponsor slot returns null -> pure black screen
+        // v1.0.1.3: Empty sponsor slot falls back to active own-app animated branding
         val emptySlot = com.example.data.AdSlotCatalog.resolveSlot(
             remoteSlots = emptyMap(),
             trackId = TrackId.NEON_BAY,
@@ -1059,9 +1059,10 @@ class RacePhysicsAndRulesTest {
             slotIndex = 1,
             nowMs = now
         )
-        assertEquals("Empty sponsor slot must resolve to null (black screen)", null, emptySlot)
+        assertNotNull("Empty sponsor slot should default to own-app animated ad in v1.0.1.3", emptySlot)
+        assertTrue(emptySlot!!.isPermanentOwnApp)
 
-        // Expired remote ad slot returns null -> pure black screen
+        // Expired remote ad slot falls back to active own-app animated branding
         val expiredRemote = mapOf(
             "NEON_BAY_roadside_1" to com.example.data.AdSlot(
                 id = "NEON_BAY_roadside_1",
@@ -1074,11 +1075,33 @@ class RacePhysicsAndRulesTest {
                 expiresAtEpochMs = now - 1L
             )
         )
+        val expiredResolved = com.example.data.AdSlotCatalog.resolveSlot(
+            remoteSlots = expiredRemote,
+            trackId = TrackId.NEON_BAY,
+            placement = com.example.data.AdSlotCatalog.PLACEMENT_ROADSIDE,
+            slotIndex = 1,
+            nowMs = now
+        )
+        assertNotNull("Expired sponsor slot should fall back to own-app animated ad", expiredResolved)
+        assertTrue(expiredResolved!!.isPermanentOwnApp)
+
+        // Explicitly disabled remote slot still returns null -> pure black screen
+        val disabledRemote = mapOf(
+            "NEON_BAY_roadside_1" to com.example.data.AdSlot(
+                id = "NEON_BAY_roadside_1",
+                slotId = "NEON_BAY_roadside_1",
+                placement = com.example.data.AdSlotCatalog.PLACEMENT_ROADSIDE,
+                trackScope = "NEON_BAY",
+                slotIndex = 1,
+                active = false,
+                sponsorId = "DISABLED"
+            )
+        )
         assertEquals(
-            "Expired sponsor slot must resolve to null (black screen)",
+            "Explicitly disabled slot must resolve to null (black screen)",
             null,
             com.example.data.AdSlotCatalog.resolveSlot(
-                remoteSlots = expiredRemote,
+                remoteSlots = disabledRemote,
                 trackId = TrackId.NEON_BAY,
                 placement = com.example.data.AdSlotCatalog.PLACEMENT_ROADSIDE,
                 slotIndex = 1,

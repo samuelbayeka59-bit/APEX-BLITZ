@@ -83,7 +83,7 @@ service cloud.firestore {
              isHexColor(data.paintHex) &&
              isHexColor(data.rimHex) &&
              isHexColor(data.underglowHex) &&
-             data.liveryIndex is int && data.liveryIndex >= 0 && data.liveryIndex <= 3 &&
+             data.liveryIndex is int && data.liveryIndex >= 0 && data.liveryIndex <= 49 &&
              data.engineLevel is int && data.engineLevel >= 1 && data.engineLevel <= 5 &&
              data.turboLevel is int && data.turboLevel >= 1 && data.turboLevel <= 5 &&
              data.armorLevel is int && data.armorLevel >= 1 && data.armorLevel <= 5 &&

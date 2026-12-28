@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -90,6 +91,7 @@ import com.example.ui.theme.PlasmaMagenta
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.util.LocalAppStrings
+import com.example.util.V1013Strings
 import com.example.viewmodel.AppViewModel
 import kotlin.math.roundToInt
 
@@ -164,8 +166,8 @@ fun GarageScreen(
         viewModel.audioEngine.playCarRev(GameCatalog.cars[next].bodyStyle)
     }
 
-    Box(modifier = modifier.fillMaxSize().background(Color(0xFFD5DCE3))) {
-        // FULL-BLEED BRIGHT 3D INDUSTRIAL SHOWROOM HANGAR
+    Box(modifier = modifier.fillMaxSize().background(Color(0xFF0E131B))) {
+        // FULL-BLEED ENCLOSED 3D MOTORSPORT SHOWROOM HANGAR
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
@@ -619,24 +621,50 @@ fun GarageScreen(
                             Text(s.garageRims.uppercase(), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                             ColorSwatchRow(GameCatalog.rimPalette, draftRim) { draftRim = it }
                         }
-                        Column(modifier = Modifier.weight(0.85f)) {
-                            Text(s.garageLivery.uppercase(), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                GameCatalog.liveryNames.forEachIndexed { idx, name ->
-                                    val selected = draftLivery == idx
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(48.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(if (selected) PlasmaMagenta.copy(alpha = 0.30f) else Color(0xFF172D40))
-                                            .border(1.dp, if (selected) PlasmaMagenta else CarbonBorder, RoundedCornerShape(8.dp))
-                                            .clickable { draftLivery = idx }
-                                            .testTag("livery_$idx"),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(name, style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1)
-                                    }
+                    }
+                    val vtx = remember(s.langCode) { V1013Strings.forLang(s.langCode) }
+                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "${vtx.texturesTab.uppercase()} (${draftLivery + 1}/${GameCatalog.liveryNames.size})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
+                            Text(
+                                vtx.freeTextureBadge,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = NeonEmerald
+                            )
+                        }
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth().testTag("livery_texture_row")
+                        ) {
+                            itemsIndexed(GameCatalog.liveryNames) { idx, name ->
+                                val selected = draftLivery == idx
+                                Box(
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (selected) PlasmaMagenta.copy(alpha = 0.34f) else Color(0xFF172D40))
+                                        .border(if (selected) 1.5.dp else 1.dp, if (selected) PlasmaMagenta else CarbonBorder, RoundedCornerShape(8.dp))
+                                        .clickable { draftLivery = idx }
+                                        .padding(horizontal = 12.dp)
+                                        .testTag("livery_$idx"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "${idx + 1}. $name",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = Color.White,
+                                        maxLines = 1
+                                    )
                                 }
                             }
                         }

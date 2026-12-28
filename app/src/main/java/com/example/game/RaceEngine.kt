@@ -74,6 +74,7 @@ class RacerEntity(
     var integrity: Float = maxIntegrity
     var lap: Int = 1
     var finished: Boolean = false
+    var eliminated: Boolean = false
     var finishTimeMs: Long = 0L
 
     // Damage & wreck state
@@ -218,6 +219,14 @@ data class RaceHudSnapshot(
     val paused: Boolean = false,
     val finished: Boolean = false,
     val finishCinematicTime: Float = 0f,
+    val isElimination: Boolean = false,
+    val eliminationCountdownSec: Int = 10,
+    val activeRacersCount: Int = 10,
+    val eliminatedName: String? = null,
+    val playerEliminated: Boolean = false,
+    val botStickerSeq: Long = 0L,
+    val botStickerSender: String? = null,
+    val botStickerId: Int = 0,
     val outcome: RaceOutcome? = null
 )
 
@@ -314,6 +323,17 @@ class RaceEngine(
     var nearPassIntensity: Float = 0f
     private var overtakeSfxCooldown: Float = 0f
 
+    // Elimination survival mode (10s K.O. countdown until 1 survivor remains)
+    var eliminationTimer: Float = 10.0f
+    private var lastEliminatedName: String? = null
+    private var lastEliminatedBannerTimer: Float = 0f
+
+    // Realistic online bot sticker activity
+    private var botStickerTimer: Float = 7.5f + Random.nextFloat() * 6.5f
+    private var botStickerSeq: Long = 0L
+    private var botStickerSender: String? = null
+    private var botStickerId: Int = 0
+
     @Volatile var latestReticles: List<TargetReticleHud> = emptyList()
     @Volatile var latestNameTags: List<NameTagHud> = emptyList()
 
@@ -378,11 +398,11 @@ class RaceEngine(
                         paintHex = seat.paintHex.ifBlank { colTriple.first },
                         rimHex = colTriple.second,
                         underglowHex = colTriple.third,
-                        liveryIndex = (i % 3) + 1,
-                        maxSpeedMs = 29f + (spec.baseSpeed * 0.33f).coerceIn(11f, 34f),
-                        accelRate = 3.8f + (spec.baseAccel * 0.046f),
-                        gripFactor = 2.80f,
-                        maxIntegrity = 210f
+                        liveryIndex = (i * 7 + 3) % GameCatalog.liveryNames.size,
+                        maxSpeedMs = 30.5f + (spec.baseSpeed * 0.34f).coerceIn(12f, 36f),
+                        accelRate = 4.0f + (spec.baseAccel * 0.049f),
+                        gripFactor = 2.95f,
+                        maxIntegrity = 215f
                     )
                     val row = (i + 1) / 2
                     val col = when (i % 3) {
@@ -396,7 +416,7 @@ class RaceEngine(
                     ent.totalDistance = 11f + row * 8.2f
                     ent.lateral = col
                     ent.aiTargetLane = col
-                    ent.aiSkill = 0.86f + i * 0.019f
+                    ent.aiSkill = 0.92f + i * 0.018f
                     placeOnTrackWorld(ent)
                     racers.add(ent)
                 }
@@ -411,7 +431,7 @@ class RaceEngine(
                 // Sort cars from weakest to strongest so higher sectors genuinely demand faster cars!
                 val sortedCars = GameCatalog.cars.sortedBy { it.baseSpeed + it.baseAccel }
                 val minTierIdx = if (careerDef != null) ((sortedCars.size - 10) * sectorProgress).toInt().coerceIn(0, (sortedCars.size - 6).coerceAtLeast(0)) else 0
-                val strongRivalCount = if (careerDef != null) (2 + (sectorProgress * 7f).toInt()).coerceIn(2, aiCount) else 4
+                val strongRivalCount = if (careerDef != null) (3 + (sectorProgress * 9f).toInt()).coerceIn(3, aiCount) else 4
                 val isBossEvent = careerDef?.type == EventType.BOSS
 
                 for (i in 0 until aiCount) {
@@ -424,8 +444,7 @@ class RaceEngine(
                         rivalPool[(seedBase + i * 5) % rivalPool.size]
                     }
 
-                    // In Career, AI speed/accel is anchored to SECTOR power (NOT purely relative to player car!),
-                    // so upgrading your car pays off and higher sectors genuinely require buying faster cars.
+                    // Sharper progressive Career scaling: later sectors demand speed, clean lines & combat!
                     val aiMaxSpeed: Float
                     val aiAccel: Float
                     val aiSkillVal: Float
@@ -433,23 +452,24 @@ class RaceEngine(
                     if (careerDef != null) {
                         val modelMaxMs = 29f + (model.baseSpeed * 0.34f)
                         val modelAccel = 3.9f + (model.baseAccel * 0.048f)
-                        val sectorMult = 0.88f + sectorProgress * 0.28f + (if (isBossEvent && i == aiCount - 1) 0.06f else 0f)
-                        val rankSpread = 0.90f + (i.toFloat() / aiCount.coerceAtLeast(1)) * 0.14f
-                        aiMaxSpeed = (modelMaxMs * sectorMult * rankSpread).coerceIn(28f, 68f)
-                        aiAccel = (modelAccel * sectorMult * rankSpread).coerceIn(3.6f, 11.2f)
-                        aiSkillVal = (0.80f + sectorProgress * 0.26f + (i * 0.012f)).coerceIn(0.78f, 1.12f)
-                        // More aggressive rivals in higher sectors!
+                        val elimBoost = if (config.isElimination) 0.06f else 0f
+                        val sectorMult = 0.96f + sectorProgress * 0.38f + (if (isBossEvent && i == aiCount - 1) 0.07f else 0f) + elimBoost
+                        val rankSpread = 0.93f + (i.toFloat() / aiCount.coerceAtLeast(1)) * 0.14f
+                        aiMaxSpeed = (modelMaxMs * sectorMult * rankSpread).coerceIn(30f, 74f)
+                        aiAccel = (modelAccel * sectorMult * rankSpread).coerceIn(4.0f, 12.2f)
+                        aiSkillVal = (0.90f + sectorProgress * 0.28f + (i * 0.009f)).coerceIn(0.88f, 1.18f)
                         aiPersonalityVal = when {
-                            sector >= 25 && isStrongRival && i % 2 == 0 -> AiPersonality.AGRESSIF
-                            sector >= 12 && isStrongRival && i % 3 == 0 -> AiPersonality.AGRESSIF
+                            config.isElimination -> AiPersonality.AGRESSIF
+                            sector >= 20 && isStrongRival && i % 2 == 0 -> AiPersonality.AGRESSIF
+                            sector >= 10 && isStrongRival && i % 3 == 0 -> AiPersonality.AGRESSIF
                             isBossEvent && i == aiCount - 1 -> AiPersonality.AGRESSIF
                             else -> AiPersonality.entries[(seedBase + i) % AiPersonality.entries.size]
                         }
                     } else {
-                        aiMaxSpeed = player.maxSpeedMs * (0.88f + i * 0.018f)
-                        aiAccel = player.accelRate * (0.90f + i * 0.015f)
-                        aiSkillVal = 0.86f + i * 0.019f
-                        aiPersonalityVal = AiPersonality.entries[(seedBase + i) % AiPersonality.entries.size]
+                        aiMaxSpeed = player.maxSpeedMs * (0.92f + i * 0.017f)
+                        aiAccel = player.accelRate * (0.94f + i * 0.015f)
+                        aiSkillVal = 0.90f + i * 0.018f
+                        aiPersonalityVal = if (config.isElimination) AiPersonality.AGRESSIF else AiPersonality.entries[(seedBase + i) % AiPersonality.entries.size]
                     }
 
                     val ent = RacerEntity(
@@ -462,11 +482,11 @@ class RaceEngine(
                         paintHex = model.defaultPaint.ifBlank { aiColors[i % aiColors.size].first },
                         rimHex = model.defaultRim,
                         underglowHex = model.defaultUnderglow,
-                        liveryIndex = (i % 3) + 1,
+                        liveryIndex = (seedBase + i * 7) % GameCatalog.liveryNames.size,
                         maxSpeedMs = aiMaxSpeed,
                         accelRate = aiAccel,
-                        gripFactor = 2.65f + (if (careerDef != null) sectorProgress * 0.35f else 0f),
-                        maxIntegrity = 210f + (if (careerDef != null) sectorProgress * 75f else 0f)
+                        gripFactor = 2.75f + (if (careerDef != null) sectorProgress * 0.35f else 0f),
+                        maxIntegrity = 215f + (if (careerDef != null) sectorProgress * 80f else 0f)
                     )
                     val row = (i + 1) / 2
                     val col = when (i % 3) {
@@ -703,6 +723,74 @@ class RaceEngine(
 
         if (!player.finished) elapsedMs += (dt * 1000f).toLong()
 
+        // Elimination / Survival 10-second K.O. rule: explode last-place active racer until 1 survivor wins!
+        if (lastEliminatedBannerTimer > 0f) {
+            lastEliminatedBannerTimer = (lastEliminatedBannerTimer - dt).coerceAtLeast(0f)
+            if (lastEliminatedBannerTimer <= 0f) lastEliminatedName = null
+        }
+        if (config.isElimination && !player.finished && !isPlayerLockedOffline) {
+            val active = racers.filter { !it.eliminated && !it.finished }
+            if (active.size <= 1) {
+                player.finished = true
+                player.finishTimeMs = elapsedMs.coerceAtLeast(1500L)
+                audio.playVictory()
+                outcome = buildOutcome(1)
+            } else {
+                eliminationTimer -= dt
+                if (eliminationTimer <= 0f) {
+                    eliminationTimer = 10.0f
+                    val victim = active.minByOrNull { it.totalDistance }
+                    if (victim != null) {
+                        val elimPos = active.size
+                        victim.eliminated = true
+                        victim.finished = true
+                        victim.finishTimeMs = elapsedMs.coerceAtLeast(1500L)
+                        victim.integrity = 0f
+                        victim.wreckTimer = 2.4f
+                        victim.speedMs = 0f
+                        lastEliminatedName = victim.name
+                        lastEliminatedBannerTimer = 2.6f
+                        val vp = Vec3(victim.worldX, victim.worldY + 0.8f, victim.worldZ)
+                        spawnFireExplosion(vp, scale = 1.5f)
+                        shockwavePos = vp
+                        shockwaveTimer = 0.7f
+                        shockwaveColor = floatArrayOf(1f, 0.25f, 0.1f)
+                        if (victim.isPlayer) {
+                            shakeIntensity = 1.0f
+                            impactFlash = 0.95f
+                            audio.playDefeat()
+                            outcome = buildOutcome(elimPos)
+                        } else {
+                            audio.playTakedown()
+                            addFanBonus("K.O. ${victim.name} !", 140)
+                            val remaining = racers.count { !it.eliminated && !it.finished }
+                            if (remaining <= 1 && !player.eliminated) {
+                                player.finished = true
+                                player.finishTimeMs = elapsedMs.coerceAtLeast(1500L)
+                                audio.playVictory()
+                                outcome = buildOutcome(1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Periodic realistic bot stickers during public online races
+        if (config.onlineRoomId != null && !config.isFriendlyRace && !player.finished) {
+            botStickerTimer -= dt
+            if (botStickerTimer <= 0f) {
+                botStickerTimer = 9.0f + Random.nextFloat() * 10.0f
+                val botCandidates = racers.filter { it.isBot && !it.eliminated && !it.finished }
+                if (botCandidates.isNotEmpty()) {
+                    val sender = botCandidates[Random.nextInt(botCandidates.size)]
+                    botStickerSeq++
+                    botStickerSender = sender.name
+                    botStickerId = Random.nextInt(0, 10)
+                }
+            }
+        }
+
         val toRemove = ArrayList<Int>()
         for ((k, v) in spawnCooldowns) {
             val next = v - dt
@@ -714,6 +802,14 @@ class RaceEngine(
             if (r.hitFlash > 0f) r.hitFlash = (r.hitFlash - dt * 4f).coerceAtLeast(0f)
             if (r.lastHitCooldown > 0f) r.lastHitCooldown = (r.lastHitCooldown - dt).coerceAtLeast(0f)
             if (r.damageWobble > 0f) r.damageWobble = (r.damageWobble - dt * 1.8f).coerceAtLeast(0f)
+
+            if (r.eliminated) {
+                if (r.wreckTimer > 0f) {
+                    r.wreckTimer -= dt
+                    emitDamageSmoke(r, dt)
+                }
+                continue
+            }
 
             if (r.isRemoteOnline) {
                 r.totalDistance += (r.remoteTargetDist - r.totalDistance) * (dt * 8f).coerceAtMost(1f)
@@ -1328,9 +1424,9 @@ class RaceEngine(
             // Progressive damage, burning magma & fiery wreck smoke/flames!
             emitDamageSmoke(r, dt)
 
-            // Lap timing, personal best lap & finish check (victory vs defeat fanfare!)
+            // Lap timing, personal best lap & finish check (Elimination mode has no fixed lap limit!)
             val newLap = 1 + (r.totalDistance / track.totalLength).toInt()
-            if (r.isPlayer && !r.finished && newLap > r.lap && newLap <= config.laps) {
+            if (r.isPlayer && !r.finished && newLap > r.lap && (config.isElimination || newLap <= config.laps)) {
                 val lapDuration = (elapsedMs - currentLapStartMs).coerceAtLeast(1000L)
                 lastLapMs = lapDuration
                 currentLapStartMs = elapsedMs
@@ -1340,7 +1436,7 @@ class RaceEngine(
                     addFanBonus("MEILLEUR TOUR !", 200)
                 }
             }
-            if (newLap > config.laps && !r.finished) {
+            if (!config.isElimination && newLap > config.laps && !r.finished) {
                 r.finished = true
                 r.finishTimeMs = elapsedMs
                 r.lap = config.laps
@@ -1353,7 +1449,7 @@ class RaceEngine(
                     outcome = buildOutcome(pos)
                 }
             } else {
-                r.lap = newLap.coerceIn(1, config.laps)
+                r.lap = if (config.isElimination) newLap.coerceAtLeast(1) else newLap.coerceIn(1, config.laps)
             }
         }
 
@@ -2024,6 +2120,14 @@ class RaceEngine(
             paused = isPaused,
             finished = player.finished,
             finishCinematicTime = finishCinematicTime,
+            isElimination = config.isElimination,
+            eliminationCountdownSec = kotlin.math.ceil(eliminationTimer.toDouble()).toInt().coerceIn(0, 10),
+            activeRacersCount = racers.count { !it.eliminated },
+            eliminatedName = lastEliminatedName,
+            playerEliminated = player.eliminated,
+            botStickerSeq = botStickerSeq,
+            botStickerSender = botStickerSender,
+            botStickerId = botStickerId,
             outcome = outcome
         )
     }
@@ -2169,7 +2273,7 @@ class RaceEngine(
             }
         }
         if (chosenIdx < 0) {
-            r.aiAttackCooldown = 0.7f
+            r.aiAttackCooldown = if (config.isElimination) 0.35f else 0.7f
             return
         }
         val slot = r.aiSlots[chosenIdx]
@@ -2180,7 +2284,11 @@ class RaceEngine(
         } else {
             r.aiSlots.removeAt(chosenIdx)
         }
-        r.aiAttackCooldown = if (latDiff < 0.5f) 1.6f + Random.nextFloat() * 1.4f else 2.4f + Random.nextFloat() * 2.0f
+        r.aiAttackCooldown = when {
+            config.isElimination -> if (latDiff < 0.55f) 0.65f + Random.nextFloat() * 0.55f else 0.95f + Random.nextFloat() * 0.5f
+            latDiff < 0.5f -> 1.4f + Random.nextFloat() * 1.2f
+            else -> 2.1f + Random.nextFloat() * 1.6f
+        }
     }
 
     /**

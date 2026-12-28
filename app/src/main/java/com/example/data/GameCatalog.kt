@@ -172,9 +172,17 @@ object GameCatalog {
                 val targetSec = (385 - tierIdx * 16 + if (lapsMain == 3) 140 else 0).coerceAtLeast(280)
                 val driftGoal = 120 + tierIdx * 65
                 val koGoal = (if (mode == CareerMode.ELIMINATION) 2 + tierIdx / 2 else 1 + tierIdx / 2).coerceAtMost(4)
-                val racersForEvent1 = if (mode == CareerMode.GRILLE_30 || (sector % 10 == 0 && mode == CareerMode.HISTOIRE)) 30 else 10
-                val racersForEvent2 = if (mode == CareerMode.GRILLE_30) 30 else 10
-                val racersForEvent3 = if (mode == CareerMode.GRILLE_30 || sector == 50) 30 else 10
+                val baseGrid = when {
+                    sector >= 38 -> 30
+                    sector >= 24 -> 20
+                    sector >= 11 -> 15
+                    else -> 10
+                }
+                val racersForEvent1 = if (mode == CareerMode.GRILLE_30 || (sector % 10 == 0 && mode == CareerMode.HISTOIRE)) 30 else baseGrid
+                val racersForEvent2 = if (mode == CareerMode.GRILLE_30) 30 else baseGrid
+                val racersForEvent3 = if (mode == CareerMode.GRILLE_30 || sector == 50) 30 else baseGrid
+                val elim1 = (mode == CareerMode.ELIMINATION) || (mode == CareerMode.HISTOIRE && sector % 5 == 0)
+                val elim2 = (mode == CareerMode.ELIMINATION)
 
                 val pureRace1 = when (mode) {
                     CareerMode.SPRINT_PUR -> true
@@ -204,7 +212,8 @@ object GameCatalog {
                         mustFinishFirst = pureRace1,
                         noPowerUps = pureRace1,
                         mode = mode,
-                        totalRacers = racersForEvent1
+                        totalRacers = racersForEvent1,
+                        isElimination = elim1
                     )
                 )
 
@@ -234,7 +243,8 @@ object GameCatalog {
                         mustFinishFirst = pureEvent2,
                         noPowerUps = pureEvent2,
                         mode = mode,
-                        totalRacers = racersForEvent2
+                        totalRacers = racersForEvent2,
+                        isElimination = elim2
                     )
                 )
 
@@ -283,7 +293,19 @@ object GameCatalog {
         "#FF1E8A", "#00E5FF", "#9C4DFF", "#00E676", "#FF9E00", "#FF3358"
     )
 
-    val liveryNames: List<String> = listOf("Pure", "Bande", "Double", "Apex")
+    /** 50 free racing textures / liveries available in the Garage for every car. */
+    val liveryNames: List<String> = listOf(
+        "Pure", "Bande", "Double", "Apex", "Flèche",
+        "Vague", "Damier", "Diagonale", "Foudre", "Carbone",
+        "Vipera", "Soleil", "Éclipse", "Comète", "Flamme",
+        "Glacier", "Tigre", "Panthère", "Nébuleuse", "Circuit",
+        "Drift Pro", "Rallye", "Turbo X", "Saphir", "Rubis",
+        "Émeraude", "Titane", "Or Pur", "Chrome", "Furtif",
+        "Néon", "Plasma", "Pulse", "Cyber", "Nitro",
+        "Horizon", "Ventus", "Atlas", "Titan", "Nova",
+        "Vortex", "Tempête", "Aurore", "Canyon", "Dunes",
+        "Sakura", "Jungle", "Arctique", "Urbain", "Légende"
+    )
 
     fun carById(id: String): CarSpec = cars.firstOrNull { it.id == id } ?: cars.first()
 

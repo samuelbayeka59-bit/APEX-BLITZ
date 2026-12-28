@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,6 +91,8 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.util.LocalAppStrings
+import com.example.util.V1013Strings
+import kotlinx.coroutines.launch
 import com.example.viewmodel.AppViewModel
 
 @Composable
@@ -132,6 +137,7 @@ fun MultiplayerScreen(
             currentScreen == com.example.viewmodel.AppScreen.MULTIPLAYER &&
             activeRaceConfig == null &&
             room.status == "racing" &&
+            !viewModel.isRoomDismissed(room.id) &&
             !matchmakingActive
         ) {
             viewModel.launchOnlineRace(room)
@@ -1035,6 +1041,11 @@ private fun LeaderboardSection(
     modifier: Modifier = Modifier
 ) {
     val s = LocalAppStrings.current
+    val vtx = remember(s.langCode) { V1013Strings.forLang(s.langCode) }
+    var searchQuery by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
     when (state) {
         is UiState.Loading -> Box(modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = NitroAmber)
@@ -1049,33 +1060,95 @@ private fun LeaderboardSection(
                     Text(s.homeNoLeaderboard, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                 }
             } else {
-                LazyColumn(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    itemsIndexed(state.data, key = { _, e -> e.userId }) { idx, entry ->
-                        val rankColor = when (idx) {
-                            0 -> NitroAmber
-                            1 -> TextPrimary
-                            2 -> PlasmaMagenta
-                            else -> TextSecondary
-                        }
-                        GlassCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            borderColor = if (idx < 3) rankColor else CarbonBorder
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                    Text("#${idx + 1}", style = MaterialTheme.typography.titleLarge, color = rankColor, modifier = Modifier.width(38.dp))
-                                    Column {
-                                        Text(entry.displayName, style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1)
-                                        Text("${entry.carName} • ${s.levelShort} ${entry.level} • ${entry.wins}W", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                                    }
+                val queryTrim = searchQuery.trim()
+                val firstMatchIdx = remember(queryTrim, state.data) {
+                    if (queryTrim.isBlank()) -1
+                    else state.data.indexOfFirst { it.displayName.contains(queryTrim, ignoreCase = true) }
+                }
+                LaunchedEffect(firstMatchIdx) {
+                    if (firstMatchIdx >= 0) {
+                        listState.animateScrollToItem(firstMatchIdx)
+                    }
+                }
+                Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it.take(28) },
+                        placeholder = { Text(vtx.searchDriverHint, style = MaterialTheme.typography.bodySmall, color = TextMuted) },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = NeonCyan) },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Filled.Close, contentDescription = s.close, tint = TextSecondary)
                                 }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text("${entry.fans}", style = MaterialTheme.typography.titleMedium, color = PlasmaMagenta)
-                                    Text(s.fans.uppercase(), style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                            }
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("leaderboard_search_input"),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = NeonCyan,
+                            unfocusedBorderColor = CarbonBorder,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary
+                        )
+                    )
+                    if (queryTrim.isNotBlank() && firstMatchIdx == -1) {
+                        Text(
+                            text = vtx.driverNotFound,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NitroAmber,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                    }
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        itemsIndexed(state.data, key = { _, e -> e.userId }) { idx, entry ->
+                            val isMatch = queryTrim.isNotBlank() && entry.displayName.contains(queryTrim, ignoreCase = true)
+                            val rankColor = when (idx) {
+                                0 -> NitroAmber
+                                1 -> TextPrimary
+                                2 -> PlasmaMagenta
+                                else -> TextSecondary
+                            }
+                            GlassCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        if (isMatch) scope.launch { listState.animateScrollToItem(idx) }
+                                    },
+                                borderColor = when {
+                                    isMatch -> NeonCyan
+                                    idx < 3 -> rankColor
+                                    else -> CarbonBorder
+                                },
+                                accentGlow = if (isMatch) NeonCyan else null
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                        Text("#${idx + 1}", style = MaterialTheme.typography.titleLarge, color = rankColor, modifier = Modifier.width(38.dp))
+                                        Column {
+                                            Text(
+                                                entry.displayName,
+                                                style = MaterialTheme.typography.titleMedium.copy(
+                                                    fontWeight = if (isMatch) FontWeight.ExtraBold else FontWeight.SemiBold
+                                                ),
+                                                color = if (isMatch) NeonCyan else TextPrimary,
+                                                maxLines = 1
+                                            )
+                                            Text("${entry.carName} • ${s.levelShort} ${entry.level} • ${entry.wins}W", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                        }
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text("${entry.fans}", style = MaterialTheme.typography.titleMedium, color = PlasmaMagenta)
+                                        Text(s.fans.uppercase(), style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                                    }
                                 }
                             }
                         }

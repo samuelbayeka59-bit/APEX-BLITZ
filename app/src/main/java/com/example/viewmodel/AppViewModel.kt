@@ -15,6 +15,7 @@ import com.example.data.GameCatalog
 import com.example.data.GameRepository
 import com.example.data.GlobalAnnouncement
 import com.example.data.LeaderboardEntry
+import com.example.data.LocalProfileCache
 import com.example.data.MatchmakingSeat
 import com.example.data.NetworkMonitor
 import com.example.data.NexusAccount
@@ -134,6 +135,24 @@ class AppViewModel(
         .map { AppLocale.byCode(it) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppLocale.byCode(_languageCode.value))
 
+    private val profileCache = networkMonitor.appContextOrNull?.let { LocalProfileCache(it) }
+    private val cachedProfile: PlayerProfile? = profileCache?.loadProfile(currentUserId)
+    private val cachedCars: List<OwnedCar>? = profileCache?.loadOwnedCars(currentUserId)
+    private val cachedCareerResults: List<CareerResult>? = profileCache?.loadCareerResults(currentUserId)
+
+    // Guard against stale Firestore room snapshots auto-relaunching a race after the player exits
+    private val _dismissedRoomIds = mutableSetOf<String>()
+
+    fun isRoomDismissed(roomId: String): Boolean = _dismissedRoomIds.contains(roomId)
+
+    fun syncSystemLanguage() {
+        val ctx = networkMonitor.appContextOrNull ?: return
+        val synced = AppLocale.syncWithSystemLanguage(ctx)
+        if (synced != _languageCode.value) {
+            _languageCode.value = synced
+        }
+    }
+
     fun setLanguage(code: String) {
         _languageCode.value = code
         networkMonitor.appContextOrNull?.let { AppLocale.saveLanguageCode(it, code) }
@@ -141,7 +160,9 @@ class AppViewModel(
     }
 
     // Optimistic local overrides so career unlocks & nickname edits appear INSTANTLY before Firestore snapshot round-trips
-    private val _localCareerResults = MutableStateFlow<Map<String, CareerResult>>(emptyMap())
+    private val _localCareerResults = MutableStateFlow<Map<String, CareerResult>>(
+        cachedCareerResults?.associateBy { it.eventId } ?: emptyMap()
+    )
     private val _optimisticDisplayName = MutableStateFlow<String?>(null)
 
     val nexusAccountState: StateFlow<UiState<NexusAccount?>> = repository.observeNexusAccount(currentUserId)
@@ -153,16 +174,37 @@ class AppViewModel(
         repository.observeProfile(currentUserId),
         _optimisticDisplayName
     ) { remote, optName ->
-        val merged = if (remote != null && !optName.isNullOrBlank()) remote.copy(displayName = optName) else remote
+        val base = remote ?: cachedProfile
+        val merged = if (base != null && !optName.isNullOrBlank()) base.copy(displayName = optName) else base
+        if (merged != null && remote != null) {
+            profileCache?.saveProfile(currentUserId, merged)
+        }
         UiState.Success(merged) as UiState<PlayerProfile?>
     }
         .catch { error -> unwrapOrRethrow(error, "observeProfile") { emit(UiState.Error(it)) } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000L),
+            if (cachedProfile != null) UiState.Success(cachedProfile) else UiState.Loading
+        )
 
     val ownedCarsState: StateFlow<UiState<List<OwnedCar>>> = repository.observeOwnedCars(currentUserId)
-        .map<List<OwnedCar>, UiState<List<OwnedCar>>> { UiState.Success(it) }
+        .map<List<OwnedCar>, UiState<List<OwnedCar>>> { remote ->
+            if (remote.isNotEmpty()) {
+                profileCache?.saveOwnedCars(currentUserId, remote)
+                UiState.Success(remote)
+            } else if (!cachedCars.isNullOrEmpty()) {
+                UiState.Success(cachedCars)
+            } else {
+                UiState.Success(emptyList())
+            }
+        }
         .catch { error -> unwrapOrRethrow(error, "observeOwnedCars") { emit(UiState.Error(it)) } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000L),
+            if (!cachedCars.isNullOrEmpty()) UiState.Success(cachedCars) else UiState.Loading
+        )
 
     val careerResultsState: StateFlow<UiState<List<CareerResult>>> = combine(
         repository.observeCareerResults(currentUserId),
@@ -175,10 +217,18 @@ class AppViewModel(
                 merged[evId] = localRes
             }
         }
-        UiState.Success(merged.values.toList()) as UiState<List<CareerResult>>
+        val list = merged.values.toList()
+        if (list.isNotEmpty()) {
+            profileCache?.saveCareerResults(currentUserId, list)
+        }
+        UiState.Success(list) as UiState<List<CareerResult>>
     }
         .catch { error -> unwrapOrRethrow(error, "observeCareerResults") { emit(UiState.Error(it)) } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000L),
+            if (!cachedCareerResults.isNullOrEmpty()) UiState.Success(cachedCareerResults) else UiState.Loading
+        )
 
     val waitingRoomsState: StateFlow<UiState<List<OnlineRoom>>> = repository.observeWaitingRooms(currentUserId)
         .map<List<OnlineRoom>, UiState<List<OnlineRoom>>> { UiState.Success(it) }
@@ -368,6 +418,9 @@ class AppViewModel(
         val wasOnline = _activeRaceConfig.value?.onlineRoomId != null || _activeRoomId.value != null
         val hadFinished = currentRaceFinished
         currentRaceFinished = false
+        if (roomIdToLeave != null) {
+            _dismissedRoomIds.add(roomIdToLeave)
+        }
         matchmakingJob?.cancel()
         matchmakingJob = null
         _matchmakingActive.value = false
@@ -376,7 +429,7 @@ class AppViewModel(
         _activeRoomId.value = null
         audioEngine.stopEngine()
         audioEngine.startMenuMusic()
-        _currentScreen.value = if (wasOnline) AppScreen.HOME else _previousScreen.value
+        _currentScreen.value = if (wasOnline) AppScreen.MULTIPLAYER else _previousScreen.value
         if (roomIdToLeave != null && wasOnline) {
             viewModelScope.launch {
                 if (!hadFinished) {
@@ -536,14 +589,19 @@ class AppViewModel(
             requiresInternet = true,
             unlockedPowerUps = profile.unlockedPowerUpTypes().toSet(),
             powerUpLevels = PowerUpType.entries.associateWith { profile.powerUpLevel(it) },
-            raceSessionId = nextRaceSessionId++
+            raceSessionId = nextRaceSessionId++,
+            isElimination = event.isElimination
         )
         _currentScreen.value = AppScreen.RACE
     }
 
     fun launchOnlineRace(room: OnlineRoom, preAssignedRivals: List<MatchmakingSeat> = emptyList()) {
-        // Never restart or swap track over an already active race session!
+        // Never restart or swap track over an already active race session, and never re-enter a dismissed room!
         if (_currentScreen.value == AppScreen.RACE && _activeRaceConfig.value != null) {
+            return
+        }
+        if (_dismissedRoomIds.contains(room.id) || room.status == "finished") {
+            if (_activeRoomId.value == room.id) _activeRoomId.value = null
             return
         }
         if (!networkMonitor.checkCurrentlyOnline()) {
@@ -595,7 +653,7 @@ class AppViewModel(
             val bestPos = if (prev != null) minOf(prev.bestPosition, outcome.position.toLong()) else outcome.position.toLong()
             val bestStars = if (prev != null) maxOf(prev.stars, starsEarned) else starsEarned
             val bestTime = if (prev != null && prev.bestTimeMs > 0L) minOf(prev.bestTimeMs, outcome.raceTimeMs) else outcome.raceTimeMs
-            _localCareerResults.value = _localCareerResults.value + (
+            val updatedMap = _localCareerResults.value + (
                 evDef.id to CareerResult(
                     id = evDef.id,
                     userId = currentUserId,
@@ -605,6 +663,8 @@ class AppViewModel(
                     stars = bestStars
                 )
             )
+            _localCareerResults.value = updatedMap
+            profileCache?.saveCareerResults(currentUserId, updatedMap.values.toList())
         }
         viewModelScope.launch {
             repository.recordRaceOutcome(currentUserId, profile, outcome)
@@ -1093,7 +1153,9 @@ class AppViewModel(
             repository.respondToInvite(currentUserId, invite, true, profile.displayName, owned)
                 .onSuccess { joinedRoomId ->
                     if (joinedRoomId != null) {
+                        _dismissedRoomIds.remove(joinedRoomId)
                         _activeRoomId.value = joinedRoomId
+                        _currentScreen.value = AppScreen.MULTIPLAYER
                         audioEngine.playPurchaseChime()
                         _statusMessage.value = "Invitation acceptée ! Vous êtes dans le salon."
                     }

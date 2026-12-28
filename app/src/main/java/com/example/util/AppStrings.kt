@@ -226,10 +226,10 @@ data class AppStrings(
     }.let { tiers -> tiers.getOrElse(tierIndex) { tiers.last() } }
 
     fun careerModeLabel(idPrefix: String): String = when (idPrefix) {
-        "spr" -> careerModeSprint
-        "dst" -> careerModeDestruction
+        "sp", "spr" -> careerModeSprint
+        "el", "dst" -> careerModeDestruction
         "g30" -> careerModeGrid30
-        "leg" -> careerModeLegends
+        "lg", "leg" -> careerModeLegends
         else -> careerModeStory
     }
 

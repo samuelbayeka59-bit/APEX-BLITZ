@@ -865,9 +865,9 @@ object MeshBuilder {
                         val th0 = (k.toFloat() / archSegs) * PI.toFloat()
                         val th1 = ((k + 1).toFloat() / archSegs) * PI.toFloat()
                         val midTh = (th0 + th1) * 0.5f
-                        // Skip lower side wall segment only if a branch mouth opens there
-                        if (cos(midTh) < -0.55f && sin(midTh) < 0.65f && !drawLeftWall) continue
-                        if (cos(midTh) > 0.55f && sin(midTh) < 0.65f && !drawRightWall) continue
+                        // Keep upper/lower arch sealed continuously; only open exact low entry bay at mouth
+                        if (cos(midTh) < -0.78f && sin(midTh) < 0.35f && !drawLeftWall) continue
+                        if (cos(midTh) > 0.78f && sin(midTh) < 0.35f && !drawRightWall) continue
                         val rockBump0 = 0.94f + 0.08f * sin(k * 2.1f + i * 0.9f)
                         val rockBump1 = 0.94f + 0.08f * sin((k + 1) * 2.1f + i * 0.9f)
                         val p0a = a.pos + a.right * (cos(th0) * tunnelWallR * rockBump0) + a.up * (sin(th0) * tunnelWallH * rockBump0 - (if (k == 0) floorSkirtDrop else 0f))
@@ -968,15 +968,15 @@ object MeshBuilder {
                     val aBR = a.pos + a.right * rW
                     val bBL = b.pos - b.right * rW
                     val bBR = b.pos + b.right * rW
-                    // Outer concrete cut-wall always solid; inner wall solid after clearing road fork mouth
-                    val openInnerMouth = (isEntryRamp && k < 4) || (isExitRamp && k > bPts.size - 6)
+                    // Outer concrete cut-wall always solid; inner wall solid right up to road merge mouth
+                    val openInnerMouth = (isEntryRamp && k < 2) || (isExitRamp && k > bPts.size - 4)
                     if (!(openInnerMouth && br.sideSign > 0)) {
-                        acc.quad(aBL, aBL + a.up * wHA, bBL + b.up * wHB, bBL, concreteHead[0] * shade, concreteHead[1] * shade, concreteHead[2] * shade, 1f, -1.25f, a.right)
-                        acc.quad(aBL + a.up * wHA, aBL - a.right * 1.4f + a.up * wHA, bBL - b.right * 1.4f + b.up * wHB, bBL + b.up * wHB, concreteDark[0], concreteDark[1], concreteDark[2], 1f, -1.25f, a.up)
+                        acc.quad(aBL - a.up * 1.4f, aBL + a.up * wHA, bBL + b.up * wHB, bBL - b.up * 1.4f, concreteHead[0] * shade, concreteHead[1] * shade, concreteHead[2] * shade, 1f, -1.25f, a.right)
+                        acc.quad(aBL + a.up * wHA, aBL - a.right * 1.6f + a.up * wHA, bBL - b.right * 1.6f + b.up * wHB, bBL + b.up * wHB, concreteDark[0], concreteDark[1], concreteDark[2], 1f, -1.25f, a.up)
                     }
                     if (!(openInnerMouth && br.sideSign < 0)) {
-                        acc.quad(aBR + a.up * wHA, aBR, bBR, bBR + b.up * wHB, concreteHead[0] * shade, concreteHead[1] * shade, concreteHead[2] * shade, 1f, -1.25f, a.right * -1f)
-                        acc.quad(aBR + a.right * 1.4f + a.up * wHA, aBR + a.up * wHA, bBR + b.up * wHB, bBR + b.right * 1.4f + b.up * wHB, concreteDark[0], concreteDark[1], concreteDark[2], 1f, -1.25f, a.up)
+                        acc.quad(aBR + a.up * wHA, aBR - a.up * 1.4f, bBR - b.up * 1.4f, bBR + b.up * wHB, concreteHead[0] * shade, concreteHead[1] * shade, concreteHead[2] * shade, 1f, -1.25f, a.right * -1f)
+                        acc.quad(aBR + a.right * 1.6f + a.up * wHA, aBR + a.up * wHA, bBR + b.up * wHB, bBR + b.right * 1.6f + b.up * wHB, concreteDark[0], concreteDark[1], concreteDark[2], 1f, -1.25f, a.up)
                     }
                     // Amber chevron guide bollards along the descent/ascent ramp wall
                     if (k % 2 == 0) {
@@ -1641,27 +1641,33 @@ object MeshBuilder {
         segs: Int = 9, rings: Int = 3
     ) {
         val up = Vec3(0f, 1f, 0f)
+        val broadRx = if (isMesa) rx * 1.28f else rx * 1.38f
+        val broadRz = if (isMesa) rz * 1.28f else rz * 1.32f
+        val naturalH = if (isMesa) h * 0.78f else h * 0.72f
         fun ringRadiusFactor(t: Float): Float = if (isMesa) {
             when {
-                t < 0.35f -> 1.0f - t * 0.55f
-                t < 0.72f -> 0.81f - (t - 0.35f) * 0.35f
-                else -> 0.68f - (t - 0.72f) * 0.38f
+                t < 0.30f -> 1.0f - t * 0.36f
+                t < 0.62f -> 0.89f - (t - 0.30f) * 0.42f
+                t < 0.82f -> 0.76f - (t - 0.62f) * 0.25f
+                else -> 0.71f - (t - 0.82f) * 0.30f
             }
         } else {
-            val baseSlope = (1f - t)
-            (baseSlope * baseSlope * 0.42f + baseSlope * 0.58f).coerceAtLeast(0.05f)
+            // Broad natural parabolic mountain shoulders with rounded ridgeline crest (never sharp cones!)
+            val shoulder = (1f - t * t * 0.82f).coerceAtLeast(0.22f)
+            val taper = (1f - t * 0.62f).coerceAtLeast(0.24f)
+            (shoulder * 0.62f + taper * 0.38f).coerceAtLeast(0.22f)
         }
         fun vertexAt(segIdx: Int, ringIdx: Int): Pair<Vec3, FloatArray> {
             val ang = (segIdx.toFloat() / segs) * 2f * PI.toFloat()
             val t = ringIdx.toFloat() / rings
             val ridge = 1f +
-                0.22f * sin(ang * 3f + seed) +
-                0.14f * cos(ang * 5f - seed * 1.4f + t * 2.1f) +
-                0.08f * sin(ang * 7f + seed * 0.8f - t * 3.0f)
+                0.18f * sin(ang * 2f + seed) +
+                0.12f * cos(ang * 4f - seed * 1.3f + t * 1.7f) +
+                0.06f * sin(ang * 6f + seed * 0.7f - t * 2.2f)
             val rf = ringRadiusFactor(t) * ridge
-            val hWobble = if (isMesa && ringIdx == rings) 0f else (sin(ang * 3f + seed * 0.6f) * 0.08f + cos(ang * 4f - seed) * 0.05f) * h * t * (1f - t * 0.35f)
-            val py = (t * h + hWobble).coerceAtLeast(0f)
-            val p = base + right * (cos(ang) * rx * rf) + forward * (sin(ang) * rz * rf) + up * py
+            val hWobble = if (isMesa && ringIdx == rings) 0f else (sin(ang * 2f + seed * 0.6f) * 0.09f + cos(ang * 3f - seed) * 0.05f) * naturalH * t * (1f - t * 0.25f)
+            val py = (t * naturalH + hWobble).coerceAtLeast(0f)
+            val p = base + right * (cos(ang) * broadRx * rf) + forward * (sin(ang) * broadRz * rf) + up * py
             val snowBlend = when {
                 isMesa -> (t * 0.75f).coerceIn(0f, 1f)
                 isSnowCapped -> ((t - 0.52f) / 0.28f).coerceIn(0f, 1f)
@@ -1693,7 +1699,7 @@ object MeshBuilder {
             }
         }
         // Cap plateau / peak summit cleanly
-        val topCenter = base + up * h
+        val topCenter = base + up * (naturalH + if (isMesa) 0f else naturalH * 0.06f)
         val topCol = if (isMesa) {
             floatArrayOf((highCol[0] * 1.04f).coerceAtMost(1f), (highCol[1] * 0.98f).coerceAtMost(1f), (highCol[2] * 0.92f).coerceAtMost(1f))
         } else highCol
@@ -2204,20 +2210,29 @@ object MeshBuilder {
         val cabW = if (isF1) hw * 0.66f else hw * 0.80f
         val roofY = topY + sleekCabinH
 
-        // Visible racing driver silhouette (bucket seat headrests, torso, racing helmet & tinted visor) drawn BEFORE translucent glass!
+        // Detailed 3D racing driver inside cockpit (bucket seat, shoulders, arms reaching steering wheel, helmet & visor)
         val seatY = topY + 0.06f
         val drvX = if (isF1) 0f else -cabW * 0.24f
         val drvZ = -0.10f
-        val seatCol = floatArrayOf(0.08f, 0.08f, 0.10f)
-        val suitCol = floatArrayOf(0.18f, 0.20f, 0.24f)
+        val seatCol = floatArrayOf(0.07f, 0.08f, 0.11f)
+        val suitCol = floatArrayOf(0.16f, 0.19f, 0.26f)
         val helmetCol = floatArrayOf(0.95f, 0.96f, 0.99f)
+        val wheelCol = floatArrayOf(0.10f, 0.11f, 0.14f)
         if (!isF1) {
-            acc.box(-cabW * 0.24f, seatY + 0.26f, drvZ - 0.18f, 0.20f, 0.24f, 0.08f, seatCol[0], seatCol[1], seatCol[2], 1f, 0f)
-            acc.box(cabW * 0.24f, seatY + 0.26f, drvZ - 0.18f, 0.20f, 0.24f, 0.08f, seatCol[0], seatCol[1], seatCol[2], 1f, 0f)
+            acc.box(-cabW * 0.24f, seatY + 0.26f, drvZ - 0.19f, 0.22f, 0.28f, 0.09f, seatCol[0], seatCol[1], seatCol[2], 1f, 0f)
+            acc.box(cabW * 0.24f, seatY + 0.26f, drvZ - 0.19f, 0.22f, 0.28f, 0.09f, seatCol[0], seatCol[1], seatCol[2], 1f, 0f)
         }
-        acc.box(drvX, seatY + 0.14f, drvZ, 0.34f, 0.22f, 0.20f, suitCol[0], suitCol[1], suitCol[2], 1f, 0f)
-        acc.sphere(drvX, seatY + 0.32f, drvZ + 0.02f, 0.135f, 10, 7, helmetCol[0], helmetCol[1], helmetCol[2], 1f, 0.28f)
-        acc.box(drvX, seatY + 0.33f, drvZ + 0.135f, 0.17f, 0.065f, 0.05f, accent[0], accent[1], accent[2], 1f, 0.85f)
+        // Torso + shoulders + racing suit stripe
+        acc.box(drvX, seatY + 0.15f, drvZ, 0.36f, 0.24f, 0.22f, suitCol[0], suitCol[1], suitCol[2], 1f, 0f)
+        acc.box(drvX, seatY + 0.22f, drvZ + 0.02f, 0.42f, 0.09f, 0.16f, accent[0], accent[1], accent[2], 1f, -0.35f)
+        // Racing arms & gloved hands gripping the steering wheel
+        acc.box(drvX - 0.17f, seatY + 0.18f, drvZ + 0.16f, 0.09f, 0.09f, 0.28f, suitCol[0], suitCol[1], suitCol[2], 1f, 0f)
+        acc.box(drvX + 0.17f, seatY + 0.18f, drvZ + 0.16f, 0.09f, 0.09f, 0.28f, suitCol[0], suitCol[1], suitCol[2], 1f, 0f)
+        acc.cylinderZ(drvX, seatY + 0.19f, drvZ + 0.31f, 0.14f, 0.14f, 0.045f, 12, wheelCol[0], wheelCol[1], wheelCol[2], 1f, -0.25f)
+        acc.box(drvX, seatY + 0.22f, drvZ + 0.32f, 0.05f, 0.04f, 0.05f, accent[0], accent[1], accent[2], 1f, 0.75f)
+        // Full-face racing helmet + tinted aerodynamic visor
+        acc.sphere(drvX, seatY + 0.35f, drvZ + 0.02f, 0.145f, 10, 8, helmetCol[0], helmetCol[1], helmetCol[2], 1f, 0.28f)
+        acc.box(drvX, seatY + 0.36f, drvZ + 0.145f, 0.185f, 0.07f, 0.055f, accent[0], accent[1], accent[2], 1f, 0.85f)
 
         val glassRings = listOf(
             carRing(cabRearZ, cabW * 0.72f, topY - 0.02f, topY + 0.03f, topY + 0.06f, topY + 0.07f, 0.88f, 0.02f),
@@ -2227,7 +2242,7 @@ object MeshBuilder {
             carRing(cabFrontZ * 0.66f, cabW * 0.82f, topY - 0.03f, topY + sleekCabinH * 0.30f, topY + sleekCabinH * 0.48f, topY + sleekCabinH * 0.50f, 0.84f, 0.03f),
             carRing(cabFrontZ, cabW * 0.70f, topY - 0.05f, topY - 0.01f, topY + 0.02f, topY + 0.03f, 0.90f, 0.02f)
         )
-        loftClosedProfile(acc, glassRings, glass, emissive = -0.92f, alpha = 0.68f)
+        loftClosedProfile(acc, glassRings, glass, emissive = -0.92f, alpha = 0.54f)
 
         // Integrated fastback painted roof cap (blends smoothly down into rear deck & A-pillars!)
         if (!isF1) {
@@ -2247,10 +2262,94 @@ object MeshBuilder {
             acc.box(0f, topY + 0.32f, -0.42f, 0.20f, 0.38f, 0.72f, p[0], p[1], p[2], 1f, -0.70f)
         }
 
-        // Subtle racing stripe along centerline hood/roof if livery selected
-        if (liveryIndex == 1 || liveryIndex == 2) {
-            val sCol = if (liveryIndex == 1) floatArrayOf(0.94f, 0.95f, 0.97f) else accent
-            acc.box(0f, topY + 0.05f, hl * 0.46f, 0.24f, 0.015f, hl * 0.62f, sCol[0], sCol[1], sCol[2], 1f, -0.62f)
+        // 50 distinct procedural free racing textures / liveries (liveryIndex 0..49)!
+        val livIdx = liveryIndex.coerceIn(0, 49)
+        if (livIdx > 0) {
+            val liveryColors = arrayOf(
+                floatArrayOf(0.95f, 0.96f, 0.98f), // crisp white
+                accent,                             // car underglow/accent
+                floatArrayOf(0.98f, 0.76f, 0.14f), // motorsport gold
+                floatArrayOf(0.10f, 0.88f, 1.0f),  // electric cyan
+                floatArrayOf(1.0f, 0.18f, 0.38f),  // racing crimson
+                floatArrayOf(0.10f, 0.12f, 0.16f), // satin carbon
+                floatArrayOf(0.14f, 0.92f, 0.48f), // neon emerald
+                floatArrayOf(0.72f, 0.36f, 1.0f)   // hyper violet
+            )
+            val c1 = liveryColors[livIdx % liveryColors.size]
+            val c2 = liveryColors[(livIdx / 3 + 2) % liveryColors.size]
+            val pattern = livIdx % 10
+            val glowEm = if (livIdx >= 30) 0.35f else -0.55f
+            when (pattern) {
+                1 -> {
+                    // Classic center hood & rear deck racing stripe
+                    acc.box(0f, topY + 0.048f, hl * 0.46f, 0.26f, 0.018f, hl * 0.64f, c1[0], c1[1], c1[2], 1f, glowEm)
+                    if (!isF1) acc.box(0f, roofY + 0.036f, -0.02f, 0.24f, 0.015f, 0.86f, c1[0], c1[1], c1[2], 1f, glowEm)
+                }
+                2 -> {
+                    // Twin parallel Le Mans racing stripes
+                    for (sx in listOf(-0.18f, 0.18f)) {
+                        acc.box(sx, topY + 0.048f, hl * 0.46f, 0.13f, 0.018f, hl * 0.66f, c1[0], c1[1], c1[2], 1f, glowEm)
+                        if (!isF1) acc.box(sx, roofY + 0.036f, -0.02f, 0.12f, 0.015f, 0.84f, c2[0], c2[1], c2[2], 1f, glowEm)
+                    }
+                }
+                3 -> {
+                    // Offset GT stripe + side racing flash
+                    acc.box(-hw * 0.28f, topY + 0.048f, hl * 0.44f, 0.20f, 0.018f, hl * 0.64f, c1[0], c1[1], c1[2], 1f, glowEm)
+                    acc.box(-hw * 0.06f, topY + 0.048f, hl * 0.44f, 0.06f, 0.018f, hl * 0.64f, c2[0], c2[1], c2[2], 1f, glowEm)
+                    for (sx in listOf(-1f, 1f)) acc.box(sx * hw * 0.99f, baseY + bodyH * 0.56f, 0f, 0.035f, 0.11f, hl * 1.15f, c1[0], c1[1], c1[2], 1f, glowEm)
+                }
+                4 -> {
+                    // Bold hood V-arrow / apex chevron + flank accents
+                    for (sx in listOf(-1f, 1f)) {
+                        acc.box(sx * 0.24f, topY + 0.05f, hl * 0.50f, 0.14f, 0.018f, hl * 0.44f, c1[0], c1[1], c1[2], 1f, glowEm)
+                        acc.box(sx * hw * 0.99f, baseY + bodyH * 0.40f, -0.25f, 0.036f, 0.16f, hl * 0.72f, c2[0], c2[1], c2[2], 1f, glowEm)
+                    }
+                    acc.box(0f, topY + 0.052f, hl * 0.78f, 0.34f, 0.018f, 0.18f, c2[0], c2[1], c2[2], 1f, glowEm)
+                }
+                5 -> {
+                    // Side racing livery bands + lower aero trim
+                    for (sx in listOf(-1f, 1f)) {
+                        acc.box(sx * hw * 1.00f, baseY + bodyH * 0.48f, 0f, 0.036f, 0.22f, hl * 1.08f, c1[0], c1[1], c1[2], 1f, glowEm)
+                        acc.box(sx * hw * 1.00f, baseY + bodyH * 0.24f, 0f, 0.038f, 0.09f, hl * 1.24f, c2[0], c2[1], c2[2], 1f, glowEm)
+                    }
+                }
+                6 -> {
+                    // Checkered motorsport hood & rear deck pattern
+                    for (ci in 0..3) {
+                        for (cj in 0..1) {
+                            val col = if ((ci + cj) % 2 == 0) c1 else floatArrayOf(0.08f, 0.09f, 0.12f)
+                            acc.box(-0.33f + ci * 0.22f, topY + 0.05f, hl * 0.48f + cj * 0.22f, 0.19f, 0.018f, 0.19f, col[0], col[1], col[2], 1f, glowEm)
+                        }
+                    }
+                }
+                7 -> {
+                    // Contrast hood panel + dual flank fins
+                    acc.box(0f, topY + 0.044f, hl * 0.50f, hw * 0.96f, 0.016f, hl * 0.58f, c1[0], c1[1], c1[2], 1f, -0.58f)
+                    for (sx in listOf(-1f, 1f)) acc.box(sx * hw * 0.99f, baseY + bodyH * 0.65f, -0.15f, 0.034f, 0.12f, hl * 0.85f, c2[0], c2[1], c2[2], 1f, glowEm)
+                }
+                8 -> {
+                    // Electric triple-bar racing slash on roof, hood & rear deck
+                    for (bi in -1..1) {
+                        val zOff = bi * 0.24f
+                        acc.box(bi * 0.14f, topY + 0.05f, hl * 0.46f + zOff, 0.10f, 0.018f, 0.46f, if (bi == 0) c2[0] else c1[0], if (bi == 0) c2[1] else c1[1], if (bi == 0) c2[2] else c1[2], 1f, glowEm)
+                    }
+                    for (sx in listOf(-1f, 1f)) acc.box(sx * hw * 0.99f, baseY + bodyH * 0.52f, 0.1f, 0.034f, 0.08f, hl * 1.1f, c2[0], c2[1], c2[2], 1f, glowEm)
+                }
+                9 -> {
+                    // Two-tone apex carbon roof + glowing side trim + center nose spine
+                    if (!isF1) acc.box(0f, roofY + 0.032f, -0.02f, cabW * 1.18f, 0.022f, 0.94f, c1[0], c1[1], c1[2], 1f, glowEm)
+                    acc.box(0f, topY + 0.052f, hl * 0.52f, 0.10f, 0.020f, hl * 0.62f, c2[0], c2[1], c2[2], 1f, glowEm)
+                    for (sx in listOf(-1f, 1f)) acc.box(sx * hw * 1.00f, baseY + bodyH * 0.30f, -0.05f, 0.035f, 0.08f, hl * 1.25f, c2[0], c2[1], c2[2], 1f, glowEm)
+                }
+                else -> {
+                    // High-contrast full-length side + hood speed lines (livIdx 10, 20, 30, 40)
+                    acc.box(0f, topY + 0.05f, hl * 0.48f, hw * 0.48f, 0.018f, hl * 0.68f, c1[0], c1[1], c1[2], 1f, glowEm)
+                    for (sx in listOf(-1f, 1f)) {
+                        acc.box(sx * hw * 0.99f, baseY + bodyH * 0.52f, 0f, 0.038f, 0.15f, hl * 1.32f, c1[0], c1[1], c1[2], 1f, glowEm)
+                        acc.box(sx * hw * 0.99f, baseY + bodyH * 0.72f, 0f, 0.034f, 0.07f, hl * 1.02f, c2[0], c2[1], c2[2], 1f, glowEm)
+                    }
+                }
+            }
         }
 
         // Front carbon splitter, dive-plane canards, hood vent, side skirts & dark radiator grille recess
@@ -2883,22 +2982,22 @@ object MeshBuilder {
      */
     fun buildGarageShowroomMesh(): GlMesh {
         val acc = MeshAccumulator()
-        val floorCol = floatArrayOf(0.56f, 0.59f, 0.62f)
-        val wallCol = floatArrayOf(0.38f, 0.41f, 0.46f)
-        val wallLight = floatArrayOf(0.74f, 0.77f, 0.80f)
-        val steelCol = floatArrayOf(0.24f, 0.27f, 0.31f)
-        val glassBright = floatArrayOf(0.95f, 0.97f, 1.0f)
+        val floorCol = floatArrayOf(0.18f, 0.21f, 0.26f)
+        val wallCol = floatArrayOf(0.14f, 0.17f, 0.22f)
+        val wallLight = floatArrayOf(0.24f, 0.28f, 0.35f)
+        val steelCol = floatArrayOf(0.10f, 0.12f, 0.16f)
+        val shutterSlate = floatArrayOf(0.20f, 0.23f, 0.28f)
 
-        // Wide polished showroom concrete floor (-2.75f triggers glossy showroom concrete shader!)
+        // Wide dark polished showroom concrete floor (-2.75f triggers glossy showroom concrete shader!)
         acc.quad(
             Vec3(-18f, 0f, -14f), Vec3(18f, 0f, -14f),
             Vec3(18f, 0f, 14f), Vec3(-18f, 0f, 14f),
-            floorCol[0] * 0.72f, floorCol[1] * 0.75f, floorCol[2] * 0.80f, 1f, emissive = -2.75f, customNormal = Vec3(0f, 1f, 0f)
+            floorCol[0], floorCol[1], floorCol[2], 1f, emissive = -2.75f, customNormal = Vec3(0f, 1f, 0f)
         )
         // Elevated sleek central turntable plinth with beveled graphite rim
         val segs = 40
-        acc.cylinderY(0f, -0.02f, 0f, 3.38f, 3.28f, 0.06f, segs, 0.16f, 0.19f, 0.24f, 1f, -0.45f)
-        acc.cylinderY(0f, 0.01f, 0f, 3.12f, 3.12f, 0.04f, segs, 0.50f, 0.54f, 0.59f, 1f, -2.75f)
+        acc.cylinderY(0f, -0.02f, 0f, 3.38f, 3.28f, 0.06f, segs, 0.08f, 0.10f, 0.14f, 1f, -0.45f)
+        acc.cylinderY(0f, 0.01f, 0f, 3.12f, 3.12f, 0.04f, segs, 0.22f, 0.25f, 0.31f, 1f, -2.75f)
         // Glowing cyan precision turntable calibration ring + subtle amber corner ticks
         for (radPair in listOf(Triple(3.02f, 3.10f, true), Triple(3.38f, 3.44f, false))) {
             val rIn = radPair.first
@@ -2907,7 +3006,7 @@ object MeshBuilder {
             for (i in 0 until segs) {
                 val a0 = (i.toFloat() / segs) * 2f * PI.toFloat()
                 val a1 = ((i + 1).toFloat() / segs) * 2f * PI.toFloat()
-                val cr = if (isCyan) 0.18f else 0.98f
+                val cr = if (isCyan) 0.10f else 0.98f
                 val cg = if (isCyan) 0.88f else 0.68f
                 val cb = if (isCyan) 1.0f else 0.18f
                 acc.quad(
@@ -2915,36 +3014,43 @@ object MeshBuilder {
                     Vec3(cos(a0) * rOut, 0.045f, sin(a0) * rOut),
                     Vec3(cos(a1) * rOut, 0.045f, sin(a1) * rOut),
                     Vec3(cos(a1) * rIn, 0.045f, sin(a1) * rIn),
-                    cr, cg, cb, if (isCyan) 0.95f else 0.72f, emissive = 0.88f, customNormal = Vec3(0f, 1f, 0f)
+                    cr, cg, cb, if (isCyan) 0.95f else 0.72f, emissive = 0.92f, customNormal = Vec3(0f, 1f, 0f)
                 )
             }
         }
 
-        // Back wall (-Z = -9.5f): bright open sunlit hangar doorway framed by clean concrete, LED strips & twin exhaust fans
+        // Back wall (-Z = -9.5f): fully enclosed modern garage with dark slatted metallic shutter door!
         val bz = -9.5f
         acc.box(-8.5f, 4.2f, bz, 11f, 8.4f, 0.5f, wallCol[0], wallCol[1], wallCol[2], 1f, -1.04f)
         acc.box(8.5f, 4.2f, bz, 11f, 8.4f, 0.5f, wallCol[0], wallCol[1], wallCol[2], 1f, -1.04f)
-        acc.box(0f, 7.1f, bz, 6.4f, 2.6f, 0.5f, wallLight[0], wallLight[1], wallLight[2], 1f, -1.04f)
-        // Bright open sunlit garage doorway glow + steel frame pillars
+        acc.box(0f, 7.1f, bz, 6.6f, 2.6f, 0.5f, wallLight[0], wallLight[1], wallLight[2], 1f, -1.04f)
+        // Closed ribbed metallic roller shutter door (eliminates blinding sky/void appearance!)
         acc.quad(
-            Vec3(-3.0f, 0f, bz + 0.02f), Vec3(3.0f, 0f, bz + 0.02f),
-            Vec3(3.0f, 5.8f, bz + 0.02f), Vec3(-3.0f, 5.8f, bz + 0.02f),
-            glassBright[0], glassBright[1], glassBright[2], 1f, emissive = 1.0f, customNormal = Vec3(0f, 0f, 1f)
+            Vec3(-3.05f, 0f, bz + 0.04f), Vec3(3.05f, 0f, bz + 0.04f),
+            Vec3(3.05f, 5.8f, bz + 0.04f), Vec3(-3.05f, 5.8f, bz + 0.04f),
+            shutterSlate[0] * 0.78f, shutterSlate[1] * 0.78f, shutterSlate[2] * 0.80f, 1f, emissive = -0.55f, customNormal = Vec3(0f, 0f, 1f)
         )
+        for (slat in 0..16) {
+            val sy = 0.20f + slat * 0.34f
+            val shade = if (slat % 2 == 0) 1.0f else 0.82f
+            acc.box(0f, sy, bz + 0.14f, 6.0f, 0.24f, 0.10f, shutterSlate[0] * shade, shutterSlate[1] * shade, shutterSlate[2] * shade, 1f, -0.45f)
+        }
+        // Subtle narrow top transom window band above the shutter door
+        acc.box(0f, 5.95f, bz + 0.22f, 5.6f, 0.22f, 0.12f, 0.12f, 0.82f, 1.0f, 1f, 0.78f)
         acc.box(-3.2f, 3.0f, bz + 0.30f, 0.42f, 6.2f, 0.55f, steelCol[0], steelCol[1], steelCol[2], 1f, -1.04f)
         acc.box(3.2f, 3.0f, bz + 0.30f, 0.42f, 6.2f, 0.55f, steelCol[0], steelCol[1], steelCol[2], 1f, -1.04f)
-        // Glowing vertical cyan LED accents flanking the open bay door
+        // Glowing vertical cyan LED accents flanking the closed shutter bay door
         acc.box(-3.46f, 3.0f, bz + 0.46f, 0.09f, 5.4f, 0.08f, 0.08f, 0.88f, 1.0f, 1f, 1.0f)
         acc.box(3.46f, 3.0f, bz + 0.46f, 0.09f, 5.4f, 0.08f, 0.08f, 0.88f, 1.0f, 1f, 1.0f)
 
-        // Overhead rolled garage door slats
-        for (s in 0..4) {
-            acc.box(0f, 5.85f + s * 0.24f, bz + 0.34f, 6.2f, 0.20f, 0.16f, 0.62f, 0.65f, 0.70f, 1f, -1.04f)
+        // Overhead rolled garage door casing
+        for (s in 0..2) {
+            acc.box(0f, 6.20f + s * 0.24f, bz + 0.34f, 6.3f, 0.20f, 0.20f, 0.26f, 0.29f, 0.34f, 1f, -1.04f)
         }
-        // Twin glowing circular exhaust fans on back wall left & right
+        // Twin circular industrial exhaust fans on back wall left & right
         for (fx in listOf(-5.8f, 5.8f)) {
             acc.cylinderZ(fx, 4.9f, bz + 0.26f, 1.55f, 1.55f, 0.24f, 16, steelCol[0], steelCol[1], steelCol[2], 1f, -1.04f)
-            acc.cylinderZ(fx, 4.9f, bz + 0.34f, 1.32f, 1.32f, 0.14f, 16, 0.94f, 0.96f, 1.0f, 1f, 0.95f)
+            acc.cylinderZ(fx, 4.9f, bz + 0.34f, 1.32f, 1.32f, 0.14f, 16, 0.24f, 0.28f, 0.34f, 1f, -0.35f)
             for (b in 0..3) {
                 val ang = b * (PI.toFloat() * 0.5f) + 0.35f
                 acc.box(fx + cos(ang) * 0.52f, 4.9f + sin(ang) * 0.52f, bz + 0.42f, 0.24f, 1.05f, 0.08f, steelCol[0], steelCol[1], steelCol[2], 1f, 0f)
@@ -2971,45 +3077,45 @@ object MeshBuilder {
             }
         }
 
-        // Left & Right industrial walls with bright frosted window grids & sleek LED racing light bars
+        // Left & Right enclosed showroom concrete walls with sleek tinted glass clerestory bands & glowing LED strips
         for (side in listOf(-1f, 1f)) {
             val wx = side * 12.2f
             acc.box(wx, 1.3f, 0f, 0.5f, 2.6f, 24f, wallCol[0], wallCol[1], wallCol[2], 1f, -1.04f)
             acc.box(wx, 7.2f, 0f, 0.5f, 2.4f, 24f, wallCol[0], wallCol[1], wallCol[2], 1f, -1.04f)
-            acc.box(wx - side * 0.05f, 4.3f, 0f, 0.12f, 3.4f, 20f, 0.90f, 0.94f, 0.98f, 1f, 0.85f)
-            // Horizontal glowing showroom LED stripe along lower wall dado
+            acc.box(wx - side * 0.05f, 4.3f, 0f, 0.14f, 3.4f, 20f, 0.16f, 0.21f, 0.28f, 1f, -0.35f)
             acc.box(wx - side * 0.28f, 2.55f, 0f, 0.08f, 0.12f, 21f, if (side < 0f) 0.10f else 1.0f, if (side < 0f) 0.86f else 0.64f, if (side < 0f) 1.0f else 0.18f, 1f, 1.0f)
-            // Vertical steel window mullions
             for (wz in -9..9 step 3) {
                 acc.box(wx - side * 0.22f, 4.2f, wz.toFloat(), 0.28f, 8.4f, 0.32f, steelCol[0], steelCol[1], steelCol[2], 1f, -1.04f)
             }
         }
+        // Enclosed rear camera wall (+Z = +12.5f) so 360° camera rotation NEVER sees empty sky!
+        acc.box(0f, 4.2f, 12.5f, 25f, 8.6f, 0.5f, wallCol[0], wallCol[1], wallCol[2], 1f, -1.04f)
+        acc.box(0f, 2.55f, 12.22f, 22f, 0.12f, 0.08f, 0.10f, 0.86f, 1.0f, 1f, 0.92f)
 
-        // Steel roof ceiling deck + structural trusses + bright overhead linear LED skylight strips!
+        // Steel roof ceiling deck + structural trusses + bright overhead linear LED studio light boxes
         acc.quad(
             Vec3(-13f, 8.2f, -11f), Vec3(13f, 8.2f, -11f),
-            Vec3(13f, 8.2f, 11f), Vec3(-13f, 8.2f, 11f),
-            0.28f, 0.32f, 0.38f, 1f, emissive = -1.04f, customNormal = Vec3(0f, -1f, 0f)
+            Vec3(13f, 8.2f, 13f), Vec3(-13f, 8.2f, 13f),
+            0.12f, 0.14f, 0.18f, 1f, emissive = -1.04f, customNormal = Vec3(0f, -1f, 0f)
         )
         for (tz in listOf(-6.8f, -3.2f, 0.4f, 4.0f)) {
             acc.box(0f, 7.85f, tz, 25f, 0.52f, 0.36f, steelCol[0], steelCol[1], steelCol[2], 1f, -1.04f)
         }
         for (lx in listOf(-4.2f, 0f, 4.2f)) {
             for (lz in listOf(-4.8f, -1.2f, 2.4f)) {
-                acc.box(lx, 8.06f, lz, 2.6f, 0.10f, 1.2f, 0.98f, 0.99f, 1.0f, 1f, 1.0f)
+                acc.box(lx, 8.06f, lz, 2.8f, 0.10f, 0.9f, 0.96f, 0.98f, 1.0f, 1f, 1.0f)
             }
         }
-
-        // Soft volumetric diagonal light shafts from the bright frosted windows & open doorway!
+        // Subtle moody cyan & warm spotlight cones over the hero turntable
         acc.quad(
-            Vec3(-6.2f, 5.2f, bz + 0.5f), Vec3(-4.2f, 5.2f, bz + 0.5f),
-            Vec3(-1.4f, 0.05f, -0.5f), Vec3(-4.4f, 0.05f, -0.5f),
-            1.0f, 0.98f, 0.95f, 0.11f, emissive = 1.0f, customNormal = Vec3(0f, 0.6f, 0.8f)
+            Vec3(-4.2f, 7.4f, -4.2f), Vec3(-2.4f, 7.4f, -4.2f),
+            Vec3(-0.8f, 0.05f, -0.5f), Vec3(-3.2f, 0.05f, -0.5f),
+            0.18f, 0.85f, 1.0f, 0.07f, emissive = 1.0f, customNormal = Vec3(0f, 0.6f, 0.8f)
         )
         acc.quad(
-            Vec3(4.2f, 5.2f, bz + 0.5f), Vec3(6.2f, 5.2f, bz + 0.5f),
-            Vec3(4.4f, 0.05f, -0.5f), Vec3(1.4f, 0.05f, -0.5f),
-            1.0f, 0.98f, 0.95f, 0.11f, emissive = 1.0f, customNormal = Vec3(0f, 0.6f, 0.8f)
+            Vec3(2.4f, 7.4f, -4.2f), Vec3(4.2f, 7.4f, -4.2f),
+            Vec3(3.2f, 0.05f, -0.5f), Vec3(0.8f, 0.05f, -0.5f),
+            1.0f, 0.92f, 0.78f, 0.06f, emissive = 1.0f, customNormal = Vec3(0f, 0.6f, 0.8f)
         )
         return acc.build()
     }

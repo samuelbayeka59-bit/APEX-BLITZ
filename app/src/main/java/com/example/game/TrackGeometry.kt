@@ -450,12 +450,14 @@ class TrackGeometry(val trackId: TrackId) {
         samples = built
 
         val minY = samples.minOf { it.pos.y }
+        val minBranchY = branches.flatMap { it.samples }.minOfOrNull { it.pos.y } ?: minY
+        val lowestDeckY = minOf(minY, minBranchY)
         waterLevelY = when (trackId) {
-            TrackId.SKY_BRIDGE -> minY - 14f
-            TrackId.STORM_COAST -> minY - 11f
-            TrackId.MIDNIGHT_DOCKS -> minY - 12f
-            TrackId.EMERALD_JUNGLE -> minY - 14f
-            else -> minY - 28f
+            TrackId.SKY_BRIDGE -> lowestDeckY - 12f
+            TrackId.STORM_COAST -> lowestDeckY - 11f
+            TrackId.MIDNIGHT_DOCKS -> lowestDeckY - 11f
+            TrackId.EMERALD_JUNGLE -> lowestDeckY - 12f
+            else -> lowestDeckY - 18f
         }
 
         // Minimap normalized points (0..1)
@@ -1057,200 +1059,200 @@ class TrackGeometry(val trackId: TrackId) {
     }
 
     private fun buildControlPoints(id: TrackId): List<Vec3> = when (id) {
-        // 1. Sweeping Sunny Coastal City Loop (dramatic crests + elevated stadium bay curve!)
+        // 1. Coastal Harbor L-Sweep (ultra-wide eastern bay arc + fast western boulevard)
         TrackId.NEON_BAY -> listOf(
             Vec3(0f, 0f, 0f),
-            Vec3(0f, 6.5f, 160f),
-            Vec3(45f, 16f, 290f),
-            Vec3(155f, 22f, 320f),
-            Vec3(260f, 11f, 235f),
-            Vec3(295f, -2f, 110f),
-            Vec3(215f, -6f, 25f),
-            Vec3(165f, 7f, -95f),
-            Vec3(80f, 11f, -190f),
-            Vec3(-22f, 2f, -120f)
+            Vec3(0f, 4f, 190f),
+            Vec3(10f, 11f, 340f),
+            Vec3(135f, 16f, 375f),
+            Vec3(270f, 10f, 340f),
+            Vec3(350f, 2f, 240f),
+            Vec3(305f, -3f, 130f),
+            Vec3(165f, 3f, 80f),
+            Vec3(110f, 6f, -95f),
+            Vec3(18f, 2f, -155f)
         )
-        // 2. Dramatic Red-Rock Canyon Hairpin Switchbacks (steep roller-coaster mesa climbs!)
+        // 2. Red-Rock Canyon Z-Switchback (sharp canyon zig-zag cutting west then deep north!)
         TrackId.CANYON_RUN -> listOf(
             Vec3(0f, 0f, 0f),
-            Vec3(18f, 13f, 115f),
-            Vec3(115f, 29f, 185f),
-            Vec3(35f, 36f, 295f),
-            Vec3(-85f, 22f, 320f),
-            Vec3(-140f, 7f, 215f),
-            Vec3(-55f, -5f, 145f),
-            Vec3(-160f, -9f, 45f),
-            Vec3(-115f, 4f, -75f),
-            Vec3(-25f, 8f, -125f)
+            Vec3(15f, 10f, 150f),
+            Vec3(-115f, 22f, 215f),
+            Vec3(-220f, 32f, 325f),
+            Vec3(-95f, 36f, 425f),
+            Vec3(65f, 20f, 375f),
+            Vec3(155f, 8f, 250f),
+            Vec3(195f, -4f, 95f),
+            Vec3(120f, 4f, -105f),
+            Vec3(-15f, 6f, -145f)
         )
-        // 3. Twilight Tied-Arch City Highway (fast sweeping bridge ascents & plunging drops!)
+        // 3. Urban Port Grid (crisp city blocks & long straight waterfront return!)
         TrackId.MIDNIGHT_DOCKS -> listOf(
             Vec3(0f, 0f, 0f),
-            Vec3(0f, 5f, 185f),
-            Vec3(85f, 18f, 295f),
-            Vec3(220f, 24f, 265f),
-            Vec3(255f, 13f, 140f),
-            Vec3(175f, 1f, 65f),
-            Vec3(265f, -5f, -55f),
-            Vec3(195f, 6f, -165f),
-            Vec3(65f, 12f, -165f),
-            Vec3(8f, 3f, -95f)
+            Vec3(0f, 4f, 220f),
+            Vec3(18f, 14f, 390f),
+            Vec3(205f, 18f, 405f),
+            Vec3(375f, 12f, 385f),
+            Vec3(390f, 2f, 185f),
+            Vec3(365f, -4f, -10f),
+            Vec3(210f, 4f, -15f),
+            Vec3(180f, 10f, -175f),
+            Vec3(15f, 3f, -165f)
         )
-        // 4. Steep Alpine Snow Pass Descent (huge alpine verticality!)
+        // 4. Alpine Ridge Boot (long climb north, high west shelf, dramatic hairpin return!)
         TrackId.REDLINE_GORGE -> listOf(
             Vec3(0f, 8f, 0f),
-            Vec3(10f, 24f, 150f),
-            Vec3(95f, 40f, 260f),
-            Vec3(205f, 30f, 330f),
-            Vec3(285f, 12f, 210f),
-            Vec3(205f, -4f, 110f),
-            Vec3(290f, -10f, -25f),
-            Vec3(185f, 2f, -165f),
-            Vec3(65f, 16f, -200f),
-            Vec3(-25f, 14f, -110f)
+            Vec3(-20f, 20f, 195f),
+            Vec3(-115f, 34f, 345f),
+            Vec3(-265f, 42f, 310f),
+            Vec3(-315f, 28f, 145f),
+            Vec3(-210f, 12f, 30f),
+            Vec3(-135f, -2f, -120f),
+            Vec3(-15f, 6f, -225f),
+            Vec3(110f, 14f, -165f),
+            Vec3(65f, 12f, -65f)
         )
-        // 5. Subterranean Twin-Tunnel Metro Clover (steep dive ramps into lit city basins!)
+        // 5. Twin-Lobe Subterranean Metro (distinct double-lobe hourglass loop!)
         TrackId.METRO_TUNNEL -> listOf(
             Vec3(0f, 2f, 0f),
-            Vec3(-15f, -10f, 155f),
-            Vec3(55f, -16f, 295f),
-            Vec3(165f, -4f, 355f),
-            Vec3(280f, 12f, 265f),
-            Vec3(310f, 18f, 130f),
-            Vec3(205f, -2f, 25f),
-            Vec3(180f, -13f, -115f),
-            Vec3(85f, -6f, -195f),
-            Vec3(5f, 4f, -125f)
+            Vec3(30f, -8f, 140f),
+            Vec3(145f, -14f, 235f),
+            Vec3(115f, -4f, 390f),
+            Vec3(-35f, 10f, 420f),
+            Vec3(-125f, 14f, 275f),
+            Vec3(-40f, 2f, 140f),
+            Vec3(-155f, -10f, 15f),
+            Vec3(-125f, -6f, -165f),
+            Vec3(-10f, 2f, -145f)
         )
-        // 6. Gigantic Ocean Suspension Viaduct (towering sky-high arch crests!)
+        // 6. Gigantic Ocean Suspension Triangle-Speedway (massive flat-out straights!)
         TrackId.SKY_BRIDGE -> listOf(
             Vec3(0f, 8f, 0f),
-            Vec3(0f, 22f, 220f),
-            Vec3(55f, 34f, 400f),
-            Vec3(195f, 26f, 440f),
-            Vec3(315f, 10f, 345f),
-            Vec3(345f, 2f, 175f),
-            Vec3(305f, 20f, 15f),
-            Vec3(205f, 30f, -135f),
-            Vec3(85f, 18f, -190f),
-            Vec3(10f, 8f, -115f)
+            Vec3(0f, 24f, 280f),
+            Vec3(25f, 34f, 520f),
+            Vec3(215f, 24f, 490f),
+            Vec3(395f, 10f, 330f),
+            Vec3(455f, 4f, 130f),
+            Vec3(375f, 16f, -95f),
+            Vec3(205f, 26f, -220f),
+            Vec3(45f, 16f, -195f),
+            Vec3(5f, 10f, -105f)
         )
-        // 7. Blazing Golden Sunset Desert Speedway (long rolling highway crests & S-bends!)
+        // 7. Blazing Desert Tri-Oval Speedway (wide sweeping banked triangle!)
         TrackId.SOLAR_DESERT -> listOf(
             Vec3(0f, 0f, 0f),
-            Vec3(0f, 10f, 230f),
-            Vec3(65f, 22f, 385f),
-            Vec3(215f, 28f, 385f),
-            Vec3(330f, 12f, 240f),
-            Vec3(330f, -2f, 65f),
-            Vec3(260f, -5f, -85f),
-            Vec3(145f, 9f, -175f),
-            Vec3(40f, 15f, -165f),
-            Vec3(-15f, 4f, -95f)
+            Vec3(-15f, 8f, 245f),
+            Vec3(15f, 18f, 470f),
+            Vec3(195f, 26f, 440f),
+            Vec3(375f, 16f, 265f),
+            Vec3(435f, 4f, 65f),
+            Vec3(330f, -4f, -110f),
+            Vec3(165f, 6f, -155f),
+            Vec3(45f, 10f, -135f),
+            Vec3(-5f, 2f, -75f)
         )
-        // 8. Dramatic Stormy Coastal Cliff S-Curves
+        // 8. Stormy Coastal Cliff S-Serpentine (alternating dramatic sweeping bays!)
         TrackId.STORM_COAST -> listOf(
             Vec3(0f, 6f, 0f),
-            Vec3(35f, 18f, 135f),
-            Vec3(125f, 30f, 245f),
-            Vec3(230f, 16f, 285f),
-            Vec3(295f, 0f, 175f),
-            Vec3(215f, -7f, 75f),
-            Vec3(285f, 4f, -65f),
-            Vec3(170f, 15f, -180f),
-            Vec3(45f, 20f, -175f),
-            Vec3(-30f, 8f, -100f)
+            Vec3(75f, 18f, 155f),
+            Vec3(190f, 28f, 250f),
+            Vec3(105f, 20f, 395f),
+            Vec3(-45f, 8f, 415f),
+            Vec3(-155f, -2f, 265f),
+            Vec3(-90f, 6f, 105f),
+            Vec3(-215f, 16f, -45f),
+            Vec3(-115f, 18f, -185f),
+            Vec3(-15f, 10f, -125f)
         )
-        // 9. Winding Japanese Sakura Mountain Touge Pass
+        // 9. Japanese Sakura Mountain Touge Snake (real serpentine hairpin climb!)
         TrackId.SAKURA_PASS -> listOf(
             Vec3(0f, 4f, 0f),
-            Vec3(10f, 18f, 145f),
-            Vec3(90f, 32f, 225f),
-            Vec3(25f, 40f, 330f),
-            Vec3(145f, 26f, 360f),
-            Vec3(245f, 12f, 245f),
-            Vec3(185f, -2f, 135f),
-            Vec3(245f, -6f, 10f),
-            Vec3(125f, 6f, -130f),
-            Vec3(-18f, 8f, -110f)
+            Vec3(18f, 16f, 145f),
+            Vec3(145f, 26f, 195f),
+            Vec3(55f, 36f, 315f),
+            Vec3(195f, 42f, 385f),
+            Vec3(305f, 30f, 265f),
+            Vec3(225f, 16f, 125f),
+            Vec3(330f, 4f, -15f),
+            Vec3(210f, -4f, -150f),
+            Vec3(45f, 6f, -145f)
         )
-        // 10. Dramatic Tropical Rainforest Gorge & Ancient Viaducts
+        // 10. Emerald Jungle Hook & Basin (deep eastern loop curling back through rainforest gorge!)
         TrackId.EMERALD_JUNGLE -> listOf(
             Vec3(0f, 6f, 0f),
-            Vec3(-12f, 20f, 165f),
-            Vec3(68f, 34f, 280f),
-            Vec3(195f, 24f, 330f),
-            Vec3(315f, 8f, 235f),
-            Vec3(260f, -4f, 120f),
-            Vec3(325f, 14f, -30f),
-            Vec3(205f, 26f, -175f),
-            Vec3(65f, 16f, -195f),
-            Vec3(-28f, 6f, -105f)
+            Vec3(-35f, 18f, 195f),
+            Vec3(10f, 32f, 360f),
+            Vec3(165f, 28f, 430f),
+            Vec3(345f, 14f, 375f),
+            Vec3(425f, 2f, 215f),
+            Vec3(335f, -4f, 65f),
+            Vec3(215f, 10f, -55f),
+            Vec3(135f, 20f, -205f),
+            Vec3(12f, 10f, -160f)
         )
-        // 11. Sunny Sierra Mountain Highway (Screenshot 215747: sweeping multi-lane mountain bends!)
+        // 11. Highway Sierra Grand Wing (extended west-to-east mountain crossing!)
         TrackId.HIGHWAY_SIERRA -> listOf(
             Vec3(0f, 4f, 0f),
-            Vec3(8f, 14f, 160f),
-            Vec3(75f, 26f, 290f),
-            Vec3(190f, 18f, 310f),
-            Vec3(295f, 4f, 225f),
-            Vec3(270f, 16f, 95f),
-            Vec3(310f, 28f, -45f),
-            Vec3(185f, 12f, -165f),
-            Vec3(55f, 2f, -160f),
-            Vec3(-25f, 4f, -85f)
+            Vec3(5f, 12f, 165f),
+            Vec3(-95f, 24f, 295f),
+            Vec3(-245f, 32f, 250f),
+            Vec3(-310f, 22f, 95f),
+            Vec3(-225f, 8f, -55f),
+            Vec3(-305f, 16f, -210f),
+            Vec3(-165f, 24f, -290f),
+            Vec3(-15f, 14f, -220f),
+            Vec3(22f, 6f, -105f)
         )
-        // 12. Snowy Alpine Summit Forest (Screenshot 215731: sweeping alpine peaks & dense pine forest!)
+        // 12. Alpine Snow Wide Crescent (sweeping western snow ridge dome!)
         TrackId.ALPINE_SNOW -> listOf(
             Vec3(0f, 12f, 0f),
-            Vec3(15f, 24f, 165f),
-            Vec3(-35f, 36f, 295f),
-            Vec3(90f, 42f, 360f),
-            Vec3(235f, 26f, 295f),
-            Vec3(290f, 8f, 155f),
-            Vec3(250f, -2f, 20f),
-            Vec3(165f, 18f, -135f),
-            Vec3(40f, 26f, -155f),
-            Vec3(-20f, 14f, -90f)
+            Vec3(22f, 24f, 180f),
+            Vec3(-30f, 38f, 355f),
+            Vec3(-195f, 44f, 415f),
+            Vec3(-355f, 32f, 315f),
+            Vec3(-375f, 16f, 145f),
+            Vec3(-280f, 4f, 25f),
+            Vec3(-175f, 16f, -110f),
+            Vec3(-65f, 24f, -175f),
+            Vec3(-5f, 16f, -100f)
         )
-        // 13. Towering Redwood Forest Circuit
+        // 13. Redwood Forest Double-Apex Horseshoe (curved timber sweep!)
         TrackId.REDWOOD_FOREST -> listOf(
             Vec3(0f, 2f, 0f),
-            Vec3(18f, 10f, 175f),
-            Vec3(98f, 22f, 265f),
-            Vec3(220f, 14f, 285f),
-            Vec3(305f, 2f, 185f),
-            Vec3(240f, -6f, 65f),
-            Vec3(295f, 12f, -70f),
-            Vec3(165f, 20f, -180f),
-            Vec3(42f, 8f, -175f),
-            Vec3(-16f, 2f, -92f)
+            Vec3(45f, 10f, 185f),
+            Vec3(185f, 20f, 240f),
+            Vec3(345f, 14f, 290f),
+            Vec3(405f, 2f, 155f),
+            Vec3(325f, -4f, -10f),
+            Vec3(185f, 8f, -40f),
+            Vec3(135f, 16f, -185f),
+            Vec3(15f, 10f, -205f),
+            Vec3(-30f, 4f, -105f)
         )
-        // 14. Industrial Container Port & Warehouse Corridors
+        // 14. Container Port Industrial Hammer (long dock straight + tight quay hairpin!)
         TrackId.CONTAINER_PORT -> listOf(
             Vec3(0f, 0f, 0f),
-            Vec3(0f, 0f, 165f),
-            Vec3(85f, 6f, 275f),
-            Vec3(225f, 14f, 275f),
-            Vec3(305f, 4f, 185f),
-            Vec3(270f, 0f, 45f),
-            Vec3(300f, 8f, -85f),
-            Vec3(175f, 16f, -165f),
-            Vec3(40f, 4f, -150f),
-            Vec3(-18f, 0f, -85f)
+            Vec3(0f, 0f, 270f),
+            Vec3(12f, 4f, 470f),
+            Vec3(175f, 12f, 470f),
+            Vec3(260f, 6f, 340f),
+            Vec3(210f, 0f, 195f),
+            Vec3(365f, 4f, 140f),
+            Vec3(395f, 12f, -35f),
+            Vec3(215f, 6f, -165f),
+            Vec3(22f, 0f, -140f)
         )
-        // 15. Sunny Residential Suburbs & Elevated Metro Avenue (Screenshot 215817!)
+        // 15. Sunset Suburbs Boulevard Ring (broad west-east civic avenue + flowing chicanes!)
         TrackId.SUNSET_SUBURBS -> listOf(
             Vec3(0f, 0f, 0f),
-            Vec3(12f, 6f, 160f),
-            Vec3(68f, 16f, 270f),
-            Vec3(195f, 20f, 285f),
-            Vec3(285f, 10f, 195f),
-            Vec3(245f, 2f, 75f),
-            Vec3(280f, 12f, -65f),
-            Vec3(165f, 16f, -155f),
-            Vec3(45f, 4f, -155f),
-            Vec3(-14f, 0f, -85f)
+            Vec3(-18f, 6f, 195f),
+            Vec3(85f, 16f, 325f),
+            Vec3(265f, 18f, 315f),
+            Vec3(375f, 8f, 215f),
+            Vec3(355f, 0f, 60f),
+            Vec3(215f, 8f, -15f),
+            Vec3(295f, 14f, -165f),
+            Vec3(125f, 6f, -235f),
+            Vec3(-12f, 0f, -135f)
         )
     }
 
