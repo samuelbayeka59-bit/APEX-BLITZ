@@ -682,8 +682,8 @@ fun HomeHubScreen(
     }
 }
 
-/** Set this constant to your deployed Cloudflare Pages URL (e.g. "https://apexblitz.pages.dev") after publishing /site/. */
-private const val OFFICIAL_SITE_BASE_URL = ""
+/** Live Cloudflare URL hosting /site/ (bilingual EN/FR legal documents & official homepage). */
+private const val OFFICIAL_SITE_BASE_URL = "https://apex-blitz.samuelbayeka59.workers.dev"
 
 @Composable
 private fun SettingsFullScreenOverlay(

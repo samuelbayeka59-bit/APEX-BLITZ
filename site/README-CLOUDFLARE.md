@@ -18,4 +18,4 @@ This folder (`site/`) contains the static **English (default) & French** website
    - **Build output directory**: `site`
 5. Click **Save and Deploy**.
 6. Every time you modify a file inside `/site` and push to GitHub, Cloudflare Pages automatically redeploys the updated legal pages in a few seconds.
-7. Copy your deployed Cloudflare Pages HTTPS URL (e.g. `https://<project>.pages.dev`) and paste it into `OFFICIAL_SITE_BASE_URL` inside `app/src/main/java/com/example/ui/screens/HomeHubScreen.kt`.
+7. Deployed live URL configured in `HomeHubScreen.kt`: `https://apex-blitz.samuelbayeka59.workers.dev`
