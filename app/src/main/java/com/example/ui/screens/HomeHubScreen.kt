@@ -720,6 +720,30 @@ private fun SettingsFullScreenOverlay(
         }
     }
 
+    fun openContactEmail() {
+        val supportEmail = "samuelbayeka59@gmail.com"
+        val gmailIntent = Intent(Intent.ACTION_SENDTO).apply {
+            data = Uri.parse("mailto:$supportEmail")
+            putExtra(Intent.EXTRA_EMAIL, arrayOf(supportEmail))
+            putExtra(Intent.EXTRA_SUBJECT, "Apex Blitz - Support")
+            setPackage("com.google.android.gm")
+        }
+        val startedGmail = runCatching { context.startActivity(gmailIntent) }.isSuccess
+        if (!startedGmail) {
+            val genericIntent = Intent(Intent.ACTION_SENDTO).apply {
+                data = Uri.parse("mailto:$supportEmail")
+                putExtra(Intent.EXTRA_EMAIL, arrayOf(supportEmail))
+                putExtra(Intent.EXTRA_SUBJECT, "Apex Blitz - Support")
+            }
+            val startedMail = runCatching {
+                context.startActivity(Intent.createChooser(genericIntent, vtx.contactUs))
+            }.isSuccess
+            if (!startedMail) {
+                openSitePage("contact.html")
+            }
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -915,7 +939,7 @@ private fun SettingsFullScreenOverlay(
                     SettingsActionRow(vtx.privacyPolicy, Icons.Filled.Policy, NeonEmerald, "settings_privacy_btn") { openSitePage("privacy.html") }
                     SettingsActionRow(vtx.termsOfUse, Icons.Filled.Description, NeonCyan, "settings_terms_btn") { openSitePage("terms.html") }
                     SettingsActionRow(vtx.dataDeletion, Icons.Filled.DeleteOutline, NitroAmber, "settings_data_deletion_btn") { openSitePage("data-deletion.html") }
-                    SettingsActionRow(vtx.contactUs, Icons.Filled.MailOutline, PlasmaMagenta, "settings_contact_btn") { openSitePage("contact.html") }
+                    SettingsActionRow(vtx.contactUs, Icons.Filled.MailOutline, PlasmaMagenta, "settings_contact_btn") { openContactEmail() }
                     SettingsActionRow(vtx.officialWebsite, Icons.Filled.Public, NeonCyan, "settings_website_btn") { openSitePage("index.html") }
                     if (legalNotice != null) {
                         Box(

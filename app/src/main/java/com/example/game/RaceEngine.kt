@@ -176,7 +176,8 @@ data class NameTagHud(
     val isPlayer: Boolean,
     val isRemote: Boolean,
     val weaponShort: String? = null,
-    val weaponColorHex: Long = 0xFF00E5FF
+    val weaponColorHex: Long = 0xFF00E5FF,
+    val weaponColors: List<Long> = emptyList()
 )
 
 data class RaceHudSnapshot(
@@ -444,20 +445,20 @@ class RaceEngine(
                         rivalPool[(seedBase + i * 5) % rivalPool.size]
                     }
 
-                    // Sharper progressive Career scaling: later sectors demand speed, clean lines & combat!
+                    // Fair, winnable progressive Career scaling: modest cars stay competitive via skill & pack battles!
                     val aiMaxSpeed: Float
                     val aiAccel: Float
                     val aiSkillVal: Float
                     val aiPersonalityVal: AiPersonality
                     if (careerDef != null) {
-                        val modelMaxMs = 29f + (model.baseSpeed * 0.34f)
-                        val modelAccel = 3.9f + (model.baseAccel * 0.048f)
-                        val elimBoost = if (config.isElimination) 0.06f else 0f
-                        val sectorMult = 0.96f + sectorProgress * 0.38f + (if (isBossEvent && i == aiCount - 1) 0.07f else 0f) + elimBoost
-                        val rankSpread = 0.93f + (i.toFloat() / aiCount.coerceAtLeast(1)) * 0.14f
-                        aiMaxSpeed = (modelMaxMs * sectorMult * rankSpread).coerceIn(30f, 74f)
-                        aiAccel = (modelAccel * sectorMult * rankSpread).coerceIn(4.0f, 12.2f)
-                        aiSkillVal = (0.90f + sectorProgress * 0.28f + (i * 0.009f)).coerceIn(0.88f, 1.18f)
+                        val modelMaxMs = 28f + (model.baseSpeed * 0.30f)
+                        val modelAccel = 3.8f + (model.baseAccel * 0.042f)
+                        val elimBoost = if (config.isElimination) 0.02f else 0f
+                        val sectorMult = 0.86f + sectorProgress * 0.14f + (if (isBossEvent && i == aiCount - 1) 0.03f else 0f) + elimBoost
+                        val rankSpread = 0.90f + (i.toFloat() / aiCount.coerceAtLeast(1)) * 0.12f
+                        aiMaxSpeed = (modelMaxMs * sectorMult * rankSpread).coerceIn(28f, 60f)
+                        aiAccel = (modelAccel * sectorMult * rankSpread).coerceIn(3.8f, 9.8f)
+                        aiSkillVal = (0.85f + sectorProgress * 0.13f + (i * 0.005f)).coerceIn(0.84f, 0.99f)
                         aiPersonalityVal = when {
                             config.isElimination -> AiPersonality.AGRESSIF
                             sector >= 20 && isStrongRival && i % 2 == 0 -> AiPersonality.AGRESSIF
@@ -466,9 +467,9 @@ class RaceEngine(
                             else -> AiPersonality.entries[(seedBase + i) % AiPersonality.entries.size]
                         }
                     } else {
-                        aiMaxSpeed = player.maxSpeedMs * (0.92f + i * 0.017f)
-                        aiAccel = player.accelRate * (0.94f + i * 0.015f)
-                        aiSkillVal = 0.90f + i * 0.018f
+                        aiMaxSpeed = player.maxSpeedMs * (0.88f + i * 0.012f)
+                        aiAccel = player.accelRate * (0.90f + i * 0.011f)
+                        aiSkillVal = (0.86f + i * 0.013f).coerceIn(0.84f, 0.98f)
                         aiPersonalityVal = if (config.isElimination) AiPersonality.AGRESSIF else AiPersonality.entries[(seedBase + i) % AiPersonality.entries.size]
                     }
 
@@ -969,28 +970,30 @@ class RaceEngine(
                     AiPersonality.RAPIDE -> 0.84f
                 }
                 val cornerMult = (1f - (curveAbs - 0.14f).coerceAtLeast(0f) * 0.55f * curveCaution).coerceIn(0.68f, 1f)
-                // Gentle rubberbanding so AI NEVER teleports or surges unnaturally past the player!
-                val rubberMult = when {
-                    gap > 85f -> 1.07f
-                    gap < -95f -> 0.90f
-                    else -> r.aiSkill
+                // Fair pace cap: AI NEVER surges magically above its skill cap to overtake a maxed-out player!
+                val rubberMult = computeAiSpeedMultiplier(r.aiSkill, gap)
+                // Add slight organic battle-variance when AI cars fight side-by-side in a pack
+                val nearRival = racers.any { other ->
+                    other.id != r.id && !other.isPlayer && other.wreckTimer <= 0f &&
+                        abs(other.totalDistance - r.totalDistance) < 16f
                 }
-                targetMax *= rubberMult * cornerMult
-                // Smart AI nitro boost when holding nitro slot or clear straightaway
+                val packVariance = if (nearRival) (0.95f + 0.05f * sin(elapsedMs * 0.0014f + r.id.hashCode() * 0.37f)) else 1.0f
+                targetMax *= rubberMult * cornerMult * packVariance
+                // AI only fires held nitro when genuinely trailing behind on a clean straightaway
                 r.aiNitroCooldown = (r.aiNitroCooldown - dt).coerceAtLeast(0f)
-                if (r.aiNitroCooldown <= 0f && r.nitroTimer <= 0f && curveAbs < 0.12f && gap > 18f) {
+                if (r.aiNitroCooldown <= 0f && r.nitroTimer <= 0f && curveAbs < 0.10f && gap > 28f) {
                     val nitroIdx = r.aiSlots.indexOfFirst { it.type == PowerUpType.HYPER_SURGE }
                     if (nitroIdx >= 0) {
                         val slot = r.aiSlots[nitroIdx]
                         fireWeapon(r, slot.type, reverse = false)
                         if (slot.charges > 1) r.aiSlots[nitroIdx] = slot.copy(charges = slot.charges - 1)
                         else r.aiSlots.removeAt(nitroIdx)
-                        r.aiNitroCooldown = 7.0f + Random.nextFloat() * 4.0f
+                        r.aiNitroCooldown = 8.5f + Random.nextFloat() * 4.5f
                     }
                 }
             } else if (!r.isPlayer && !r.finished && isPlayerLockedOffline) {
                 // Keep racing at full natural pace while the disconnected player waits!
-                targetMax *= r.aiSkill.coerceAtLeast(0.95f)
+                targetMax *= r.aiSkill.coerceIn(0.84f, 0.99f)
             }
             if (r.finished) targetMax *= 0.45f
 
@@ -1675,8 +1678,20 @@ class RaceEngine(
         return (type.capacityAtLevel(lvl) / type.baseCapacity.coerceAtLeast(1f)).coerceIn(1.0f, 1.45f)
     }
 
+    private fun isShielded(r: RacerEntity): Boolean = r.shieldTimer > 0f || r.phaseTimer > 0f
+
+    private fun deflectByShield(r: RacerEntity) {
+        val p = Vec3(r.worldX, r.worldY + 0.9f, r.worldZ)
+        spawnBurst(p, floatArrayOf(0.45f, 0.92f, 1f), 10)
+        if (r.isPlayer) {
+            audio.playShieldDeflect()
+            emitHaptic(HapticKind.SHIELD)
+            addFanBonus("BOUCLIER BLOQUÉ !", 80)
+        }
+    }
+
     /** Shared aggressive weapon execution for both player and AI (zero cheating difference!). */
-    private fun fireWeapon(attacker: RacerEntity, type: PowerUpType, reverse: Boolean) {
+    internal fun fireWeapon(attacker: RacerEntity, type: PowerUpType, reverse: Boolean) {
         val dir = if (reverse && type.canFireRear) -1f else 1f
         val isForward = dir > 0f
         val scale = powerScale(attacker, type)
@@ -1694,14 +1709,18 @@ class RaceEngine(
                 if (primary != null) {
                     val pPos = Vec3(primary.worldX, primary.worldY + 1.15f, primary.worldZ)
                     arcBeams.add(ArcBeamEntity(atkPos.x, atkPos.y, atkPos.z, pPos.x, pPos.y, pPos.z, 0.05f, 0.92f, 1.0f, 0.42f, 0.42f))
-                    spawnBurst(pPos, floatArrayOf(0.05f, 0.92f, 1.0f), 14)
-                    primary.stunTimer = maxOf(primary.stunTimer, 0.65f)
-                    primary.slowTimer = maxOf(primary.slowTimer, 1.8f)
-                    applyDamage(primary, 26f, pushLateral = (if (Random.nextBoolean()) 0.35f else -0.35f), isWall = false)
-                    if (attacker.isPlayer) {
-                        audio.playEmpShock()
-                        emitHaptic(HapticKind.FIRE)
-                        addFanBonus("ARC ÉLECTRIQUE !", 190)
+                    if (isShielded(primary)) {
+                        deflectByShield(primary)
+                    } else {
+                        spawnBurst(pPos, floatArrayOf(0.05f, 0.92f, 1.0f), 14)
+                        primary.stunTimer = maxOf(primary.stunTimer, 0.65f)
+                        primary.slowTimer = maxOf(primary.slowTimer, 1.8f)
+                        applyDamage(primary, 26f, pushLateral = (if (Random.nextBoolean()) 0.35f else -0.35f), isWall = false)
+                        if (attacker.isPlayer) {
+                            audio.playEmpShock()
+                            emitHaptic(HapticKind.FIRE)
+                            addFanBonus("ARC ÉLECTRIQUE !", 190)
+                        }
                     }
                 } else {
                     arcBeams.add(ArcBeamEntity(atkPos.x, atkPos.y, atkPos.z, atkPos.x + fx * 38f, atkPos.y, atkPos.z + fz * 38f, 0.05f, 0.92f, 1.0f, 0.25f, 0.25f))
@@ -1748,9 +1767,13 @@ class RaceEngine(
                     if (abs(r.totalDistance - attacker.totalDistance) < 34f) {
                         val rPos = Vec3(r.worldX, r.worldY + 1.15f, r.worldZ)
                         arcBeams.add(ArcBeamEntity(atkPos.x, atkPos.y, atkPos.z, rPos.x, rPos.y, rPos.z, 0.76f, 0.38f, 1.0f, 0.45f, 0.45f))
-                        r.stunTimer = maxOf(r.stunTimer, 0.55f)
-                        applyDamage(r, 42f, pushLateral = if (r.lateral >= attacker.lateral) 0.78f else -0.78f, isWall = false)
-                        hits++
+                        if (isShielded(r)) {
+                            deflectByShield(r)
+                        } else {
+                            r.stunTimer = maxOf(r.stunTimer, 0.55f)
+                            applyDamage(r, 42f, pushLateral = if (r.lateral >= attacker.lateral) 0.78f else -0.78f, isWall = false)
+                            hits++
+                        }
                     }
                 }
                 if (attacker.isPlayer) {
@@ -1824,14 +1847,18 @@ class RaceEngine(
                 if (target != null) {
                     val tPos = Vec3(target.worldX, target.worldY + 1.15f, target.worldZ)
                     arcBeams.add(ArcBeamEntity(atkPos.x, atkPos.y, atkPos.z, tPos.x, tPos.y, tPos.z, 0.45f, 0.88f, 1.0f, 0.48f, 0.48f))
-                    spawnBurst(tPos, floatArrayOf(0.55f, 0.94f, 1.0f), 16)
-                    target.slowTimer = maxOf(target.slowTimer, 3.2f)
-                    target.stunTimer = maxOf(target.stunTimer, 0.40f)
-                    applyDamage(target, 20f, pushLateral = 0f, isWall = false)
-                    if (attacker.isPlayer) {
-                        audio.playEmpShock()
-                        emitHaptic(HapticKind.FIRE)
-                        addFanBonus("CIBLE GELÉE !", 180)
+                    if (isShielded(target)) {
+                        deflectByShield(target)
+                    } else {
+                        spawnBurst(tPos, floatArrayOf(0.55f, 0.94f, 1.0f), 16)
+                        target.slowTimer = maxOf(target.slowTimer, 3.2f)
+                        target.stunTimer = maxOf(target.stunTimer, 0.40f)
+                        applyDamage(target, 20f, pushLateral = 0f, isWall = false)
+                        if (attacker.isPlayer) {
+                            audio.playEmpShock()
+                            emitHaptic(HapticKind.FIRE)
+                            addFanBonus("CIBLE GELÉE !", 180)
+                        }
                     }
                 } else {
                     arcBeams.add(ArcBeamEntity(atkPos.x, atkPos.y, atkPos.z, atkPos.x + fx * 42f, atkPos.y, atkPos.z + fz * 42f, 0.45f, 0.88f, 1.0f, 0.30f, 0.30f))
@@ -1852,14 +1879,18 @@ class RaceEngine(
                 if (target != null) {
                     val tPos = Vec3(target.worldX, target.worldY + 1.15f, target.worldZ)
                     arcBeams.add(ArcBeamEntity(atkPos.x, atkPos.y, atkPos.z, tPos.x, tPos.y, tPos.z, 1.0f, 0.96f, 0.72f, 0.46f, 0.46f))
-                    spawnFireExplosion(tPos, scale = 0.95f)
-                    target.burnTimer = maxOf(target.burnTimer, 1.8f)
-                    applyDamage(target, 48f, pushLateral = if (Random.nextBoolean()) 0.42f else -0.42f, isWall = false)
-                    if (attacker.isPlayer) {
-                        shakeIntensity = maxOf(shakeIntensity, 0.72f)
-                        audio.playShunt()
-                        emitHaptic(HapticKind.HIT)
-                        addFanBonus("CANON RAIL !", 280)
+                    if (isShielded(target)) {
+                        deflectByShield(target)
+                    } else {
+                        spawnFireExplosion(tPos, scale = 0.95f)
+                        target.burnTimer = maxOf(target.burnTimer, 1.8f)
+                        applyDamage(target, 48f, pushLateral = if (Random.nextBoolean()) 0.42f else -0.42f, isWall = false)
+                        if (attacker.isPlayer) {
+                            shakeIntensity = maxOf(shakeIntensity, 0.72f)
+                            audio.playShunt()
+                            emitHaptic(HapticKind.HIT)
+                            addFanBonus("CANON RAIL !", 280)
+                        }
                     }
                 } else {
                     arcBeams.add(ArcBeamEntity(atkPos.x, atkPos.y, atkPos.z, atkPos.x + fx * 64f, atkPos.y, atkPos.z + fz * 64f, 1.0f, 0.96f, 0.72f, 0.30f, 0.30f))
@@ -1896,10 +1927,14 @@ class RaceEngine(
                     if (abs(r.totalDistance - attacker.totalDistance) < 52f * scale) {
                         val rPos = Vec3(r.worldX, r.worldY + 1.15f, r.worldZ)
                         arcBeams.add(ArcBeamEntity(atkPos.x, atkPos.y, atkPos.z, rPos.x, rPos.y, rPos.z, 0.49f, 0.30f, 1.0f, 0.60f, 0.60f))
-                        r.gravityTimer = maxOf(r.gravityTimer, 4.0f * scale)
-                        r.slowTimer = maxOf(r.slowTimer, 4.0f)
-                        applyDamage(r, 22f * scale, pushLateral = (attacker.lateral - r.lateral) * 0.35f, isWall = false)
-                        pulled++
+                        if (isShielded(r)) {
+                            deflectByShield(r)
+                        } else {
+                            r.gravityTimer = maxOf(r.gravityTimer, 4.0f * scale)
+                            r.slowTimer = maxOf(r.slowTimer, 4.0f)
+                            applyDamage(r, 22f * scale, pushLateral = (attacker.lateral - r.lateral) * 0.35f, isWall = false)
+                            pulled++
+                        }
                     }
                 }
                 if (attacker.isPlayer) {
@@ -1942,14 +1977,18 @@ class RaceEngine(
                 if (target != null && abs(target.totalDistance - attacker.totalDistance) < 185f) {
                     val tPos = Vec3(target.worldX, target.worldY + 1.15f, target.worldZ)
                     arcBeams.add(ArcBeamEntity(atkPos.x, atkPos.y, atkPos.z, tPos.x, tPos.y, tPos.z, 0.0f, 0.90f, 1.0f, 0.65f, 0.65f))
-                    spawnBurst(tPos, floatArrayOf(0.65f, 0.96f, 1.0f), 22)
-                    target.freezeTimer = maxOf(target.freezeTimer, 3.0f)
-                    target.nitroTimer = 0f
-                    applyDamage(target, 28f * scale, pushLateral = 0f, isWall = false)
-                    if (attacker.isPlayer) {
-                        audio.playEmpShock()
-                        emitHaptic(HapticKind.HIT)
-                        addFanBonus("GEL TOTAL 3S !", 300)
+                    if (isShielded(target)) {
+                        deflectByShield(target)
+                    } else {
+                        spawnBurst(tPos, floatArrayOf(0.65f, 0.96f, 1.0f), 22)
+                        target.freezeTimer = maxOf(target.freezeTimer, 3.0f)
+                        target.nitroTimer = 0f
+                        applyDamage(target, 28f * scale, pushLateral = 0f, isWall = false)
+                        if (attacker.isPlayer) {
+                            audio.playEmpShock()
+                            emitHaptic(HapticKind.HIT)
+                            addFanBonus("GEL TOTAL 3S !", 300)
+                        }
                     }
                 } else {
                     arcBeams.add(ArcBeamEntity(atkPos.x, atkPos.y, atkPos.z, atkPos.x + fx * 55f, atkPos.y, atkPos.z + fz * 55f, 0.0f, 0.90f, 1.0f, 0.35f, 0.35f))
@@ -1972,14 +2011,18 @@ class RaceEngine(
                 if (target != null && abs(target.totalDistance - attacker.totalDistance) < 185f) {
                     val tPos = Vec3(target.worldX, target.worldY + 1.15f, target.worldZ)
                     arcBeams.add(ArcBeamEntity(atkPos.x, atkPos.y, atkPos.z, tPos.x, tPos.y, tPos.z, 1.0f, 0.43f, 0.0f, 0.58f, 0.58f))
-                    spawnBurst(tPos, floatArrayOf(1.0f, 0.43f, 0.0f), 20)
-                    target.powerCutTimer = maxOf(target.powerCutTimer, 5.0f)
-                    target.nitroTimer = 0f
-                    applyDamage(target, 26f * scale, pushLateral = if (Random.nextBoolean()) 0.45f else -0.45f, isWall = false)
-                    if (attacker.isPlayer) {
-                        audio.playEmpShock()
-                        emitHaptic(HapticKind.HIT)
-                        addFanBonus("PANNE ÉLEC 5S !", 320)
+                    if (isShielded(target)) {
+                        deflectByShield(target)
+                    } else {
+                        spawnBurst(tPos, floatArrayOf(1.0f, 0.43f, 0.0f), 20)
+                        target.powerCutTimer = maxOf(target.powerCutTimer, 5.0f)
+                        target.nitroTimer = 0f
+                        applyDamage(target, 26f * scale, pushLateral = if (Random.nextBoolean()) 0.45f else -0.45f, isWall = false)
+                        if (attacker.isPlayer) {
+                            audio.playEmpShock()
+                            emitHaptic(HapticKind.HIT)
+                            addFanBonus("PANNE ÉLEC 5S !", 320)
+                        }
                     }
                 } else {
                     arcBeams.add(ArcBeamEntity(atkPos.x, atkPos.y, atkPos.z, atkPos.x + fx * 50f, atkPos.y, atkPos.z + fz * 50f, 1.0f, 0.43f, 0.0f, 0.35f, 0.35f))
@@ -2000,11 +2043,15 @@ class RaceEngine(
                 for (v in victims) {
                     val vPos = Vec3(v.worldX, v.worldY + 1.15f, v.worldZ)
                     arcBeams.add(ArcBeamEntity(prev.x, prev.y, prev.z, vPos.x, vPos.y, vPos.z, 1.0f, 0.92f, 0.23f, 0.55f, 0.55f))
-                    spawnBurst(vPos, floatArrayOf(1.0f, 0.92f, 0.23f), 14)
-                    v.stunTimer = maxOf(v.stunTimer, 0.9f)
-                    v.slowTimer = maxOf(v.slowTimer, 2.5f)
-                    v.nitroTimer = 0f
-                    applyDamage(v, 36f * scale, pushLateral = if (Random.nextBoolean()) 0.62f else -0.62f, isWall = false)
+                    if (isShielded(v)) {
+                        deflectByShield(v)
+                    } else {
+                        spawnBurst(vPos, floatArrayOf(1.0f, 0.92f, 0.23f), 14)
+                        v.stunTimer = maxOf(v.stunTimer, 0.9f)
+                        v.slowTimer = maxOf(v.slowTimer, 2.5f)
+                        v.nitroTimer = 0f
+                        applyDamage(v, 36f * scale, pushLateral = if (Random.nextBoolean()) 0.62f else -0.62f, isWall = false)
+                    }
                     prev = vPos
                 }
                 shockwavePos = Vec3(attacker.worldX, attacker.worldY + 0.85f, attacker.worldZ)
@@ -2206,18 +2253,27 @@ class RaceEngine(
                 AiPersonality.PRUDENT -> 2.0f + Random.nextFloat() * 2.0f
                 AiPersonality.EQUILIBRE -> 1.5f + Random.nextFloat() * 1.9f
             }
+            // Dynamic AI-vs-AI pack battles: fight rivals for position & occasionally nudge/make corner errors!
+            val sideRival = racers.firstOrNull { other ->
+                other.id != r.id && !other.isPlayer && other.wreckTimer <= 0f &&
+                    abs(other.totalDistance - r.totalDistance) < 9f &&
+                    abs(other.lateral - r.lateral) in 0.14f..0.46f
+            }
             val distToPlayer = r.totalDistance - player.totalDistance
             val defendLine = (r.aiPersonality == AiPersonality.AGRESSIF || r.aiPersonality == AiPersonality.EQUILIBRE) &&
-                !player.finished && !isPlayerLockedOffline && distToPlayer in 4f..20f
+                !player.finished && !isPlayerLockedOffline && distToPlayer in 4f..18f
+            val battlePush = sideRival != null && r.aiPersonality != AiPersonality.PRUDENT
             r.aiTargetLane = when {
+                battlePush -> (sideRival!!.lateral + (if (sideRival.lateral >= r.lateral) -0.18f else 0.18f)).coerceIn(-0.80f, 0.80f)
                 defendLine -> (player.lateral + (Random.nextFloat() - 0.5f) * 0.22f).coerceIn(-0.78f, 0.78f)
                 r.aiPersonality == AiPersonality.TECHNIQUE -> (-lookSample.curvature * 1.25f).coerceIn(-0.72f, 0.72f)
                 r.aiPersonality == AiPersonality.PRUDENT -> (Random.nextFloat() - 0.5f) * 0.85f
-                else -> (Random.nextFloat() - 0.5f) * 1.32f
+                else -> (Random.nextFloat() - 0.5f) * 1.38f
             }
-            // Rare harmless micro-wobble so rivals feel human
-            if (Random.nextFloat() < 0.08f) {
-                r.aiTargetLane = (r.aiTargetLane + (Random.nextFloat() - 0.5f) * 0.36f).coerceIn(-0.80f, 0.80f)
+            // Occasional human mistake under corner pressure so clever players can capitalize & pass!
+            val mistakeChance = if (abs(lookSample.curvature) > 0.16f) 0.18f else 0.09f
+            if (Random.nextFloat() < mistakeChance) {
+                r.aiTargetLane = (r.aiTargetLane + (Random.nextFloat() - 0.5f) * 0.44f).coerceIn(-0.82f, 0.82f)
             }
         }
         // Keep AI strictly inside left or right carriageway when inside or approaching a double-road median!
@@ -2237,7 +2293,7 @@ class RaceEngine(
     /**
      * FAIR combat AI (ZERO cheating!):
      * Rivals start empty-handed, physically steer toward track pods, pick them up,
-     * and ONLY fire the exact weapons stored in their own aiSlots!
+     * and ONLY fire the exact weapons stored in their own aiSlots — fighting each other as fiercely as the player!
      */
     private fun updateAiCombat(r: RacerEntity, dt: Float) {
         if (!raceStarted || r.finished || r.wreckTimer > 0f) return
@@ -2260,7 +2316,7 @@ class RaceEngine(
         val chosenIdx = r.aiSlots.indexOfFirst { slot ->
             when (slot.type) {
                 PowerUpType.VORTEX_SLAM -> abs(gapAhead) < 28f
-                PowerUpType.HYPER_SURGE -> true
+                PowerUpType.HYPER_SURGE -> gapAhead < -15f || !target.isPlayer
                 PowerUpType.REPAIR_KIT -> r.integrity < r.maxIntegrity * 0.65f
                 PowerUpType.AEGIS_SHIELD -> r.shieldTimer <= 0f && (r.integrity < r.maxIntegrity * 0.85f || abs(gapAhead) < 42f)
                 PowerUpType.MAGMA_TRAP, PowerUpType.SHOCK_MINE -> gapAhead in 8f..75f
@@ -2273,7 +2329,7 @@ class RaceEngine(
             }
         }
         if (chosenIdx < 0) {
-            r.aiAttackCooldown = if (config.isElimination) 0.35f else 0.7f
+            r.aiAttackCooldown = if (config.isElimination) 0.35f else 0.55f
             return
         }
         val slot = r.aiSlots[chosenIdx]
@@ -2286,6 +2342,7 @@ class RaceEngine(
         }
         r.aiAttackCooldown = when {
             config.isElimination -> if (latDiff < 0.55f) 0.65f + Random.nextFloat() * 0.55f else 0.95f + Random.nextFloat() * 0.5f
+            !target.isPlayer -> 1.05f + Random.nextFloat() * 0.9f
             latDiff < 0.5f -> 1.4f + Random.nextFloat() * 1.2f
             else -> 2.1f + Random.nextFloat() * 1.6f
         }
@@ -2360,12 +2417,12 @@ class RaceEngine(
                     val vn = rvx * hitNx + rvz * hitNz
                     if (vn < 0f) {
                         val impulse = -(1f + restitution) * vn * 0.5f
-                        if (!a.isRemoteOnline) {
+                        if (!a.isRemoteOnline && !isShielded(a)) {
                             a.velX -= hitNx * impulse
                             a.velZ -= hitNz * impulse
                             a.speedMs = sqrt(a.velX * a.velX + a.velZ * a.velZ)
                         }
-                        if (!b.isRemoteOnline) {
+                        if (!b.isRemoteOnline && !isShielded(b)) {
                             b.velX += hitNx * impulse
                             b.velZ += hitNz * impulse
                             b.speedMs = sqrt(b.velX * b.velX + b.velZ * b.velZ)
@@ -2379,13 +2436,13 @@ class RaceEngine(
                             applyDamage(b, if (aRam) 28f else relDmg, pushLateral = if (aRam) 0.55f else 0f, isWall = !aRam)
                             if (aRam || bRam) {
                                 arcBeams.add(ArcBeamEntity(a.worldX, a.worldY + 1f, a.worldZ, b.worldX, b.worldY + 1f, b.worldZ, 1f, 0.90f, 0.16f, 0.28f, 0.28f))
-                                if (a.isPlayer && aRam) addFanBonus("IMPACT SURCHARGE !", 180)
-                                if (b.isPlayer && bRam) addFanBonus("IMPACT SURCHARGE !", 180)
+                                if (a.isPlayer && aRam && !isShielded(b)) addFanBonus("IMPACT SURCHARGE !", 180)
+                                if (b.isPlayer && bRam && !isShielded(a)) addFanBonus("IMPACT SURCHARGE !", 180)
                             }
                             a.lastHitCooldown = 0.55f
                             b.lastHitCooldown = 0.55f
                             spawnSparkBurst(Vec3(contactX, (a.worldY + b.worldY) * 0.5f + 0.65f, contactZ), if (aRam || bRam) 14 else 8)
-                            if (a.isPlayer || b.isPlayer) {
+                            if ((a.isPlayer && !isShielded(a)) || (b.isPlayer && !isShielded(b))) {
                                 shakeIntensity = maxOf(shakeIntensity, if (aRam || bRam) 0.72f else ((-vn) * 0.04f).coerceIn(0.18f, 0.52f))
                                 audio.playImpact(heavy = aRam || bRam || -vn > 14f)
                                 emitHaptic(if (aRam || bRam) HapticKind.HIT else HapticKind.COLLISION)
@@ -2412,11 +2469,15 @@ class RaceEngine(
                 if (r.id == pr.ownerId || r.wreckTimer > 0f || r.phaseTimer > 0f) continue
                 if (abs(r.totalDistance - pr.totalDist) < 6.4f && abs(r.lateral - pr.lateral) < 0.34f) {
                     val dmg = if (pr.type == PowerUpType.PLASMA_LANCE) 34f else 18f
-                    r.burnTimer = maxOf(r.burnTimer, 2.0f)
-                    spawnFireExplosion(Vec3(r.worldX, r.worldY + 0.9f, r.worldZ), scale = 0.85f)
-                    applyDamage(r, dmg, pushLateral = (Random.nextFloat() - 0.5f) * 0.9f, isWall = false)
-                    if (pr.ownerId == player.id) {
-                        addFanBonus("IMPACT PLASMA !", 220)
+                    if (isShielded(r)) {
+                        deflectByShield(r)
+                    } else {
+                        r.burnTimer = maxOf(r.burnTimer, 2.0f)
+                        spawnFireExplosion(Vec3(r.worldX, r.worldY + 0.9f, r.worldZ), scale = 0.85f)
+                        applyDamage(r, dmg, pushLateral = (Random.nextFloat() - 0.5f) * 0.9f, isWall = false)
+                        if (pr.ownerId == player.id) {
+                            addFanBonus("IMPACT PLASMA !", 220)
+                        }
                     }
                     hit = true
                     break
@@ -2436,7 +2497,9 @@ class RaceEngine(
                 if (r.wreckTimer > 0f || r.phaseTimer > 0f) continue
                 if (r.id == m.ownerId && m.life > 25f) continue
                 if (abs(r.totalDistance - m.totalDist) < 4.9f && abs(r.lateral - m.lateral) < 0.32f) {
-                    if (m.type == PowerUpType.SHOCK_MINE) {
+                    if (isShielded(r)) {
+                        deflectByShield(r)
+                    } else if (m.type == PowerUpType.SHOCK_MINE) {
                         r.stunTimer = maxOf(r.stunTimer, 1.15f)
                         r.slowTimer = maxOf(r.slowTimer, 2.6f)
                         spawnBurst(Vec3(r.worldX, r.worldY + 0.9f, r.worldZ), floatArrayOf(0.05f, 0.92f, 1.0f), 16)
@@ -2471,9 +2534,8 @@ class RaceEngine(
 
     private fun applyDamage(r: RacerEntity, amount: Float, pushLateral: Float, isWall: Boolean) {
         val p = Vec3(r.worldX, r.worldY + 0.9f, r.worldZ)
-        if (r.shieldTimer > 0f || r.phaseTimer > 0f) {
-            spawnBurst(p, floatArrayOf(0.45f, 0.92f, 1f), 8)
-            if (r.isPlayer) audio.playShieldDeflect()
+        if (isShielded(r)) {
+            deflectByShield(r)
             return
         }
         r.integrity = (r.integrity - amount).coerceAtLeast(0f)
@@ -2847,4 +2909,17 @@ class RaceEngine(
         ((this shr 8) and 0xFF) / 255f,
         (this and 0xFF) / 255f
     )
+
+    companion object {
+        /** Fair AI pace multiplier: never exceeds 1.00f so rivals never magically double speed to pass a maxed player. */
+        internal fun computeAiSpeedMultiplier(aiSkill: Float, gapBehindPlayer: Float): Float {
+            val cappedSkill = aiSkill.coerceIn(0.84f, 0.99f)
+            return when {
+                gapBehindPlayer < -75f -> (cappedSkill * 0.88f).coerceAtLeast(0.76f)
+                gapBehindPlayer < -35f -> (cappedSkill * 0.94f).coerceAtLeast(0.80f)
+                gapBehindPlayer > 110f -> (cappedSkill + 0.02f).coerceAtMost(1.00f)
+                else -> cappedSkill
+            }
+        }
+    }
 }

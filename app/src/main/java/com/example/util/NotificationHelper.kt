@@ -167,6 +167,13 @@ object NotificationHelper {
         }
     }
 
+    fun remainingCooldownMs(context: Context): Long {
+        val lastMs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong(KEY_LAST_ENGAGE_MS, 0L)
+        val elapsed = System.currentTimeMillis() - lastMs
+        return (4L * 3600_000L - elapsed).coerceAtLeast(0L)
+    }
+
     /** Picks a fresh non-repeating localized notification; queues if offline, posts if online. */
     fun triggerOrQueueEngagement(
         context: Context,

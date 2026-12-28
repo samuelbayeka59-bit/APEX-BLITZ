@@ -384,7 +384,7 @@ data class AppStrings(
             racePause = "Pause",
             raceResume = "Reprendre",
             raceRestart = "Recommencer",
-            raceExit = "Quitter la course",
+            raceExit = "Abandonner",
             racePausedTitle = "COURSE EN PAUSE",
             raceGo = "PARTEZ !",
             raceFinish = "ARRIVÉE !",

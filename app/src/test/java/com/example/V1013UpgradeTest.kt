@@ -4,12 +4,19 @@ import com.example.data.AdSlot
 import com.example.data.AdSlotCatalog
 import com.example.data.CareerMode
 import com.example.data.GameCatalog
+import com.example.data.OwnedCar
+import com.example.data.PowerUpType
+import com.example.data.RaceConfig
 import com.example.data.RaceStandingEntry
 import com.example.data.TrackId
+import com.example.game.AudioEngine
+import com.example.game.NameTagHud
+import com.example.game.RaceEngine
 import com.example.game.RaceFinishRules
 import com.example.game.TrackGeometry
 import com.example.util.AppLocale
 import com.example.util.AppStrings
+import com.example.util.EngagementJobService
 import com.example.util.V1013Strings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -246,6 +253,150 @@ class V1013UpgradeTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun shieldedRacerTakesZeroEffectsFromAllOffensiveWeapons() {
+        val track = TrackGeometry(TrackId.SOLAR_DESERT)
+        val carSpec = GameCatalog.cars.first()
+        val engine = RaceEngine(
+            config = RaceConfig(
+                trackId = TrackId.SOLAR_DESERT,
+                laps = 2,
+                carSpec = carSpec,
+                ownedCar = OwnedCar(carModelId = carSpec.id),
+                playerName = "Tester",
+                totalRacersCount = 3
+            ),
+            track = track,
+            audio = AudioEngine(),
+            playerUid = "test_uid"
+        )
+        val attacker = engine.racers.first { !it.isPlayer }
+        val victim = engine.player
+
+        // Place attacker directly behind victim with clear lane alignment
+        victim.totalDistance = 100f
+        victim.lateral = 0f
+        attacker.totalDistance = 88f
+        attacker.lateral = 0f
+
+        val startIntegrity = victim.integrity
+        victim.shieldTimer = 6.0f
+        victim.nitroTimer = 3.0f
+
+        val offensiveTypes = listOf(
+            PowerUpType.ARC_VOLT,
+            PowerUpType.VORTEX_SLAM,
+            PowerUpType.CRYO_PULSE,
+            PowerUpType.RAIL_STRIKE,
+            PowerUpType.GRAVITY_WELL,
+            PowerUpType.CRYO_LOCK,
+            PowerUpType.POWER_CUT,
+            PowerUpType.VOLT_STORM
+        )
+        for (weapon in offensiveTypes) {
+            engine.fireWeapon(attacker, weapon, reverse = false)
+            assertEquals("Shield must block HP loss for $weapon", startIntegrity, victim.integrity, 0.001f)
+            assertEquals("Shield must block stun for $weapon", 0f, victim.stunTimer, 0.001f)
+            assertEquals("Shield must block slow for $weapon", 0f, victim.slowTimer, 0.001f)
+            assertEquals("Shield must block freeze for $weapon", 0f, victim.freezeTimer, 0.001f)
+            assertEquals("Shield must block burn for $weapon", 0f, victim.burnTimer, 0.001f)
+            assertEquals("Shield must block powerCut for $weapon", 0f, victim.powerCutTimer, 0.001f)
+            assertEquals("Shield must block gravity for $weapon", 0f, victim.gravityTimer, 0.001f)
+            assertTrue("Shield must preserve active nitro against $weapon", victim.nitroTimer > 0f)
+        }
+    }
+
+    @Test
+    fun aiLateRaceSpeedCapNeverExceedsFairLimit() {
+        for (skill in listOf(0.84f, 0.92f, 0.99f, 1.25f)) {
+            for (gap in listOf(-150f, -50f, 0f, 80f, 200f)) {
+                val mult = RaceEngine.computeAiSpeedMultiplier(skill, gap)
+                assertTrue("AI multiplier $mult exceeded 1.00f cap (skill=$skill, gap=$gap)", mult <= 1.00f)
+                assertTrue("AI multiplier $mult dropped below floor", mult >= 0.76f)
+            }
+        }
+    }
+
+    @Test
+    fun eliminationTimerCountsDownFromTenAndResetsAfterKo() {
+        val track = TrackGeometry(TrackId.NEON_BAY)
+        val carSpec = GameCatalog.cars.first()
+        val engine = RaceEngine(
+            config = RaceConfig(
+                trackId = TrackId.NEON_BAY,
+                laps = 2,
+                carSpec = carSpec,
+                ownedCar = OwnedCar(carModelId = carSpec.id),
+                playerName = "Tester",
+                totalRacersCount = 4,
+                isElimination = true
+            ),
+            track = track,
+            audio = AudioEngine(),
+            playerUid = "test_uid"
+        )
+        engine.raceStarted = true
+        engine.countdownTimer = -1f
+        // Ensure player is ahead so an AI gets eliminated
+        engine.player.totalDistance = 500f
+        engine.racers.filter { !it.isPlayer }.forEachIndexed { idx, r ->
+            r.totalDistance = 100f + idx * 50f
+        }
+        assertEquals(10.0f, engine.eliminationTimer, 0.01f)
+        repeat(80) { engine.step(0.05f) } // 4.0s
+        assertTrue("Timer should count down toward 0 (got ${engine.eliminationTimer})", engine.eliminationTimer in 5.8f..6.2f)
+        // Advance past 0s to trigger KO and clean reset back to 10.0s
+        repeat(128) { engine.step(0.05f) } // +6.4s
+        assertEquals("One rival should be eliminated at 0s", 1, engine.racers.count { it.eliminated })
+        assertTrue("Timer must restart at ~10s after elimination (got ${engine.eliminationTimer})", engine.eliminationTimer > 9.0f)
+    }
+
+    @Test
+    fun frenchExitLabelAndPowerBarColorsAndAllTrackBillboardsAreReady() {
+        assertEquals("Abandonner", AppStrings.forCode("fr").raceExit)
+        val tag = NameTagHud(
+            screenX = 0.5f,
+            screenY = 0.4f,
+            name = "Rival",
+            isPlayer = false,
+            isRemote = false,
+            weaponColors = listOf(0xFF00E5FF, 0xFFFFC42E, 0xFFFF3B30)
+        )
+        assertEquals(3, tag.weaponColors.size)
+        for (id in TrackId.entries) {
+            val track = TrackGeometry(id)
+            assertTrue("$id must have roadside billboards", track.scenery.any { it.kind == 10 })
+            assertTrue("$id must have overhead TV arches", track.scenery.any { it.kind == 30 })
+            assertTrue("$id must have stadium LED perimeter boards", track.scenery.any { it.kind == 31 })
+        }
+    }
+
+    @Test
+    fun backgroundConnectJobConfiguredAndMountainSnakeContrastsNeighborhood() {
+        assertTrue(EngagementJobService.CONNECT_JOB_ID > 0)
+        assertFalse(EngagementJobService.isAppInForeground)
+
+        val sakura = TrackGeometry(TrackId.SAKURA_PASS)
+        val sierra = TrackGeometry(TrackId.HIGHWAY_SIERRA)
+        val gorge = TrackGeometry(TrackId.REDLINE_GORGE)
+        val suburbs = TrackGeometry(TrackId.SUNSET_SUBURBS)
+
+        fun elevRange(t: TrackGeometry): Float =
+            t.samples.maxOf { it.pos.y } - t.samples.minOf { it.pos.y }
+
+        fun avgAbsCurvature(t: TrackGeometry): Double =
+            t.samples.map { kotlin.math.abs(it.curvature).toDouble() }.average()
+
+        val suburbsRange = elevRange(suburbs)
+        assertTrue("SAKURA_PASS must climb/descend far more than SUNSET_SUBURBS", elevRange(sakura) > suburbsRange * 1.4f)
+        assertTrue("REDLINE_GORGE must climb/descend far more than SUNSET_SUBURBS", elevRange(gorge) > suburbsRange * 1.4f)
+        assertTrue("HIGHWAY_SIERRA must climb/descend far more than SUNSET_SUBURBS", elevRange(sierra) > suburbsRange * 1.3f)
+        assertTrue(
+            "SAKURA_PASS must be markedly windier than SUNSET_SUBURBS (${avgAbsCurvature(sakura)} vs ${avgAbsCurvature(suburbs)})",
+            avgAbsCurvature(sakura) > avgAbsCurvature(suburbs) * 1.15
+        )
     }
 }
 

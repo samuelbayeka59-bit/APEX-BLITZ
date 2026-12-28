@@ -109,7 +109,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        EngagementJobService.schedule(this)
+        EngagementJobService.schedulePeriodicOnly(this)
         setContent {
             ApexBlitzTheme {
                 ApexBlitzRoot()
@@ -304,21 +304,20 @@ private fun ApexBlitzAuthenticatedApp(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
+                    EngagementJobService.isAppInForeground = false
                     viewModel.audioEngine.pauseAudio()
-                    NotificationHelper.triggerOrQueueEngagement(
-                        context = context,
-                        isOnline = viewModel.networkMonitor.checkCurrentlyOnline(),
-                        langCode = viewModel.languageCode.value
-                    )
+                    // Arm OS network-connect job so notifications arrive when the phone connects to internet,
+                    // even while the app is completely closed (not just when opening/leaving the app!).
+                    val cooldownDelay = NotificationHelper.remainingCooldownMs(context)
+                    EngagementJobService.scheduleOnNextConnect(context, delayMs = cooldownDelay)
                 }
                 Lifecycle.Event.ON_RESUME -> {
+                    EngagementJobService.isAppInForeground = true
+                    EngagementJobService.cancelConnectJob(context)
                     viewModel.syncSystemLanguage()
                     viewModel.audioEngine.resumeAudio()
                     viewModel.verifyFirebaseConnection()
-                    val nowOnline = viewModel.networkMonitor.checkCurrentlyOnline()
-                    if (nowOnline) {
-                        NotificationHelper.flushPendingNotifications(context)
-                    }
+                    EngagementJobService.schedulePeriodicOnly(context)
                 }
                 else -> Unit
             }

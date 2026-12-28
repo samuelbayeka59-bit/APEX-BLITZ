@@ -180,21 +180,21 @@ class TrackGeometry(val trackId: TrackId) {
         // Lateral waves create additional sweeping bends.
         // Vertical waves create crests, dips and roller-coaster sections.
         val profile = when (trackId) {
-            TrackId.NEON_BAY -> floatArrayOf(5.0f, 3.2f, 2.4f, 3.1f)
-            TrackId.CANYON_RUN -> floatArrayOf(7.0f, 5.0f, 4.5f, 2.8f)
-            TrackId.METRO_TUNNEL -> floatArrayOf(4.2f, 2.8f, 3.8f, 2.2f)
-            TrackId.SOLAR_DESERT -> floatArrayOf(6.5f, 4.0f, 3.5f, 2.5f)
-            TrackId.MIDNIGHT_DOCKS -> floatArrayOf(5.5f, 3.5f, 3.0f, 2.5f)
-            TrackId.SKY_BRIDGE -> floatArrayOf(4.0f, 2.5f, 6.0f, 3.5f)
-            TrackId.STORM_COAST -> floatArrayOf(7.0f, 4.5f, 5.0f, 3.0f)
-            TrackId.REDLINE_GORGE -> floatArrayOf(8.0f, 5.5f, 5.5f, 3.5f)
-            TrackId.SAKURA_PASS -> floatArrayOf(6.0f, 3.8f, 4.0f, 2.5f)
-            TrackId.EMERALD_JUNGLE -> floatArrayOf(5.5f, 4.0f, 4.5f, 3.0f)
-            TrackId.HIGHWAY_SIERRA -> floatArrayOf(7.0f, 4.0f, 5.0f, 3.0f)
-            TrackId.ALPINE_SNOW -> floatArrayOf(6.5f, 4.5f, 5.5f, 3.5f)
-            TrackId.REDWOOD_FOREST -> floatArrayOf(5.0f, 3.5f, 3.5f, 2.5f)
-            TrackId.CONTAINER_PORT -> floatArrayOf(4.5f, 3.0f, 2.8f, 2.0f)
-            TrackId.SUNSET_SUBURBS -> floatArrayOf(4.0f, 2.8f, 2.5f, 2.0f)
+            TrackId.NEON_BAY -> floatArrayOf(5.5f, 3.4f, 2.8f, 1.8f)
+            TrackId.CANYON_RUN -> floatArrayOf(10.5f, 7.2f, 7.0f, 4.2f)
+            TrackId.METRO_TUNNEL -> floatArrayOf(6.0f, 4.5f, 6.5f, 3.8f)
+            TrackId.SOLAR_DESERT -> floatArrayOf(9.0f, 5.5f, 6.0f, 3.8f)
+            TrackId.MIDNIGHT_DOCKS -> floatArrayOf(6.0f, 3.6f, 3.0f, 2.0f)
+            TrackId.SKY_BRIDGE -> floatArrayOf(3.2f, 2.0f, 8.8f, 5.0f)
+            TrackId.STORM_COAST -> floatArrayOf(10.0f, 6.8f, 7.2f, 4.4f)
+            TrackId.REDLINE_GORGE -> floatArrayOf(13.5f, 9.0f, 9.8f, 6.4f)  // alpine rollercoaster switchbacks
+            TrackId.SAKURA_PASS -> floatArrayOf(15.5f, 10.5f, 9.5f, 6.2f)   // true winding serpentine mountain touge
+            TrackId.EMERALD_JUNGLE -> floatArrayOf(8.5f, 6.2f, 7.0f, 4.5f)
+            TrackId.HIGHWAY_SIERRA -> floatArrayOf(12.5f, 8.0f, 8.5f, 5.2f) // sweeping mountain highway climbs
+            TrackId.ALPINE_SNOW -> floatArrayOf(9.5f, 6.5f, 8.5f, 5.2f)
+            TrackId.REDWOOD_FOREST -> floatArrayOf(7.5f, 5.0f, 5.2f, 3.2f)
+            TrackId.CONTAINER_PORT -> floatArrayOf(3.6f, 2.2f, 1.8f, 1.2f)  // flatter industrial harbor dock
+            TrackId.SUNSET_SUBURBS -> floatArrayOf(2.6f, 1.6f, 1.4f, 0.9f)  // calm flat neighborhood avenue
         }
         val lateralAmplitude1 = profile[0]
         val lateralAmplitude2 = profile[1]
@@ -227,21 +227,21 @@ class TrackGeometry(val trackId: TrackId) {
         // Add this block AFTER the first track-profile deformation block.
         // Do not remove the existing branches, tunnels or bridges.
         val featureProfile = when (trackId) {
-            TrackId.NEON_BAY -> floatArrayOf(12f, -10f, 8f, -7f, 5f, 4f)
-            TrackId.CANYON_RUN -> floatArrayOf(-17f, 15f, -12f, 11f, 9f, 7f)
-            TrackId.METRO_TUNNEL -> floatArrayOf(10f, -13f, 11f, -9f, 6f, 5f)
-            TrackId.SOLAR_DESERT -> floatArrayOf(15f, -12f, 9f, -14f, 8f, 6f)
-            TrackId.MIDNIGHT_DOCKS -> floatArrayOf(-13f, 11f, -10f, 8f, 7f, 5f)
-            TrackId.SKY_BRIDGE -> floatArrayOf(11f, -9f, 8f, -7f, 13f, 9f)
-            TrackId.STORM_COAST -> floatArrayOf(-16f, 13f, -11f, 14f, 10f, 8f)
-            TrackId.REDLINE_GORGE -> floatArrayOf(18f, -16f, 14f, -12f, 12f, 9f)
-            TrackId.SAKURA_PASS -> floatArrayOf(13f, -11f, 9f, -10f, 8f, 6f)
-            TrackId.EMERALD_JUNGLE -> floatArrayOf(-14f, 12f, -10f, 11f, 9f, 7f)
-            TrackId.HIGHWAY_SIERRA -> floatArrayOf(16f, -13f, 12f, -10f, 11f, 8f)
-            TrackId.ALPINE_SNOW -> floatArrayOf(-15f, 13f, -12f, 10f, 12f, 9f)
-            TrackId.REDWOOD_FOREST -> floatArrayOf(12f, -10f, 9f, -8f, 7f, 5f)
-            TrackId.CONTAINER_PORT -> floatArrayOf(-11f, 9f, -8f, 7f, 6f, 4f)
-            TrackId.SUNSET_SUBURBS -> floatArrayOf(10f, -8f, 7f, -6f, 5f, 4f)
+            TrackId.NEON_BAY -> floatArrayOf(12f, -10f, 8f, -7f, 4f, 3f)
+            TrackId.CANYON_RUN -> floatArrayOf(-20f, 18f, -15f, 13f, 11f, 8f)
+            TrackId.METRO_TUNNEL -> floatArrayOf(11f, -14f, 12f, -10f, 8f, 6f)
+            TrackId.SOLAR_DESERT -> floatArrayOf(17f, -14f, 11f, -16f, 9f, 7f)
+            TrackId.MIDNIGHT_DOCKS -> floatArrayOf(-12f, 10f, -9f, 7f, 5f, 4f)
+            TrackId.SKY_BRIDGE -> floatArrayOf(9f, -7f, 6f, -5f, 16f, 11f)
+            TrackId.STORM_COAST -> floatArrayOf(-19f, 16f, -14f, 16f, 12f, 9f)
+            TrackId.REDLINE_GORGE -> floatArrayOf(22f, -20f, 18f, -16f, 15f, 11f)
+            TrackId.SAKURA_PASS -> floatArrayOf(25f, -23f, 21f, -19f, 15f, 10f)
+            TrackId.EMERALD_JUNGLE -> floatArrayOf(-16f, 14f, -12f, 13f, 11f, 8f)
+            TrackId.HIGHWAY_SIERRA -> floatArrayOf(21f, -18f, 17f, -15f, 14f, 10f)
+            TrackId.ALPINE_SNOW -> floatArrayOf(-17f, 15f, -14f, 12f, 14f, 10f)
+            TrackId.REDWOOD_FOREST -> floatArrayOf(13f, -11f, 10f, -9f, 8f, 6f)
+            TrackId.CONTAINER_PORT -> floatArrayOf(-8f, 7f, -6f, 5f, 3f, 2f)
+            TrackId.SUNSET_SUBURBS -> floatArrayOf(5f, -4f, 4f, -3f, 2.2f, 1.6f)
         }
         val featureCount = rawSamples.size
         val featureSource = rawSamples.toList()
@@ -1449,29 +1449,29 @@ class TrackGeometry(val trackId: TrackId) {
         }
 
         // Prominent lower & larger NFG / APEX BLITZ / ATELIER DES MERVEILLES advertising billboards across ALL 15 tracks!
-        val bbStep = if (id == TrackId.NEON_BAY || id == TrackId.SUNSET_SUBURBS || id == TrackId.HIGHWAY_SIERRA || id == TrackId.CONTAINER_PORT || id == TrackId.MIDNIGHT_DOCKS) 9 else 12
+        val bbStep = if (id == TrackId.NEON_BAY || id == TrackId.SUNSET_SUBURBS || id == TrackId.HIGHWAY_SIERRA || id == TrackId.CONTAINER_PORT || id == TrackId.MIDNIGHT_DOCKS) 8 else 10
         for (i in 4 until pts.size step bbStep) {
             val s = pts[i]
             if (s.inTunnel || s.onBridge || s.shortcutSide != 0) continue
             val side = if ((i / bbStep) % 2 == 0) -1f else 1f
-            val bp = s.pos + s.right * (side * (roadHalfWidth + 8.4f))
-            if (!clearOfBranches(bp, 14f) || !clearOfMainRoad(bp, roadHalfWidth + 4.8f)) continue
-            val yaw = atan2(s.forward.x, s.forward.z) + (if (side < 0f) 0.24f else -0.24f)
+            val bp = s.pos + s.right * (side * (roadHalfWidth + 7.2f))
+            if (!clearOfBranches(bp, 14f) || !clearOfMainRoad(bp, roadHalfWidth + 4.4f)) continue
+            val yaw = atan2(s.forward.x, s.forward.z) + (if (side < 0f) 0.26f else -0.26f)
             val accent = when ((i / bbStep) % 3) {
                 0 -> floatArrayOf(0.0f, 0.88f, 1.0f)
                 1 -> floatArrayOf(1.0f, 0.72f, 0.14f)
-                else -> floatArrayOf(0.95f, 0.96f, 0.98f)
+                else -> floatArrayOf(1.0f, 0.46f, 0.16f)
             }
             list.add(
                 SceneryProp(
-                    Vec3(bp.x, bp.y - 0.35f, bp.z), yaw, 17.8f, 8.6f, 0.95f,
+                    Vec3(bp.x, bp.y - 0.25f, bp.z), yaw, 19.2f, 9.2f, 0.95f,
                     floatArrayOf(0.09f, 0.12f, 0.18f), accent, 10
                 )
             )
         }
 
-        // Giant overhead TV advertising arches showcasing Atelier des Merveilles logo + left text
-        val tvFracs = listOf(0.08f, 0.28f, 0.50f, 0.72f, 0.90f)
+        // Giant overhead TV advertising arches showcasing Atelier des Merveilles + Apex Blitz + NFG promo montage
+        val tvFracs = listOf(0.06f, 0.24f, 0.44f, 0.64f, 0.84f)
         for (frac in tvFracs) {
             val idx = (pts.size * frac).toInt().coerceIn(3, pts.lastIndex - 3)
             val s = pts[idx]
@@ -1491,39 +1491,36 @@ class TrackGeometry(val trackId: TrackId) {
             )
         }
 
-        // Football-stadium-style animated perimeter LED advertising boards along deserving stretches
-        val hasStadiumBoards = id in setOf(
-            TrackId.NEON_BAY, TrackId.SUNSET_SUBURBS, TrackId.HIGHWAY_SIERRA,
-            TrackId.CONTAINER_PORT, TrackId.MIDNIGHT_DOCKS, TrackId.SKY_BRIDGE,
-            TrackId.STORM_COAST, TrackId.SAKURA_PASS, TrackId.REDLINE_GORGE,
-            TrackId.SOLAR_DESERT
+        // Football-stadium-style animated perimeter LED advertising boards across ALL 15 tracks (with clean breaks!)
+        val boardRanges = listOf(
+            0..14,
+            (pts.size / 4)..(pts.size / 4 + 12),
+            (pts.size / 2)..(pts.size / 2 + 12),
+            (3 * pts.size / 4)..(3 * pts.size / 4 + 12)
         )
-        if (hasStadiumBoards) {
-            val boardRanges = listOf(0..14, (pts.size / 3)..(pts.size / 3 + 14), (2 * pts.size / 3)..(2 * pts.size / 3 + 14))
-            for (range in boardRanges) {
-                for (i in range) {
-                    if (i < 1 || i >= pts.size - 1) continue
-                    val s = pts[i]
-                    if (s.inTunnel || s.shortcutSide != 0) continue
-                    val segLen = (pts[(i + 1) % pts.size].pos - s.pos).length().coerceIn(5.5f, 14.5f)
-                    val yaw = atan2(s.forward.x, s.forward.z)
-                    for (side in listOf(-1f, 1f)) {
-                        if (s.ravineSide == side.toInt()) continue
-                        val lp = s.pos + s.right * (side * (roadHalfWidth + 0.85f))
-                        if (!clearOfBranches(lp, 2.8f)) continue
-                        list.add(
-                            SceneryProp(
-                                pos = Vec3(lp.x, lp.y + 0.1f, lp.z),
-                                yaw = yaw + (if (side < 0f) PI.toFloat() * 0.5f else -PI.toFloat() * 0.5f),
-                                width = segLen * 0.96f,
-                                height = 1.95f,
-                                depth = 0.28f,
-                                colorRgb = floatArrayOf(0.05f, 0.08f, 0.14f),
-                                accentRgb = floatArrayOf(0.0f, 0.90f, 1.0f),
-                                kind = 31
-                            )
+        for (range in boardRanges) {
+            for (i in range) {
+                if (i < 1 || i >= pts.size - 1) continue
+                val s = pts[i]
+                if (s.inTunnel || s.shortcutSide != 0) continue
+                val segLen = (pts[(i + 1) % pts.size].pos - s.pos).length().coerceIn(5.5f, 14.5f)
+                val yaw = atan2(s.forward.x, s.forward.z)
+                for (side in listOf(-1f, 1f)) {
+                    if (s.ravineSide == side.toInt()) continue
+                    val lp = s.pos + s.right * (side * (roadHalfWidth + 0.85f))
+                    if (!clearOfBranches(lp, 2.8f)) continue
+                    list.add(
+                        SceneryProp(
+                            pos = Vec3(lp.x, lp.y + 0.1f, lp.z),
+                            yaw = yaw + (if (side < 0f) PI.toFloat() * 0.5f else -PI.toFloat() * 0.5f),
+                            width = segLen * 0.96f,
+                            height = 2.15f,
+                            depth = 0.28f,
+                            colorRgb = floatArrayOf(0.05f, 0.08f, 0.14f),
+                            accentRgb = floatArrayOf(0.0f, 0.90f, 1.0f),
+                            kind = 31
                         )
-                    }
+                    )
                 }
             }
         }

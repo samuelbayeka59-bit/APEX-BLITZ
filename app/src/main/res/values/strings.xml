@@ -24,7 +24,7 @@
     <string name="pause">Pause</string>
     <string name="resume">Reprendre</string>
     <string name="restart">Recommencer</string>
-    <string name="exit_race">Quitter la course</string>
+    <string name="exit_race">Abandonner</string>
     <string name="sign_out">Déconnexion</string>
     <string name="cd_car_preview">Aperçu 3D de la voiture</string>
     <string name="cd_hero_banner">Course de combat urbaine Apex Blitz</string>

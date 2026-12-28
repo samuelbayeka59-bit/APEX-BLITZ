@@ -471,24 +471,38 @@ fun RaceScreen(
                             .width(128.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            if (!tag.isPlayer && tag.weaponShort != null) {
-                                val wCol = Color(tag.weaponColorHex)
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(wCol.copy(alpha = 0.28f))
-                                        .border(1.dp, wCol, RoundedCornerShape(4.dp))
-                                        .padding(horizontal = 4.dp, vertical = 1.dp)
-                                ) {
-                                    Text(
-                                        text = tag.weaponShort,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold),
-                                        color = Color.White,
-                                        maxLines = 1
+                            // Vertical 3-slot power-up bar glued right beside every car (zero text over head!)
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(ObsidianBg.copy(alpha = 0.70f))
+                                    .border(0.75.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(4.dp))
+                                    .padding(2.dp)
+                                    .testTag(if (tag.isPlayer) "player_power_bar" else "rival_power_bar")
+                            ) {
+                                // Top-to-bottom visually corresponds to slot 2, 1, 0 so slots fill bottom-to-top!
+                                for (slotIdx in 2 downTo 0) {
+                                    val colHex = tag.weaponColors.getOrNull(slotIdx)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(
+                                                if (colHex != null) Color(colHex)
+                                                else Color.White.copy(alpha = 0.08f)
+                                            )
+                                            .border(
+                                                0.75.dp,
+                                                if (colHex != null) Color.White.copy(alpha = 0.85f)
+                                                else Color.White.copy(alpha = 0.28f),
+                                                RoundedCornerShape(2.dp)
+                                            )
                                     )
                                 }
                             }
@@ -504,7 +518,7 @@ fun RaceScreen(
                                         if (tag.isPlayer) NeonCyan.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.28f),
                                         RoundedCornerShape(6.dp)
                                     )
-                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                                    .padding(horizontal = 5.dp, vertical = 2.dp)
                             ) {
                                 Text(
                                     text = tag.name,
@@ -831,18 +845,31 @@ fun RaceScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             val vtxHud = remember(s.langCode) { V1013Strings.forLang(s.langCode) }
+                            val elimUrgent = hud.isElimination && hud.eliminationCountdownSec <= 3
                             Text(
                                 text = if (hud.isElimination) {
-                                    "${vtxHud.eliminationLabel} • ${hud.activeRacersCount}/${hud.totalRacers} • ${formatRaceTime(hud.elapsedMs)}"
+                                    "${vtxHud.eliminationLabel} • ${hud.activeRacersCount}/${hud.totalRacers} • ${hud.eliminationCountdownSec}s"
                                 } else {
                                     "T${hud.lap}/${hud.totalLaps} • ${formatRaceTime(hud.elapsedMs)}"
                                 },
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = if (hud.isElimination) NitroAmber else Color.White.copy(alpha = 0.92f),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (hud.isElimination) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = when {
+                                    elimUrgent -> DangerCrimson
+                                    hud.isElimination -> NitroAmber
+                                    else -> Color.White.copy(alpha = 0.92f)
+                                },
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(ObsidianBg.copy(alpha = 0.62f))
+                                    .background(ObsidianBg.copy(alpha = if (elimUrgent) 0.82f else 0.62f))
+                                    .then(
+                                        if (elimUrgent) Modifier.border(1.dp, DangerCrimson.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
+                                        else Modifier
+                                    )
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .testTag("hud_main_timer")
                             )
                             Box(
                                 modifier = Modifier
@@ -1265,7 +1292,7 @@ fun RaceScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     NeonActionButton(
-                        text = "Quitter",
+                        text = s.raceExit,
                         accent = NeonCyan,
                         secondaryAccent = NitroAmber,
                         testTag = "offline_forfeit_button",

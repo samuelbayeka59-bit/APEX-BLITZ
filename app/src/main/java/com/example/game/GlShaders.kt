@@ -157,14 +157,14 @@ object GlShaders {
             } else if (vEmissive < -1.11) {
                 // Enriched stratified natural canyon sandstone / alpine granite rock with vertical cracks & sunlit ridges
                 float horiz = mix(vWorldPos.x, vWorldPos.z, abs(n.x));
-                float warp = sin(horiz * 0.055) * 2.8 + cos(vWorldPos.z * 0.042 + vWorldPos.x * 0.03) * 1.9;
-                float strataBig = sin(vWorldPos.y * 0.38 + warp) * 0.18;
-                float strataMid = sin(vWorldPos.y * 1.15 + warp * 1.6) * 0.10;
-                float strataFine = sin(vWorldPos.y * 2.85 + horiz * 0.12) * 0.05;
-                float fissure = smoothstep(0.84, 0.96, sin(horiz * 0.48 + vWorldPos.y * 0.09) * cos(horiz * 0.23)) * 0.18;
-                float grain = (hash21(floor(vec2(horiz * 0.95, vWorldPos.y * 1.05))) - 0.5) * 0.12;
-                float ridge = pow(max(n.y, 0.0), 2.2) * 0.18;
-                float bandShade = clamp(1.0 + strataBig + strataMid + strataFine + grain + ridge - fissure, 0.58, 1.38);
+                float warp = sin(horiz * 0.045) * 3.4 + cos(vWorldPos.z * 0.036 + vWorldPos.x * 0.028) * 2.2;
+                float strataBig = sin(vWorldPos.y * 0.22 + warp) * 0.08;
+                float strataMid = sin(vWorldPos.y * 0.72 + warp * 1.4) * 0.045;
+                float strataFine = sin(vWorldPos.y * 1.95 + horiz * 0.09) * 0.025;
+                float fissure = smoothstep(0.86, 0.97, sin(horiz * 0.42 + vWorldPos.y * 0.07) * cos(horiz * 0.21)) * 0.14;
+                float grain = (hash21(floor(vec2(horiz * 0.95, vWorldPos.y * 1.05))) - 0.5) * 0.10;
+                float ridge = pow(max(n.y, 0.0), 1.8) * 0.16;
+                float bandShade = clamp(1.0 + strataBig + strataMid + strataFine + grain + ridge - fissure, 0.72, 1.24);
                 float ao = mix(0.62, 1.06, smoothstep(-0.35, 0.85, n.y * 0.5 + 0.5));
                 vec3 skyTint = uAmbientColor * (0.70 + 0.48 * hemi);
                 lit = base * bandShade * ao * (skyTint + uLightColor * diff * 1.16 + uLightColor * diffBack * 0.44);
@@ -393,6 +393,19 @@ object GlShaders {
         }
     """
 
+    private const val EXTERNAL_TEXTURED_VERTEX_SHADER = """
+        uniform mat4 uMVPMatrix;
+        uniform mat4 uTexMatrix;
+        attribute vec4 aPosition;
+        attribute vec2 aUV;
+        varying vec2 vUV;
+        void main() {
+            gl_Position = uMVPMatrix * aPosition;
+            vec2 flipped = vec2(aUV.x, 1.0 - aUV.y);
+            vUV = (uTexMatrix * vec4(flipped, 0.0, 1.0)).xy;
+        }
+    """
+
     private const val EXTERNAL_TEXTURED_FRAGMENT_SHADER = """
         #extension GL_OES_EGL_image_external : require
         precision mediump float;
@@ -410,7 +423,7 @@ object GlShaders {
     fun createParticleProgram(): Int = linkProgram(PARTICLE_VERTEX_SHADER, PARTICLE_FRAGMENT_SHADER)
     fun createSkyProgram(): Int = linkProgram(SKY_VERTEX_SHADER, SKY_FRAGMENT_SHADER)
     fun createTexturedProgram(): Int = linkProgram(TEXTURED_VERTEX_SHADER, TEXTURED_FRAGMENT_SHADER)
-    fun createExternalTexturedProgram(): Int = linkProgram(TEXTURED_VERTEX_SHADER, EXTERNAL_TEXTURED_FRAGMENT_SHADER)
+    fun createExternalTexturedProgram(): Int = linkProgram(EXTERNAL_TEXTURED_VERTEX_SHADER, EXTERNAL_TEXTURED_FRAGMENT_SHADER)
 
     private fun linkProgram(vs: String, fs: String): Int {
         val vShader = compile(GLES20.GL_VERTEX_SHADER, vs)
