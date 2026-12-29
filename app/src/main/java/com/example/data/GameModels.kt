@@ -465,7 +465,8 @@ data class RaceStandingEntry(
     val carName: String,
     val isPlayer: Boolean,
     val timeMs: Long,
-    val gapMs: Long
+    val gapMs: Long,
+    val finished: Boolean = true
 )
 
 data class MatchmakingSeat(

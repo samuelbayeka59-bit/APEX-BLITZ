@@ -88,6 +88,13 @@ data class StructureZone(
     val endIdx: Int
 )
 
+data class JumpGapZone(
+    val startIdx: Int,
+    val endIdx: Int,
+    val launchRampIdx: Int,
+    val rampHeight: Float = 4.2f
+)
+
 data class SideZone(
     val startIdx: Int,
     val endIdx: Int,
@@ -107,7 +114,8 @@ data class SceneryProp(
     // 8=curve chevron sign, 9=stadium floodlight mast, 10=modern LED billboard, 11=harbor gantry crane,
     // 12=concrete warehouse depot, 13=lower cross-road under bridge, 14=overhead highway overpass deck,
     // 15=modern hillside glass villa (set far back), 16=modern service station canopy, 17=branch fork/merge portal arch,
-    // 18=sleek white wind turbine, 19=coastal lighthouse tower, 20=palm/cypress tree, 21=skywalk pedestrian bridge
+    // 18=sleek white wind turbine, 19=coastal lighthouse tower, 20=palm/cypress tree, 21=skywalk pedestrian bridge,
+    // 30=overhead TV gantry, 31=continuous football-stadium LED perimeter ribbon
     val kind: Int
 )
 
@@ -117,10 +125,12 @@ class TrackGeometry(val trackId: TrackId) {
     val totalLength: Float
     val boostPads: List<BoostPadDef>
     val powerUpSpawns: List<PowerUpSpawn>
+    val eliminationPowerUpSpawns: List<PowerUpSpawn>
     val breakables: List<BreakablePropDef>
     val scenery: List<SceneryProp>
     val tunnelZones: List<StructureZone>
     val bridgeZones: List<StructureZone>
+    val jumpGapZones: List<JumpGapZone>
     val shortcutZones: List<SideZone>
     val ravineZones: List<SideZone>
     val doubleZones: List<StructureZone>
@@ -145,21 +155,21 @@ class TrackGeometry(val trackId: TrackId) {
     init {
         val rawCtrl = buildControlPoints(trackId)
         val xzScale = when (trackId) {
-            TrackId.NEON_BAY -> 9.0f
-            TrackId.METRO_TUNNEL -> 9.3f
-            TrackId.CANYON_RUN -> 9.5f
-            TrackId.SOLAR_DESERT -> 9.8f
-            TrackId.MIDNIGHT_DOCKS -> 10.0f
-            TrackId.SKY_BRIDGE -> 10.4f
-            TrackId.STORM_COAST -> 10.8f
-            TrackId.REDLINE_GORGE -> 11.2f
-            TrackId.SAKURA_PASS -> 9.7f
-            TrackId.EMERALD_JUNGLE -> 10.2f
-            TrackId.HIGHWAY_SIERRA -> 10.1f
-            TrackId.ALPINE_SNOW -> 10.4f
-            TrackId.REDWOOD_FOREST -> 10.3f
-            TrackId.CONTAINER_PORT -> 9.8f
-            TrackId.SUNSET_SUBURBS -> 9.6f
+            TrackId.NEON_BAY -> 4.0f
+            TrackId.METRO_TUNNEL -> 3.9f
+            TrackId.CANYON_RUN -> 4.0f
+            TrackId.SOLAR_DESERT -> 4.1f
+            TrackId.MIDNIGHT_DOCKS -> 4.0f
+            TrackId.SKY_BRIDGE -> 4.1f
+            TrackId.STORM_COAST -> 4.1f
+            TrackId.REDLINE_GORGE -> 4.1f
+            TrackId.SAKURA_PASS -> 3.9f
+            TrackId.EMERALD_JUNGLE -> 4.0f
+            TrackId.HIGHWAY_SIERRA -> 4.0f
+            TrackId.ALPINE_SNOW -> 4.0f
+            TrackId.REDWOOD_FOREST -> 4.0f
+            TrackId.CONTAINER_PORT -> 3.9f
+            TrackId.SUNSET_SUBURBS -> 4.0f
         }
         val controlPts = rawCtrl.map { Vec3(it.x * xzScale, it.y * 2.4f, it.z * xzScale) }
         val rawSamples = ArrayList<Vec3>()
@@ -284,6 +294,8 @@ class TrackGeometry(val trackId: TrackId) {
         val ravines = buildRavineZones(trackId, count)
         val rawDoubles = buildDoubleRoadZones(trackId, count)
         val branchSpecs = buildBranchSpecs(trackId, count)
+        val jumpGaps = buildJumpGapZones(trackId, count, bridges)
+        jumpGapZones = jumpGaps
 
         // Compute branch junction safety buffers so NO main tunnel wall or median ever closes off a fork mouth or collides with a bridge!
         val branchJunctionBuffers = ArrayList<IntRange>()
@@ -294,7 +306,8 @@ class TrackGeometry(val trackId: TrackId) {
             branchJunctionBuffers.add((xIdx - 9).coerceAtLeast(0)..(xIdx + 6).coerceAtMost(count - 1))
         }
         val bridgeRanges = bridges.map { it.startIdx..it.endIdx }
-        val tunnelExclusions = branchJunctionBuffers + bridgeRanges
+        val jumpRanges = jumpGaps.map { (it.launchRampIdx - 3).coerceAtLeast(0)..(it.endIdx + 3).coerceAtMost(count - 1) }
+        val tunnelExclusions = branchJunctionBuffers + bridgeRanges + jumpRanges
 
         fun subtractRanges(zones: List<StructureZone>, excluded: List<IntRange>, minLen: Int): List<StructureZone> {
             val blocked = BooleanArray(count)
@@ -324,7 +337,7 @@ class TrackGeometry(val trackId: TrackId) {
         }
 
         val tunnels = subtractRanges(rawTunnels, tunnelExclusions, minLen = 4)
-        val doubleExclusions = branchJunctionBuffers + tunnels.map { (it.startIdx - 2).coerceAtLeast(0)..(it.endIdx + 2).coerceAtMost(count - 1) }
+        val doubleExclusions = branchJunctionBuffers + jumpRanges + tunnels.map { (it.startIdx - 2).coerceAtLeast(0)..(it.endIdx + 2).coerceAtMost(count - 1) }
         val doubles = subtractRanges(rawDoubles, doubleExclusions, minLen = 4)
         tunnelZones = tunnels
         bridgeZones = bridges
@@ -504,7 +517,7 @@ class TrackGeometry(val trackId: TrackId) {
 
         // Tactical Blur-style pickup pods along the main track
         val spawns = ArrayList<PowerUpSpawn>()
-        val rowCount = 12
+        val rowCount = 14
         val pool = PowerUpType.entries
         var idGen = 1
         for (r in 0 until rowCount) {
@@ -516,6 +529,20 @@ class TrackGeometry(val trackId: TrackId) {
             }
         }
         powerUpSpawns = spawns
+
+        // Ultra-dense combat power-up spawns specifically for Elimination ("le dernier explose") mode!
+        val elimSpawns = ArrayList<PowerUpSpawn>()
+        val elimRows = 28
+        var elimId = 1001
+        for (r in 0 until elimRows) {
+            val s = ((r + 0.25f) / elimRows) * totalLength
+            val lanes = listOf(-0.68f, 0f, 0.68f)
+            lanes.forEachIndexed { laneIdx, lane ->
+                val type = pool[(r * 5 + laneIdx * 2) % pool.size]
+                elimSpawns.add(PowerUpSpawn(elimId++, s, lane, type))
+            }
+        }
+        eliminationPowerUpSpawns = elimSpawns
 
         val props = ArrayList<BreakablePropDef>()
         var bId = 1
@@ -586,8 +613,8 @@ class TrackGeometry(val trackId: TrackId) {
         TrackId.SOLAR_DESERT -> listOf(
             BranchSpec("DUNES OFF-ROAD", (count * 0.08f).toInt(), (count * 0.17f).toInt(), 1, BranchKind.CANYON_CUT, 56f, 0f),
             BranchSpec("VIADUC MESA", (count * 0.24f).toInt(), (count * 0.34f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 46f, 11.8f),
-            BranchSpec("SOUS-SOL BASE", (count * 0.42f).toInt(), (count * 0.55f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 36f, -10.2f),
-            BranchSpec("LIGNE MIRAGE", (count * 0.62f).toInt(), (count * 0.73f).toInt(), 1, BranchKind.SPLIT_HIGHWAY, 54f, 1.0f),
+            BranchSpec("SOUS-SOL BASE", (count * 0.42f).toInt(), (count * 0.55f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 38f, -10.4f),
+            BranchSpec("LIGNE MIRAGE", (count * 0.57f).toInt(), (count * 0.65f).toInt(), 1, BranchKind.SPLIT_HIGHWAY, 54f, 1.0f),
             BranchSpec("SAUT SOLEIL", (count * 0.80f).toInt(), (count * 0.90f).toInt(), 1, BranchKind.JUMP_RAMP, 50f, 13.5f)
         )
         TrackId.STORM_COAST -> listOf(
@@ -678,26 +705,14 @@ class TrackGeometry(val trackId: TrackId) {
         val sideF = sideSign.toFloat()
         val mouthOff = roadHalfWidth + branchHalfWidth * 0.62f
 
+        val effOff = (offsetMeters * 0.62f).coerceAtLeast(22f)
         // Smooth departure & merge points aligned FLUSH with the opened main-road barrier mouth so drivers clearly see the ramp ahead!
         val pStart = ePos + eRight * (sideF * (roadHalfWidth - 1.0f))
-        val pEntry = ePos + eRight * (sideF * mouthOff) + eFwd * 24f + Vec3(0f, verticalDelta * 0.06f, 0f)
-        val p2 = if (kind == BranchKind.UNDERGROUND_TUNNEL) {
-            rawSamples[i2] + tempRight[i2] * (sideF * offsetMeters * 0.88f) + Vec3(0f, verticalDelta * 0.58f, 0f)
-        } else {
-            rawSamples[i2] + tempRight[i2] * (sideF * offsetMeters * 0.84f) + Vec3(0f, verticalDelta * 0.56f, 0f)
-        }
-        val p3 = if (kind == BranchKind.UNDERGROUND_TUNNEL) {
-            // Keep underground tunnel offset cleanly outside main road apron (zero floating overlap!)
-            rawSamples[i3] + tempRight[i3] * (sideF * offsetMeters * 0.65f) + Vec3(0f, verticalDelta, 0f)
-        } else {
-            rawSamples[i3] + tempRight[i3] * (sideF * offsetMeters) + Vec3(0f, verticalDelta, 0f)
-        }
-        val p4 = if (kind == BranchKind.UNDERGROUND_TUNNEL) {
-            rawSamples[i4] + tempRight[i4] * (sideF * offsetMeters * 0.82f) + Vec3(0f, verticalDelta * 0.58f, 0f)
-        } else {
-            rawSamples[i4] + tempRight[i4] * (sideF * offsetMeters * 0.82f) + Vec3(0f, verticalDelta * 0.56f, 0f)
-        }
-        val pExit = xPos + xRight * (sideF * mouthOff) - xFwd * 24f + Vec3(0f, verticalDelta * 0.06f, 0f)
+        val pEntry = ePos + eRight * (sideF * mouthOff) + eFwd * 15f + Vec3(0f, verticalDelta * 0.06f, 0f)
+        val p2 = rawSamples[i2] + tempRight[i2] * (sideF * effOff * 0.86f) + Vec3(0f, verticalDelta * 0.56f, 0f)
+        val p3 = rawSamples[i3] + tempRight[i3] * (sideF * effOff) + Vec3(0f, verticalDelta, 0f)
+        val p4 = rawSamples[i4] + tempRight[i4] * (sideF * effOff * 0.84f) + Vec3(0f, verticalDelta * 0.56f, 0f)
+        val pExit = xPos + xRight * (sideF * mouthOff) - xFwd * 15f + Vec3(0f, verticalDelta * 0.06f, 0f)
         val pEnd = xPos + xRight * (sideF * (roadHalfWidth - 1.0f))
 
         val ctrl = listOf(pStart, pEntry, p2, p3, p4, pExit, pEnd)
@@ -806,7 +821,7 @@ class TrackGeometry(val trackId: TrackId) {
             StructureZone((count * 0.51f).toInt(), (count * 0.58f).toInt())
         )
         TrackId.SOLAR_DESERT -> listOf(
-            StructureZone((count * 0.66f).toInt(), (count * 0.74f).toInt())
+            StructureZone((count * 0.68f).toInt(), (count * 0.77f).toInt())
         )
         TrackId.STORM_COAST -> listOf(
             StructureZone((count * 0.52f).toInt(), (count * 0.64f).toInt())
@@ -910,6 +925,53 @@ class TrackGeometry(val trackId: TrackId) {
             SideZone((count * 0.82f).toInt(), (count * 0.91f).toInt(), -1)
         )
         else -> emptyList()
+    }
+
+    /** Broken-bridge stunt jump gaps requiring real speed to launch across and land safely! */
+    private fun buildJumpGapZones(
+        id: TrackId,
+        count: Int,
+        bridges: List<StructureZone>
+    ): List<JumpGapZone> = when (id) {
+        TrackId.SKY_BRIDGE, TrackId.STORM_COAST, TrackId.MIDNIGHT_DOCKS -> {
+            val br = bridges.firstOrNull() ?: return emptyList()
+            val mid = (br.startIdx + br.endIdx) / 2
+            if (mid - 5 > br.startIdx && mid + 4 < br.endIdx) {
+                listOf(JumpGapZone(startIdx = mid, endIdx = mid + 2, launchRampIdx = mid - 3, rampHeight = 4.4f))
+            } else emptyList()
+        }
+        TrackId.CANYON_RUN, TrackId.SOLAR_DESERT, TrackId.REDLINE_GORGE, TrackId.CONTAINER_PORT -> {
+            val br = bridges.firstOrNull() ?: return emptyList()
+            val mid = (br.startIdx + br.endIdx) / 2
+            if (mid - 4 > br.startIdx && mid + 3 < br.endIdx) {
+                listOf(JumpGapZone(startIdx = mid, endIdx = mid + 2, launchRampIdx = mid - 3, rampHeight = 3.8f))
+            } else emptyList()
+        }
+        else -> emptyList()
+    }
+
+    /** Returns the JumpGapZone if sample index is inside the broken-bridge air gap. */
+    fun jumpGapAtIndex(idx: Int): JumpGapZone? =
+        jumpGapZones.firstOrNull { idx in it.startIdx until it.endIdx }
+
+    /** Returns the JumpGapZone if sample index is on the upward launch ramp before a gap. */
+    fun launchRampAtIndex(idx: Int): JumpGapZone? =
+        jumpGapZones.firstOrNull { idx in it.launchRampIdx until it.startIdx }
+
+    /** Returns road surface elevation bump (in meters) produced by a stunt launch ramp. */
+    fun jumpRampElevationAtDistance(distM: Float): Float {
+        if (jumpGapZones.isEmpty() || samples.isEmpty()) return 0f
+        val norm = ((distM % totalLength) + totalLength) % totalLength
+        val idxF = (norm / totalLength) * samples.size
+        val idx = idxF.toInt().coerceIn(0, samples.lastIndex)
+        for (z in jumpGapZones) {
+            if (idx in z.launchRampIdx until z.startIdx) {
+                val span = (z.startIdx - z.launchRampIdx).coerceAtLeast(1).toFloat()
+                val t = ((idxF - z.launchRampIdx) / span).coerceIn(0f, 1f)
+                return t * t * z.rampHeight
+            }
+        }
+        return 0f
     }
 
     fun sampleAtDistance(distance: Float): TrackSample {
@@ -1082,200 +1144,194 @@ class TrackGeometry(val trackId: TrackId) {
     }
 
     private fun buildControlPoints(id: TrackId): List<Vec3> = when (id) {
-        // 1. Coastal Harbor L-Sweep (ultra-wide eastern bay arc + fast western boulevard)
+        // 1. NEON BAY — Wide coastal bay crescent with fast straightaway
         TrackId.NEON_BAY -> listOf(
             Vec3(0f, 0f, 0f),
-            Vec3(0f, 4f, 190f),
-            Vec3(10f, 11f, 340f),
-            Vec3(135f, 16f, 375f),
-            Vec3(270f, 10f, 340f),
-            Vec3(350f, 2f, 240f),
-            Vec3(305f, -3f, 130f),
-            Vec3(165f, 3f, 80f),
-            Vec3(110f, 6f, -95f),
-            Vec3(18f, 2f, -155f)
+            Vec3(0f, 3f, 200f),
+            Vec3(8f, 9f, 370f),
+            Vec3(185f, 14f, 405f),
+            Vec3(355f, 8f, 320f),
+            Vec3(390f, 2f, 150f),
+            Vec3(260f, -2f, 45f),
+            Vec3(155f, 4f, -110f),
+            Vec3(35f, 2f, -155f)
         )
-        // 2. Red-Rock Canyon Z-Switchback (sharp canyon zig-zag cutting west then deep north!)
+        // 2. CANYON RUN — Sharp canyon Z-switchback zig-zag
         TrackId.CANYON_RUN -> listOf(
             Vec3(0f, 0f, 0f),
-            Vec3(15f, 10f, 150f),
-            Vec3(-115f, 22f, 215f),
-            Vec3(-220f, 32f, 325f),
-            Vec3(-95f, 36f, 425f),
-            Vec3(65f, 20f, 375f),
-            Vec3(155f, 8f, 250f),
-            Vec3(195f, -4f, 95f),
-            Vec3(120f, 4f, -105f),
-            Vec3(-15f, 6f, -145f)
+            Vec3(20f, 8f, 175f),
+            Vec3(-165f, 22f, 235f),
+            Vec3(-265f, 32f, 390f),
+            Vec3(-65f, 36f, 470f),
+            Vec3(120f, 18f, 330f),
+            Vec3(265f, 6f, 210f),
+            Vec3(180f, -4f, 20f),
+            Vec3(35f, 4f, -145f)
         )
-        // 3. Urban Port Grid (crisp city blocks & long straight waterfront return!)
+        // 3. MIDNIGHT DOCKS — Crisp rectangular industrial port grid
         TrackId.MIDNIGHT_DOCKS -> listOf(
             Vec3(0f, 0f, 0f),
-            Vec3(0f, 4f, 220f),
-            Vec3(18f, 14f, 390f),
-            Vec3(205f, 18f, 405f),
-            Vec3(375f, 12f, 385f),
-            Vec3(390f, 2f, 185f),
-            Vec3(365f, -4f, -10f),
-            Vec3(210f, 4f, -15f),
-            Vec3(180f, 10f, -175f),
-            Vec3(15f, 3f, -165f)
+            Vec3(0f, 2f, 240f),
+            Vec3(10f, 10f, 430f),
+            Vec3(235f, 12f, 440f),
+            Vec3(410f, 8f, 420f),
+            Vec3(420f, 0f, 195f),
+            Vec3(395f, -3f, -25f),
+            Vec3(215f, 4f, -30f),
+            Vec3(185f, 6f, -185f),
+            Vec3(12f, 2f, -165f)
         )
-        // 4. Alpine Ridge Boot (long climb north, high west shelf, dramatic hairpin return!)
+        // 4. REDLINE GORGE — Sweeping Alpine Hammer/Boot with steep hairpin
         TrackId.REDLINE_GORGE -> listOf(
-            Vec3(0f, 8f, 0f),
-            Vec3(-20f, 20f, 195f),
-            Vec3(-115f, 34f, 345f),
-            Vec3(-265f, 42f, 310f),
-            Vec3(-315f, 28f, 145f),
-            Vec3(-210f, 12f, 30f),
-            Vec3(-135f, -2f, -120f),
-            Vec3(-15f, 6f, -225f),
-            Vec3(110f, 14f, -165f),
-            Vec3(65f, 12f, -65f)
+            Vec3(0f, 6f, 0f),
+            Vec3(-18f, 20f, 230f),
+            Vec3(-145f, 38f, 365f),
+            Vec3(-335f, 42f, 295f),
+            Vec3(-360f, 22f, 110f),
+            Vec3(-195f, 6f, 35f),
+            Vec3(-120f, -2f, -160f),
+            Vec3(65f, 12f, -225f),
+            Vec3(145f, 16f, -95f),
+            Vec3(55f, 10f, -40f)
         )
-        // 5. Twin-Lobe Subterranean Metro (distinct double-lobe hourglass loop!)
+        // 5. METRO TUNNEL — Dramatic twin-lobe hourglass / figure-8 loop!
         TrackId.METRO_TUNNEL -> listOf(
             Vec3(0f, 2f, 0f),
-            Vec3(30f, -8f, 140f),
-            Vec3(145f, -14f, 235f),
-            Vec3(115f, -4f, 390f),
-            Vec3(-35f, 10f, 420f),
-            Vec3(-125f, 14f, 275f),
-            Vec3(-40f, 2f, 140f),
-            Vec3(-155f, -10f, 15f),
-            Vec3(-125f, -6f, -165f),
-            Vec3(-10f, 2f, -145f)
+            Vec3(45f, -8f, 145f),
+            Vec3(195f, -14f, 255f),
+            Vec3(145f, -2f, 435f),
+            Vec3(-45f, 12f, 455f),
+            Vec3(-155f, 16f, 285f),
+            Vec3(-30f, 0f, 150f),
+            Vec3(-195f, -12f, -15f),
+            Vec3(-135f, -6f, -210f),
+            Vec3(5f, 2f, -160f)
         )
-        // 6. Gigantic Ocean Suspension Triangle-Speedway (massive flat-out straights!)
+        // 6. SKY BRIDGE — Massive high-speed ocean triangle speedway
         TrackId.SKY_BRIDGE -> listOf(
-            Vec3(0f, 8f, 0f),
-            Vec3(0f, 24f, 280f),
-            Vec3(25f, 34f, 520f),
-            Vec3(215f, 24f, 490f),
-            Vec3(395f, 10f, 330f),
-            Vec3(455f, 4f, 130f),
-            Vec3(375f, 16f, -95f),
-            Vec3(205f, 26f, -220f),
-            Vec3(45f, 16f, -195f),
-            Vec3(5f, 10f, -105f)
+            Vec3(0f, 6f, 0f),
+            Vec3(0f, 24f, 320f),
+            Vec3(35f, 36f, 540f),
+            Vec3(270f, 22f, 460f),
+            Vec3(465f, 8f, 165f),
+            Vec3(375f, 14f, -120f),
+            Vec3(145f, 22f, -230f),
+            Vec3(15f, 12f, -120f)
         )
-        // 7. Blazing Desert Tri-Oval Speedway (wide sweeping banked triangle!)
+        // 7. SOLAR DESERT — Fast banked desert kidney-bean speedway
         TrackId.SOLAR_DESERT -> listOf(
             Vec3(0f, 0f, 0f),
-            Vec3(-15f, 8f, 245f),
-            Vec3(15f, 18f, 470f),
-            Vec3(195f, 26f, 440f),
-            Vec3(375f, 16f, 265f),
-            Vec3(435f, 4f, 65f),
-            Vec3(330f, -4f, -110f),
-            Vec3(165f, 6f, -155f),
-            Vec3(45f, 10f, -135f),
-            Vec3(-5f, 2f, -75f)
+            Vec3(-40f, 8f, 280f),
+            Vec3(25f, 20f, 495f),
+            Vec3(240f, 24f, 420f),
+            Vec3(280f, 10f, 210f),
+            Vec3(435f, 2f, 85f),
+            Vec3(350f, -4f, -145f),
+            Vec3(120f, 8f, -175f),
+            Vec3(-5f, 2f, -85f)
         )
-        // 8. Stormy Coastal Cliff S-Serpentine (alternating dramatic sweeping bays!)
+        // 8. STORM COAST — Wild alternating cliffside S-serpentine
         TrackId.STORM_COAST -> listOf(
             Vec3(0f, 6f, 0f),
-            Vec3(75f, 18f, 155f),
-            Vec3(190f, 28f, 250f),
-            Vec3(105f, 20f, 395f),
-            Vec3(-45f, 8f, 415f),
-            Vec3(-155f, -2f, 265f),
-            Vec3(-90f, 6f, 105f),
-            Vec3(-215f, 16f, -45f),
-            Vec3(-115f, 18f, -185f),
-            Vec3(-15f, 10f, -125f)
+            Vec3(110f, 20f, 145f),
+            Vec3(245f, 30f, 275f),
+            Vec3(115f, 18f, 430f),
+            Vec3(-85f, 6f, 410f),
+            Vec3(-195f, -2f, 240f),
+            Vec3(-75f, 10f, 80f),
+            Vec3(-255f, 18f, -70f),
+            Vec3(-125f, 16f, -210f),
+            Vec3(-12f, 10f, -120f)
         )
-        // 9. Japanese Sakura Mountain Touge Snake (real serpentine hairpin climb!)
+        // 9. SAKURA PASS — Authentic tight Japanese touge hairpin snake!
         TrackId.SAKURA_PASS -> listOf(
             Vec3(0f, 4f, 0f),
-            Vec3(18f, 16f, 145f),
-            Vec3(145f, 26f, 195f),
-            Vec3(55f, 36f, 315f),
-            Vec3(195f, 42f, 385f),
-            Vec3(305f, 30f, 265f),
-            Vec3(225f, 16f, 125f),
-            Vec3(330f, 4f, -15f),
-            Vec3(210f, -4f, -150f),
-            Vec3(45f, 6f, -145f)
+            Vec3(18f, 18f, 135f),
+            Vec3(185f, 28f, 165f),
+            Vec3(40f, 38f, 285f),
+            Vec3(220f, 44f, 355f),
+            Vec3(345f, 30f, 235f),
+            Vec3(190f, 16f, 115f),
+            Vec3(365f, 4f, -15f),
+            Vec3(215f, -4f, -175f),
+            Vec3(40f, 8f, -150f)
         )
-        // 10. Emerald Jungle Hook & Basin (deep eastern loop curling back through rainforest gorge!)
+        // 10. EMERALD JUNGLE — Deep hook & rainforest spiral basin
         TrackId.EMERALD_JUNGLE -> listOf(
             Vec3(0f, 6f, 0f),
-            Vec3(-35f, 18f, 195f),
-            Vec3(10f, 32f, 360f),
-            Vec3(165f, 28f, 430f),
-            Vec3(345f, 14f, 375f),
-            Vec3(425f, 2f, 215f),
-            Vec3(335f, -4f, 65f),
-            Vec3(215f, 10f, -55f),
-            Vec3(135f, 20f, -205f),
-            Vec3(12f, 10f, -160f)
+            Vec3(-55f, 20f, 220f),
+            Vec3(25f, 34f, 410f),
+            Vec3(235f, 28f, 470f),
+            Vec3(445f, 10f, 330f),
+            Vec3(410f, -2f, 95f),
+            Vec3(225f, 10f, 15f),
+            Vec3(265f, 22f, -195f),
+            Vec3(75f, 14f, -245f),
+            Vec3(-15f, 8f, -125f)
         )
-        // 11. Highway Sierra Grand Wing (extended west-to-east mountain crossing!)
+        // 11. HIGHWAY SIERRA — Elongated East-West butterfly wing
         TrackId.HIGHWAY_SIERRA -> listOf(
             Vec3(0f, 4f, 0f),
-            Vec3(5f, 12f, 165f),
-            Vec3(-95f, 24f, 295f),
-            Vec3(-245f, 32f, 250f),
-            Vec3(-310f, 22f, 95f),
-            Vec3(-225f, 8f, -55f),
-            Vec3(-305f, 16f, -210f),
-            Vec3(-165f, 24f, -290f),
-            Vec3(-15f, 14f, -220f),
-            Vec3(22f, 6f, -105f)
+            Vec3(20f, 12f, 175f),
+            Vec3(-135f, 26f, 325f),
+            Vec3(-335f, 34f, 250f),
+            Vec3(-390f, 18f, 50f),
+            Vec3(-215f, 4f, -75f),
+            Vec3(-355f, 18f, -255f),
+            Vec3(-165f, 26f, -330f),
+            Vec3(25f, 14f, -220f),
+            Vec3(40f, 6f, -90f)
         )
-        // 12. Alpine Snow Wide Crescent (sweeping western snow ridge dome!)
+        // 12. ALPINE SNOW — Broad western dome + sharp ice chicane
         TrackId.ALPINE_SNOW -> listOf(
             Vec3(0f, 12f, 0f),
-            Vec3(22f, 24f, 180f),
-            Vec3(-30f, 38f, 355f),
-            Vec3(-195f, 44f, 415f),
-            Vec3(-355f, 32f, 315f),
-            Vec3(-375f, 16f, 145f),
-            Vec3(-280f, 4f, 25f),
-            Vec3(-175f, 16f, -110f),
-            Vec3(-65f, 24f, -175f),
-            Vec3(-5f, 16f, -100f)
+            Vec3(40f, 24f, 195f),
+            Vec3(-45f, 40f, 395f),
+            Vec3(-245f, 46f, 425f),
+            Vec3(-425f, 28f, 275f),
+            Vec3(-395f, 12f, 85f),
+            Vec3(-215f, 4f, 45f),
+            Vec3(-150f, 18f, -155f),
+            Vec3(-20f, 24f, -195f)
         )
-        // 13. Redwood Forest Double-Apex Horseshoe (curved timber sweep!)
+        // 13. REDWOOD FOREST — Sweeping asymmetric double-apex horseshoe
         TrackId.REDWOOD_FOREST -> listOf(
             Vec3(0f, 2f, 0f),
-            Vec3(45f, 10f, 185f),
-            Vec3(185f, 20f, 240f),
-            Vec3(345f, 14f, 290f),
-            Vec3(405f, 2f, 155f),
-            Vec3(325f, -4f, -10f),
-            Vec3(185f, 8f, -40f),
-            Vec3(135f, 16f, -185f),
-            Vec3(15f, 10f, -205f),
-            Vec3(-30f, 4f, -105f)
+            Vec3(65f, 10f, 200f),
+            Vec3(245f, 22f, 220f),
+            Vec3(410f, 14f, 290f),
+            Vec3(450f, 0f, 110f),
+            Vec3(310f, -4f, -35f),
+            Vec3(175f, 10f, -15f),
+            Vec3(150f, 18f, -210f),
+            Vec3(-15f, 10f, -230f),
+            Vec3(-45f, 4f, -105f)
         )
-        // 14. Container Port Industrial Hammer (long dock straight + tight quay hairpin!)
+        // 14. CONTAINER PORT — Long dock drag-strip + twin quay hairpins
         TrackId.CONTAINER_PORT -> listOf(
             Vec3(0f, 0f, 0f),
-            Vec3(0f, 0f, 270f),
-            Vec3(12f, 4f, 470f),
-            Vec3(175f, 12f, 470f),
-            Vec3(260f, 6f, 340f),
-            Vec3(210f, 0f, 195f),
-            Vec3(365f, 4f, 140f),
-            Vec3(395f, 12f, -35f),
-            Vec3(215f, 6f, -165f),
-            Vec3(22f, 0f, -140f)
+            Vec3(0f, 0f, 315f),
+            Vec3(15f, 4f, 520f),
+            Vec3(175f, 10f, 505f),
+            Vec3(205f, 4f, 310f),
+            Vec3(310f, 0f, 250f),
+            Vec3(425f, 8f, 125f),
+            Vec3(405f, 12f, -90f),
+            Vec3(205f, 6f, -185f),
+            Vec3(20f, 0f, -145f)
         )
-        // 15. Sunset Suburbs Boulevard Ring (broad west-east civic avenue + flowing chicanes!)
+        // 15. SUNSET SUBURBS — Geometric civic avenue + park roundabout chicane
         TrackId.SUNSET_SUBURBS -> listOf(
             Vec3(0f, 0f, 0f),
-            Vec3(-18f, 6f, 195f),
-            Vec3(85f, 16f, 325f),
-            Vec3(265f, 18f, 315f),
-            Vec3(375f, 8f, 215f),
-            Vec3(355f, 0f, 60f),
-            Vec3(215f, 8f, -15f),
-            Vec3(295f, 14f, -165f),
-            Vec3(125f, 6f, -235f),
-            Vec3(-12f, 0f, -135f)
+            Vec3(-22f, 4f, 215f),
+            Vec3(105f, 14f, 345f),
+            Vec3(315f, 16f, 325f),
+            Vec3(415f, 6f, 195f),
+            Vec3(350f, 0f, 40f),
+            Vec3(185f, 8f, -5f),
+            Vec3(295f, 14f, -185f),
+            Vec3(115f, 6f, -265f),
+            Vec3(-18f, 0f, -135f)
         )
     }
 
@@ -1491,37 +1547,34 @@ class TrackGeometry(val trackId: TrackId) {
             )
         }
 
-        // Football-stadium-style animated perimeter LED advertising boards across ALL 15 tracks (with clean breaks!)
-        val boardRanges = listOf(
-            0..14,
-            (pts.size / 4)..(pts.size / 4 + 12),
-            (pts.size / 2)..(pts.size / 2 + 12),
-            (3 * pts.size / 4)..(3 * pts.size / 4 + 12)
-        )
-        for (range in boardRanges) {
-            for (i in range) {
-                if (i < 1 || i >= pts.size - 1) continue
-                val s = pts[i]
-                if (s.inTunnel || s.shortcutSide != 0) continue
-                val segLen = (pts[(i + 1) % pts.size].pos - s.pos).length().coerceIn(5.5f, 14.5f)
-                val yaw = atan2(s.forward.x, s.forward.z)
-                for (side in listOf(-1f, 1f)) {
-                    if (s.ravineSide == side.toInt()) continue
-                    val lp = s.pos + s.right * (side * (roadHalfWidth + 0.85f))
-                    if (!clearOfBranches(lp, 2.8f)) continue
-                    list.add(
-                        SceneryProp(
-                            pos = Vec3(lp.x, lp.y + 0.1f, lp.z),
-                            yaw = yaw + (if (side < 0f) PI.toFloat() * 0.5f else -PI.toFloat() * 0.5f),
-                            width = segLen * 0.96f,
-                            height = 2.15f,
-                            depth = 0.28f,
-                            colorRgb = floatArrayOf(0.05f, 0.08f, 0.14f),
-                            accentRgb = floatArrayOf(0.0f, 0.90f, 1.0f),
-                            kind = 31
-                        )
+        // Continuous football-stadium-style LED perimeter advertising ribbons along BOTH sides of the track!
+        // Uses 2-sample chord spans to remain 100% continuous while staying well inside the GPU vertex budget.
+        for (i in 0 until pts.size step 2) {
+            val s = pts[i]
+            val sMid = pts[(i + 1) % pts.size]
+            val nextS = pts[(i + 2) % pts.size]
+            if (s.inTunnel || sMid.inTunnel || s.shortcutSide != 0 || sMid.shortcutSide != 0) continue
+            if (jumpGapZones.any { i in (it.launchRampIdx - 1)..(it.endIdx + 1) || ((i + 1) % pts.size) in (it.launchRampIdx - 1)..(it.endIdx + 1) }) continue
+            val segLen = (nextS.pos - s.pos).length().coerceIn(8.0f, 38.0f)
+            val midPos = (s.pos + nextS.pos) * 0.5f
+            val fwd = (nextS.pos - s.pos).normalized()
+            val yaw = atan2(fwd.x, fwd.z)
+            for (side in listOf(-1f, 1f)) {
+                if (s.ravineSide == side.toInt() || sMid.ravineSide == side.toInt()) continue
+                val lp = midPos + sMid.right * (side * (roadHalfWidth + 1.18f))
+                if (!clearOfBranches(lp, 2.8f)) continue
+                list.add(
+                    SceneryProp(
+                        pos = Vec3(lp.x, lp.y, lp.z),
+                        yaw = yaw + (if (side < 0f) PI.toFloat() * 0.5f else -PI.toFloat() * 0.5f),
+                        width = segLen * 1.04f,
+                        height = 2.65f,
+                        depth = 0.30f,
+                        colorRgb = floatArrayOf(0.28f, 0.34f, 0.42f),
+                        accentRgb = if (side < 0f) floatArrayOf(0.0f, 0.90f, 1.0f) else floatArrayOf(1.0f, 0.78f, 0.16f),
+                        kind = 31
                     )
-                }
+                )
             }
         }
 

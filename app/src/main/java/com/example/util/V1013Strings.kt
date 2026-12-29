@@ -37,6 +37,224 @@ data class V1013Text(
 )
 
 object V1013Strings {
+    fun emailUsLabel(langCode: String): String = when (langCode.lowercase().take(2)) {
+        "fr" -> "Nous contacter"
+        "es" -> "Escríbenos"
+        "pt" -> "Fale conosco"
+        "de" -> "Kontakt per E-Mail"
+        "it" -> "Scrivici"
+        "nl" -> "Mail ons"
+        "ru" -> "Написать нам"
+        "ar" -> "راسلنا"
+        "tr" -> "Bize ulaşın"
+        "hi" -> "हमें ईमेल करें"
+        "ja" -> "メールでのお問い合わせ"
+        "ko" -> "이메일 문의"
+        "zh" -> "联系我们"
+        "id" -> "Hubungi kami"
+        "vi" -> "Liên hệ email"
+        "th" -> "ติดต่อเรา"
+        "pl" -> "Napisz do nas"
+        "sv" -> "Mejla oss"
+        "uk" -> "Написати нам"
+        else -> "Contact Us"
+    }
+
+    fun tattooHeaderLabel(langCode: String): String = when (langCode.lowercase().take(2)) {
+        "fr" -> "Tatouages & Motifs"
+        "es" -> "Tatuajes y Diseños"
+        "pt" -> "Tatuagens e Adesivos"
+        "de" -> "Tattoos & Dekore"
+        "it" -> "Tatuaggi e Grafiche"
+        "nl" -> "Tattoos & Stickers"
+        "ru" -> "Тату и узоры"
+        "ar" -> "الوشوم والرسوم"
+        "tr" -> "Dövmeler ve Motifler"
+        "hi" -> "टैटू और डिज़ाइन"
+        "ja" -> "タトゥー＆デカール"
+        "ko" -> "타투 & 데칼"
+        "zh" -> "赛车纹身涂装"
+        "id" -> "Tato & Grafis"
+        "vi" -> "Hình xăm xe"
+        "sw" -> "Tatoo na Nakshi"
+        "pl" -> "Tatuaże i wzory"
+        "sv" -> "Tatueringar & motiv"
+        "ro" -> "Tatuaje și grafică"
+        else -> "Tattoos & Decals"
+    }
+
+    data class LegalConsentText(
+        val prefix: String,
+        val privacy: String,
+        val andWord: String,
+        val terms: String,
+        val suffix: String,
+        val mustAcceptError: String
+    )
+
+    fun legalConsent(langCode: String): LegalConsentText = when (langCode.lowercase().take(2)) {
+        "fr" -> LegalConsentText(
+            prefix = "J'ai lu et j'accepte la ",
+            privacy = "Politique de confidentialité",
+            andWord = " et les ",
+            terms = "Conditions d'utilisation",
+            suffix = ".",
+            mustAcceptError = "Veuillez accepter la politique de confidentialité et les conditions d'utilisation pour continuer."
+        )
+        "es" -> LegalConsentText(
+            prefix = "He leído y acepto la ",
+            privacy = "Política de privacidad",
+            andWord = " y los ",
+            terms = "Términos de uso",
+            suffix = ".",
+            mustAcceptError = "Debes aceptar la política de privacidad y los términos de uso para continuar."
+        )
+        "pt" -> LegalConsentText(
+            prefix = "Li e aceito a ",
+            privacy = "Política de Privacidade",
+            andWord = " e os ",
+            terms = "Termos de Uso",
+            suffix = ".",
+            mustAcceptError = "Aceite a política de privacidade e os termos de uso para continuar."
+        )
+        "de" -> LegalConsentText(
+            prefix = "Ich akzeptiere die ",
+            privacy = "Datenschutzerklärung",
+            andWord = " und die ",
+            terms = "Nutzungsbedingungen",
+            suffix = ".",
+            mustAcceptError = "Bitte akzeptiere die Datenschutzerklärung und Nutzungsbedingungen, um fortzufahren."
+        )
+        "it" -> LegalConsentText(
+            prefix = "Ho letto e accetto la ",
+            privacy = "Privacy Policy",
+            andWord = " e i ",
+            terms = "Termini di utilizzo",
+            suffix = ".",
+            mustAcceptError = "Accetta la privacy policy e i termini di utilizzo per continuare."
+        )
+        "ar" -> LegalConsentText(
+            prefix = "لقد قرأت وأوافق على ",
+            privacy = "سياسة الخصوصية",
+            andWord = " و",
+            terms = "شروط الاستخدام",
+            suffix = ".",
+            mustAcceptError = "يرجى الموافقة على سياسة الخصوصية وشروط الاستخدام للمتابعة."
+        )
+        "hi" -> LegalConsentText(
+            prefix = "मैंने ",
+            privacy = "गोपनीयता नीति",
+            andWord = " और ",
+            terms = "उपयोग की शर्तों",
+            suffix = " को पढ़कर स्वीकार किया है।",
+            mustAcceptError = "जारी रखने के लिए कृपया गोपनीयता नीति और उपयोग की शर्तों को स्वीकार करें।"
+        )
+        "zh" -> LegalConsentText(
+            prefix = "我已阅读并同意",
+            privacy = "隐私政策",
+            andWord = "与",
+            terms = "使用条款",
+            suffix = "。",
+            mustAcceptError = "请先同意隐私政策和使用条款后再继续。"
+        )
+        "ja" -> LegalConsentText(
+            prefix = "",
+            privacy = "プライバシーポリシー",
+            andWord = "および",
+            terms = "利用規約",
+            suffix = "に同意します。",
+            mustAcceptError = "続行するにはプライバシーポリシーと利用規約に同意してください。"
+        )
+        "ko" -> LegalConsentText(
+            prefix = "",
+            privacy = "개인정보 처리방침",
+            andWord = " 및 ",
+            terms = "이용약관",
+            suffix = "에 동의합니다.",
+            mustAcceptError = "계속하려면 개인정보 처리방침 및 이용약관에 동의해 주세요."
+        )
+        "ru" -> LegalConsentText(
+            prefix = "Я принимаю ",
+            privacy = "Политику конфиденциальности",
+            andWord = " и ",
+            terms = "Условия использования",
+            suffix = ".",
+            mustAcceptError = "Примите политику конфиденциальности и условия использования, чтобы продолжить."
+        )
+        "tr" -> LegalConsentText(
+            prefix = "",
+            privacy = "Gizlilik Politikası",
+            andWord = " ve ",
+            terms = "Kullanım Koşullarını",
+            suffix = " kabul ediyorum.",
+            mustAcceptError = "Devam etmek için gizlilik politikasını ve kullanım koşullarını kabul edin."
+        )
+        "nl" -> LegalConsentText(
+            prefix = "Ik ga akkoord met het ",
+            privacy = "Privacybeleid",
+            andWord = " en de ",
+            terms = "Gebruiksvoorwaarden",
+            suffix = ".",
+            mustAcceptError = "Accepteer het privacybeleid en de gebruiksvoorwaarden om door te gaan."
+        )
+        "pl" -> LegalConsentText(
+            prefix = "Akceptuję ",
+            privacy = "Politykę prywatności",
+            andWord = " oraz ",
+            terms = "Regulamin",
+            suffix = ".",
+            mustAcceptError = "Zaakceptuj politykę prywatności i regulamin, aby kontynuować."
+        )
+        "sv" -> LegalConsentText(
+            prefix = "Jag godkänner ",
+            privacy = "Integritetspolicyn",
+            andWord = " och ",
+            terms = "Användarvillkoren",
+            suffix = ".",
+            mustAcceptError = "Godkänn integritetspolicyn och användarvillkoren för att fortsätta."
+        )
+        "id" -> LegalConsentText(
+            prefix = "Saya menyetujui ",
+            privacy = "Kebijakan Privasi",
+            andWord = " dan ",
+            terms = "Syarat Penggunaan",
+            suffix = ".",
+            mustAcceptError = "Harap setujui kebijakan privasi dan syarat penggunaan untuk melanjutkan."
+        )
+        "vi" -> LegalConsentText(
+            prefix = "Tôi đồng ý với ",
+            privacy = "Chính sách bảo mật",
+            andWord = " và ",
+            terms = "Điều khoản sử dụng",
+            suffix = ".",
+            mustAcceptError = "Vui lòng đồng ý chính sách bảo mật và điều khoản sử dụng để tiếp tục."
+        )
+        "sw" -> LegalConsentText(
+            prefix = "Ninakubali ",
+            privacy = "Sera ya Faragha",
+            andWord = " na ",
+            terms = "Masharti ya Matumizi",
+            suffix = ".",
+            mustAcceptError = "Tafadhali kubali sera ya faragha na masharti ya matumizi ili kuendelea."
+        )
+        "ro" -> LegalConsentText(
+            prefix = "Am citit și accept ",
+            privacy = "Politica de confidențialitate",
+            andWord = " și ",
+            terms = "Termenii de utilizare",
+            suffix = ".",
+            mustAcceptError = "Acceptă politica de confidențialitate și termenii de utilizare pentru a continua."
+        )
+        else -> LegalConsentText(
+            prefix = "I have read and agree to the ",
+            privacy = "Privacy Policy",
+            andWord = " and ",
+            terms = "Terms of Use",
+            suffix = ".",
+            mustAcceptError = "Please accept the Privacy Policy and Terms of Use to continue."
+        )
+    }
+
     fun forLang(langCode: String): V1013Text = when (langCode.lowercase().take(2)) {
         "fr" -> V1013Text(
             eliminationLabel = "ÉLIMINATION",

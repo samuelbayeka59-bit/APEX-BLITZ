@@ -1427,7 +1427,17 @@ class GameRepository(
                 .whereEqualTo("visibility", "public")
                 .snapshots()
                 .map { snap ->
-                    snap.toObjects(LeaderboardEntry::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    val realEntries = snap.toObjects(
+                        LeaderboardEntry::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                    val merged = if (INCLUDE_LEADERBOARD_BOTS) {
+                        val existingIds = realEntries.mapTo(HashSet()) { it.userId.ifBlank { it.id } }
+                        realEntries + seededLeaderboardBots.filterNot { it.userId in existingIds }
+                    } else {
+                        realEntries
+                    }
+                    merged
                         .sortedByDescending { it.fans }
                         .take(30)
                 }
@@ -1435,6 +1445,39 @@ class GameRepository(
                     logStreamError(error, OperationType.LIST, path, userId)
                     throw error
                 }
+        )
+    }
+
+    companion object {
+        /** Toggle to include realistic competitive bot entries alongside real players in the global leaderboard. */
+        const val INCLUDE_LEADERBOARD_BOTS = true
+
+        private val seededLeaderboardBots: List<LeaderboardEntry> = listOf(
+            LeaderboardEntry(id = "bot_lb_01", userId = "bot_lb_01", displayName = "Kaito_Drift", fans = 48650L, wins = 112L, level = 38L, carName = "SOLARIS X-900"),
+            LeaderboardEntry(id = "bot_lb_02", userId = "bot_lb_02", displayName = "NoraBlitz", fans = 45210L, wins = 98L, level = 35L, carName = "VORTEX F-1"),
+            LeaderboardEntry(id = "bot_lb_03", userId = "bot_lb_03", displayName = "Matteo_RS", fans = 41980L, wins = 89L, level = 33L, carName = "ECLIPSE GT-S"),
+            LeaderboardEntry(id = "bot_lb_04", userId = "bot_lb_04", displayName = "ZaraVelocity", fans = 39420L, wins = 84L, level = 31L, carName = "VALKYRIE PRO"),
+            LeaderboardEntry(id = "bot_lb_05", userId = "bot_lb_05", displayName = "Lucas_Turbo237", fans = 36800L, wins = 76L, level = 29L, carName = "TEMPEST R8"),
+            LeaderboardEntry(id = "bot_lb_06", userId = "bot_lb_06", displayName = "Hana_Sakura", fans = 34150L, wins = 71L, level = 27L, carName = "SHOGUN GTR"),
+            LeaderboardEntry(id = "bot_lb_07", userId = "bot_lb_07", displayName = "DiegoFury", fans = 31790L, wins = 65L, level = 26L, carName = "DIABLO V12"),
+            LeaderboardEntry(id = "bot_lb_08", userId = "bot_lb_08", displayName = "AmiraNitro", fans = 29540L, wins = 61L, level = 24L, carName = "MIRAGE RS"),
+            LeaderboardEntry(id = "bot_lb_09", userId = "bot_lb_09", displayName = "SvenApex", fans = 27110L, wins = 56L, level = 23L, carName = "KRAKEN GT"),
+            LeaderboardEntry(id = "bot_lb_10", userId = "bot_lb_10", displayName = "Tomi_Boost", fans = 24980L, wins = 51L, level = 21L, carName = "VIPER GTS"),
+            LeaderboardEntry(id = "bot_lb_11", userId = "bot_lb_11", displayName = "Clara_Shift", fans = 22840L, wins = 47L, level = 20L, carName = "STRATOS R"),
+            LeaderboardEntry(id = "bot_lb_12", userId = "bot_lb_12", displayName = "Rayan_92", fans = 20650L, wins = 42L, level = 19L, carName = "COBRA EVO"),
+            LeaderboardEntry(id = "bot_lb_13", userId = "bot_lb_13", displayName = "ElenaTrack", fans = 18920L, wins = 38L, level = 18L, carName = "APEX GT-R"),
+            LeaderboardEntry(id = "bot_lb_14", userId = "bot_lb_14", displayName = "Omar_Speed", fans = 16780L, wins = 34L, level = 16L, carName = "FURY V8"),
+            LeaderboardEntry(id = "bot_lb_15", userId = "bot_lb_15", displayName = "Mina_K", fans = 14950L, wins = 30L, level = 15L, carName = "PHANTOM S"),
+            LeaderboardEntry(id = "bot_lb_16", userId = "bot_lb_16", displayName = "Axel_Storm", fans = 13120L, wins = 26L, level = 14L, carName = "NOVA GT"),
+            LeaderboardEntry(id = "bot_lb_17", userId = "bot_lb_17", displayName = "Yuki_99", fans = 11440L, wins = 23L, level = 13L, carName = "DRIFT KING"),
+            LeaderboardEntry(id = "bot_lb_18", userId = "bot_lb_18", displayName = "Bruno_CR", fans = 9820L, wins = 19L, level = 12L, carName = "BRAWLER R"),
+            LeaderboardEntry(id = "bot_lb_19", userId = "bot_lb_19", displayName = "Sofia_V", fans = 8240L, wins = 16L, level = 11L, carName = "SPARK RS"),
+            LeaderboardEntry(id = "bot_lb_20", userId = "bot_lb_20", displayName = "Jules_Apex", fans = 6790L, wins = 13L, level = 10L, carName = "APEX GT-R"),
+            LeaderboardEntry(id = "bot_lb_21", userId = "bot_lb_21", displayName = "Kevin_Drifter", fans = 5420L, wins = 10L, level = 8L, carName = "RALLY 4X"),
+            LeaderboardEntry(id = "bot_lb_22", userId = "bot_lb_22", displayName = "Lina_Pulse", fans = 4150L, wins = 8L, level = 7L, carName = "PULSE GT"),
+            LeaderboardEntry(id = "bot_lb_23", userId = "bot_lb_23", displayName = "Noah_Blitz", fans = 3090L, wins = 6L, level = 6L, carName = "STREET S1"),
+            LeaderboardEntry(id = "bot_lb_24", userId = "bot_lb_24", displayName = "Ines_Fast", fans = 2140L, wins = 4L, level = 4L, carName = "CIVIC R"),
+            LeaderboardEntry(id = "bot_lb_25", userId = "bot_lb_25", displayName = "Tariq_Road", fans = 1280L, wins = 2L, level = 3L, carName = "COMET GT")
         )
     }
 

@@ -66,21 +66,21 @@ object GameCatalog {
     )
 
     val tracks: List<TrackDef> = listOf(
-        TrackDef(TrackId.NEON_BAY, difficulty = 1, defaultLaps = 2, trackLengthM = 11200, ambientTheme = 0),
-        TrackDef(TrackId.CANYON_RUN, difficulty = 2, defaultLaps = 2, trackLengthM = 11800, ambientTheme = 1),
-        TrackDef(TrackId.REDLINE_GORGE, difficulty = 3, defaultLaps = 3, trackLengthM = 14200, ambientTheme = 3),
-        TrackDef(TrackId.SOLAR_DESERT, difficulty = 2, defaultLaps = 2, trackLengthM = 12400, ambientTheme = 6),
-        TrackDef(TrackId.METRO_TUNNEL, difficulty = 2, defaultLaps = 2, trackLengthM = 11600, ambientTheme = 4),
-        TrackDef(TrackId.SKY_BRIDGE, difficulty = 2, defaultLaps = 2, trackLengthM = 13200, ambientTheme = 5),
-        TrackDef(TrackId.MIDNIGHT_DOCKS, difficulty = 3, defaultLaps = 2, trackLengthM = 12600, ambientTheme = 2),
-        TrackDef(TrackId.STORM_COAST, difficulty = 3, defaultLaps = 2, trackLengthM = 13600, ambientTheme = 7),
-        TrackDef(TrackId.SAKURA_PASS, difficulty = 3, defaultLaps = 2, trackLengthM = 12800, ambientTheme = 8),
-        TrackDef(TrackId.EMERALD_JUNGLE, difficulty = 4, defaultLaps = 2, trackLengthM = 13800, ambientTheme = 9),
-        TrackDef(TrackId.HIGHWAY_SIERRA, difficulty = 2, defaultLaps = 2, trackLengthM = 12600, ambientTheme = 1),
-        TrackDef(TrackId.ALPINE_SNOW, difficulty = 3, defaultLaps = 2, trackLengthM = 13000, ambientTheme = 3),
-        TrackDef(TrackId.REDWOOD_FOREST, difficulty = 3, defaultLaps = 2, trackLengthM = 12900, ambientTheme = 9),
-        TrackDef(TrackId.CONTAINER_PORT, difficulty = 3, defaultLaps = 2, trackLengthM = 12200, ambientTheme = 2),
-        TrackDef(TrackId.SUNSET_SUBURBS, difficulty = 2, defaultLaps = 2, trackLengthM = 12000, ambientTheme = 0)
+        TrackDef(TrackId.NEON_BAY, difficulty = 1, defaultLaps = 2, trackLengthM = 5800, ambientTheme = 0),
+        TrackDef(TrackId.CANYON_RUN, difficulty = 2, defaultLaps = 2, trackLengthM = 6200, ambientTheme = 1),
+        TrackDef(TrackId.REDLINE_GORGE, difficulty = 3, defaultLaps = 2, trackLengthM = 6700, ambientTheme = 3),
+        TrackDef(TrackId.SOLAR_DESERT, difficulty = 2, defaultLaps = 2, trackLengthM = 6400, ambientTheme = 6),
+        TrackDef(TrackId.METRO_TUNNEL, difficulty = 2, defaultLaps = 2, trackLengthM = 6100, ambientTheme = 4),
+        TrackDef(TrackId.SKY_BRIDGE, difficulty = 2, defaultLaps = 2, trackLengthM = 6800, ambientTheme = 5),
+        TrackDef(TrackId.MIDNIGHT_DOCKS, difficulty = 3, defaultLaps = 2, trackLengthM = 6300, ambientTheme = 2),
+        TrackDef(TrackId.STORM_COAST, difficulty = 3, defaultLaps = 2, trackLengthM = 6600, ambientTheme = 7),
+        TrackDef(TrackId.SAKURA_PASS, difficulty = 3, defaultLaps = 2, trackLengthM = 6500, ambientTheme = 8),
+        TrackDef(TrackId.EMERALD_JUNGLE, difficulty = 4, defaultLaps = 2, trackLengthM = 6700, ambientTheme = 9),
+        TrackDef(TrackId.HIGHWAY_SIERRA, difficulty = 2, defaultLaps = 2, trackLengthM = 6400, ambientTheme = 1),
+        TrackDef(TrackId.ALPINE_SNOW, difficulty = 3, defaultLaps = 2, trackLengthM = 6500, ambientTheme = 3),
+        TrackDef(TrackId.REDWOOD_FOREST, difficulty = 3, defaultLaps = 2, trackLengthM = 6200, ambientTheme = 9),
+        TrackDef(TrackId.CONTAINER_PORT, difficulty = 3, defaultLaps = 2, trackLengthM = 6000, ambientTheme = 2),
+        TrackDef(TrackId.SUNSET_SUBURBS, difficulty = 2, defaultLaps = 2, trackLengthM = 5900, ambientTheme = 0)
     )
 
     val careerTierNames: List<String> = listOf(
@@ -293,18 +293,18 @@ object GameCatalog {
         "#FF1E8A", "#00E5FF", "#9C4DFF", "#00E676", "#FF9E00", "#FF3358"
     )
 
-    /** 50 free racing textures / liveries available in the Garage for every car. */
+    /** 50 free artistic racing tattoos / vinyl decals available in the Garage for every car. */
     val liveryNames: List<String> = listOf(
-        "Pure", "Bande", "Double", "Apex", "Flèche",
-        "Vague", "Damier", "Diagonale", "Foudre", "Carbone",
-        "Vipera", "Soleil", "Éclipse", "Comète", "Flamme",
-        "Glacier", "Tigre", "Panthère", "Nébuleuse", "Circuit",
-        "Drift Pro", "Rallye", "Turbo X", "Saphir", "Rubis",
-        "Émeraude", "Titane", "Or Pur", "Chrome", "Furtif",
-        "Néon", "Plasma", "Pulse", "Cyber", "Nitro",
-        "Horizon", "Ventus", "Atlas", "Titan", "Nova",
-        "Vortex", "Tempête", "Aurore", "Canyon", "Dunes",
-        "Sakura", "Jungle", "Arctique", "Urbain", "Légende"
+        "Pure", "Dragon Feu", "Flamme Tribale", "Requin Tigre", "Kanji 07",
+        "Crâne Cyber", "Foudre GT", "Carpe Koï", "Vague Sakura", "Crocs Vipère",
+        "Ailes Phénix", "Damier Drift", "Griffe Loup", "Apex #01", "Blitz #99",
+        "Scorpion Or", "Katana", "Cobra Noir", "Tigre Blanc", "Dragon Néon",
+        "Éclair Cyan", "Panthère", "Faucon", "Kraken", "Tornade",
+        "Comète", "Flamme Bleue", "Samouraï", "Valkyrie", "Cerbère",
+        "Dragon Or", "Flamme Néon", "Requin Cyber", "Kanji Ryu", "Crâne Feu",
+        "Foudre Violet", "Koï Doré", "Sakura Nuit", "Vipère Toxique", "Phénix Azur",
+        "Damier Pro", "Griffe Sang", "Apex #77", "Blitz #24", "Scorpion Néon",
+        "Lame Ombre", "Cobra Or", "Tigre Feu", "Ailes Cyber", "Légende X"
     )
 
     fun carById(id: String): CarSpec = cars.firstOrNull { it.id == id } ?: cars.first()

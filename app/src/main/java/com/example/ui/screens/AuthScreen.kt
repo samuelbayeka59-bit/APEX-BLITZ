@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,8 +57,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
@@ -98,6 +106,8 @@ fun AuthScreen(
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
     var feedbackIsWarning by remember { mutableStateOf(false) }
     var showLangPicker by remember { mutableStateOf(false) }
+    var acceptedLegalTerms by remember { mutableStateOf(false) }
+    var highlightLegalError by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         menuAudio.startMenuMusic()
@@ -356,7 +366,100 @@ fun AuthScreen(
                     }
                 }
 
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(10.dp))
+
+                // Mandatory legal consent checkbox with clickable Privacy Policy & Terms links (all 20 languages)
+                val legalText = remember(s.langCode) {
+                    com.example.util.V1013Strings.legalConsent(s.langCode)
+                }
+                val linkBlue = Color(0xFF60A5FA)
+                val legalAnnotated = remember(legalText) {
+                    buildAnnotatedString {
+                        append(legalText.prefix)
+                        withLink(
+                            LinkAnnotation.Url(
+                                url = "https://apex-blitz.samuelbayeka59.workers.dev/privacy.html",
+                                styles = TextLinkStyles(
+                                    style = SpanStyle(
+                                        color = linkBlue,
+                                        textDecoration = TextDecoration.Underline,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                )
+                            )
+                        ) {
+                            append(legalText.privacy)
+                        }
+                        append(legalText.andWord)
+                        withLink(
+                            LinkAnnotation.Url(
+                                url = "https://apex-blitz.samuelbayeka59.workers.dev/terms.html",
+                                styles = TextLinkStyles(
+                                    style = SpanStyle(
+                                        color = linkBlue,
+                                        textDecoration = TextDecoration.Underline,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                )
+                            )
+                        ) {
+                            append(legalText.terms)
+                        }
+                        append(legalText.suffix)
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (highlightLegalError && !acceptedLegalTerms) DangerCrimson.copy(alpha = 0.14f)
+                            else CarbonElevated.copy(alpha = 0.55f)
+                        )
+                        .border(
+                            width = if (highlightLegalError && !acceptedLegalTerms) 1.5.dp else 1.dp,
+                            color = when {
+                                highlightLegalError && !acceptedLegalTerms -> NitroAmber
+                                acceptedLegalTerms -> NeonCyan.copy(alpha = 0.55f)
+                                else -> CarbonBorder
+                            },
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = acceptedLegalTerms,
+                        onCheckedChange = { checked ->
+                            menuAudio.playUiClick()
+                            acceptedLegalTerms = checked
+                            if (checked) {
+                                highlightLegalError = false
+                                if (feedbackMessage == legalText.mustAcceptError) {
+                                    feedbackMessage = null
+                                }
+                            }
+                        },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = NeonCyan,
+                            uncheckedColor = if (highlightLegalError) NitroAmber else TextSecondary,
+                            checkmarkColor = ObsidianBg
+                        ),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("legal_consent_checkbox")
+                    )
+                    Text(
+                        text = legalAnnotated,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextPrimary,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp, top = 4.dp, bottom = 4.dp)
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
 
                 // Primary Gold CTA Button
                 val isCreate = activeTab == 0
@@ -365,10 +468,22 @@ fun AuthScreen(
                         .fillMaxWidth()
                         .height(52.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(if (isLoading) CarbonElevated else NitroAmber)
+                        .background(
+                            when {
+                                isLoading -> CarbonElevated
+                                !acceptedLegalTerms -> NitroAmber.copy(alpha = 0.45f)
+                                else -> NitroAmber
+                            }
+                        )
                         .clickable(enabled = !isLoading) {
                             menuAudio.playUiClick()
                             feedbackMessage = null
+                            if (!acceptedLegalTerms) {
+                                highlightLegalError = true
+                                feedbackIsWarning = true
+                                feedbackMessage = legalText.mustAcceptError
+                                return@clickable
+                            }
                             if (isCreate && pseudo.trim().isEmpty()) {
                                 feedbackIsWarning = true
                                 feedbackMessage = com.example.util.ExtraUiStrings.authErrEnterName(s.langCode)

@@ -832,7 +832,7 @@ fun RaceScreen(
                                     color = NeonCyan
                                 )
                                 Text(
-                                    text = "/${hud.totalRacers}",
+                                    text = "/${if (hud.isElimination) hud.activeRacersCount else hud.totalRacers}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = TextSecondary,
                                     modifier = Modifier.padding(bottom = 2.dp)
@@ -1418,7 +1418,7 @@ fun RaceScreen(
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            HeaderStatPill("POS", "P${hud.position}/${hud.totalRacers}", NitroAmber)
+                            HeaderStatPill("POS", "P${hud.position}/${if (hud.isElimination) hud.activeRacersCount else hud.totalRacers}", NitroAmber)
                             HeaderStatPill(s.careerLapsShort, "${hud.lap}/${hud.totalLaps}", NeonCyan)
                             HeaderStatPill(s.raceTime.uppercase(), formatRaceTime(hud.elapsedMs), NeonEmerald)
                         }
@@ -1778,27 +1778,33 @@ fun RaceScreen(
                             }
                         }
 
-                        // Progressive Standings Reveal + 5s Continue Lock for Online Races
+                        // Real-time Standings Arrivals + 5s Continue Lock for Online Races (no fake auto-fill!)
                         val isOnlineRace = config.onlineRoomId != null
                         val vtxFin = remember(s.langCode) { V1013Strings.forLang(s.langCode) }
                         var finishElapsedSec by remember(config.raceSessionId) { mutableStateOf(0f) }
+                        var liveStandings by remember(config.raceSessionId) { mutableStateOf(out.standings) }
                         LaunchedEffect(config.raceSessionId, isOnlineRace) {
                             if (!isOnlineRace) return@LaunchedEffect
                             val startMs = System.currentTimeMillis()
-                            while (finishElapsedSec < 14f) {
+                            while (true) {
                                 finishElapsedSec = ((System.currentTimeMillis() - startMs) / 1000f).coerceAtLeast(0f)
+                                liveStandings = engine.liveStandings()
+                                if (liveStandings.isNotEmpty() && liveStandings.all { it.finished || it.isPlayer } && finishElapsedSec >= 6f) {
+                                    break
+                                }
                                 delay(250L)
                             }
                         }
-                        val shownStandings = remember(out.standings, isOnlineRace, finishElapsedSec) {
-                            RaceFinishRules.visibleStandings(out.standings, isOnlineRace, finishElapsedSec)
+                        val sourceStandings = if (isOnlineRace) liveStandings else out.standings
+                        val shownStandings = remember(sourceStandings, isOnlineRace, finishElapsedSec) {
+                            RaceFinishRules.visibleStandings(sourceStandings, isOnlineRace, finishElapsedSec)
                         }
-                        val waitingForOthers = isOnlineRace && shownStandings.size < out.standings.size
+                        val waitingForOthers = isOnlineRace && shownStandings.size < sourceStandings.size
                         val continueRemSec = RaceFinishRules.continueSecondsRemaining(isOnlineRace, finishElapsedSec)
                         val continueEnabled = RaceFinishRules.isContinueEnabled(isOnlineRace, finishElapsedSec)
 
                         // Full Scrollable Standings Table
-                        if (out.standings.isNotEmpty()) {
+                        if (sourceStandings.isNotEmpty()) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1855,8 +1861,11 @@ fun RaceScreen(
                                                 modifier = Modifier.weight(0.95f)
                                             )
                                             Text(
-                                                text = if (row.position == 1) formatRaceTime(row.timeMs)
-                                                else "+${formatGapMs(row.gapMs)}",
+                                                text = when {
+                                                    !row.finished && row.timeMs <= 0L -> "..."
+                                                    row.position == 1 -> formatRaceTime(row.timeMs)
+                                                    else -> "+${formatGapMs(row.gapMs)}"
+                                                },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = if (row.position == 1) NitroAmber else TextSecondary,
                                                 textAlign = TextAlign.End,
@@ -1867,7 +1876,7 @@ fun RaceScreen(
                                     if (waitingForOthers) {
                                         item(key = "waiting_racers_footer") {
                                             Text(
-                                                text = "${vtxFin.waitingRacers} (${shownStandings.size}/${out.standings.size})",
+                                                text = "${vtxFin.waitingRacers} (${shownStandings.size}/${sourceStandings.size})",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = NitroAmber,
                                                 modifier = Modifier

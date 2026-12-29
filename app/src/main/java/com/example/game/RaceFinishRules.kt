@@ -28,31 +28,15 @@ object RaceFinishRules {
     /**
      * Computes the currently visible standings rows for the finish screen.
      * In offline races every row is visible immediately.
-     * In online races, racers positioned at or ahead of the player (plus the player)
-     * appear immediately; racers behind arrive progressively based on their gap
-     * scaled cleanly across a ~1–12 second window so the board feels alive.
+     * In online races, racers appear strictly as they actually cross the finish line
+     * (row.finished == true or row.isPlayer) — zero fake auto-fill timers.
      */
     fun visibleStandings(
         allStandings: List<RaceStandingEntry>,
         isOnlineRace: Boolean,
-        finishElapsedSec: Float
+        @Suppress("UNUSED_PARAMETER") finishElapsedSec: Float
     ): List<RaceStandingEntry> {
         if (!isOnlineRace || allStandings.isEmpty()) return allStandings
-        val playerRow = allStandings.firstOrNull { it.isPlayer }
-        val playerPos = playerRow?.position ?: 1
-        val playerTimeMs = playerRow?.timeMs ?: 0L
-        return allStandings.filterIndexed { idx, row ->
-            if (row.isPlayer || row.position <= playerPos) {
-                true
-            } else {
-                val rawDelaySec = if (row.timeMs > playerTimeMs && playerTimeMs > 0L) {
-                    ((row.timeMs - playerTimeMs) / 1000f).coerceIn(0.6f, 12.5f)
-                } else {
-                    (row.position - playerPos) * 1.15f + (idx % 2) * 0.35f
-                }
-                val revealDelaySec = rawDelaySec.coerceIn(0.55f, 12.5f)
-                finishElapsedSec >= revealDelaySec
-            }
-        }
+        return allStandings.filter { row -> row.isPlayer || row.finished }
     }
 }

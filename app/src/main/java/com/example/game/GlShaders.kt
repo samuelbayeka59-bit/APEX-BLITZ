@@ -378,15 +378,20 @@ object GlShaders {
         uniform float uGlow;
         uniform float uTime;
         uniform float uAnimMode;
+        uniform float uScrollOffset;
         varying vec2 vUV;
         void main() {
-            vec4 tex = texture2D(uTexture, vUV);
+            vec2 uv = vUV;
+            if (uAnimMode > 1.5) {
+                uv.x = fract(vUV.x * 0.42 + uScrollOffset - uTime * 0.16);
+            }
+            vec4 tex = texture2D(uTexture, uv);
             if (tex.a < 0.05) discard;
             vec3 rgb = tex.rgb * uGlow;
             if (uAnimMode > 0.5) {
-                float sweep = smoothstep(0.0, 0.14, abs(fract(vUV.x * 0.85 - uTime * 0.28) - 0.5));
-                float shimmer = (1.0 - sweep) * 0.22;
-                float scan = 0.94 + 0.06 * sin(vUV.y * 90.0 - uTime * 8.0);
+                float sweep = smoothstep(0.0, 0.14, abs(fract(uv.x * 0.85 - uTime * 0.28) - 0.5));
+                float shimmer = (1.0 - sweep) * (uAnimMode > 1.5 ? 0.30 : 0.22);
+                float scan = 0.94 + 0.06 * sin(uv.y * 90.0 - uTime * 8.0);
                 rgb = (rgb + vec3(shimmer * 0.45, shimmer * 0.82, shimmer)) * scan;
             }
             gl_FragColor = vec4(rgb, tex.a * uAlpha);

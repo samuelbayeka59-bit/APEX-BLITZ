@@ -623,6 +623,15 @@ fun GarageScreen(
                         }
                     }
                     val vtx = remember(s.langCode) { V1013Strings.forLang(s.langCode) }
+                    val tattooHeader = remember(s.langCode) { V1013Strings.tattooHeaderLabel(s.langCode) }
+                    val tattooAccentPalette = remember {
+                        listOf(
+                            Color(0xFFFF4D6D), Color(0xFFFF9E00), Color(0xFF00E5FF), Color(0xFFE040FB),
+                            Color(0xFF00E676), Color(0xFFFFD600), Color(0xFFFF5252), Color(0xFF40C4FF),
+                            Color(0xFFFF6E40), Color(0xFF69F0AE), Color(0xFFEA80FC), Color(0xFFFFFF00),
+                            Color(0xFF18FFFF), Color(0xFFFF80AB), Color(0xFFB388FF)
+                        )
+                    }
                     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -630,7 +639,7 @@ fun GarageScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "${vtx.texturesTab.uppercase()} (${draftLivery + 1}/${GameCatalog.liveryNames.size})",
+                                "${tattooHeader.uppercase()} (${draftLivery + 1}/${GameCatalog.liveryNames.size})",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextSecondary
                             )
@@ -646,17 +655,26 @@ fun GarageScreen(
                         ) {
                             itemsIndexed(GameCatalog.liveryNames) { idx, name ->
                                 val selected = draftLivery == idx
-                                Box(
+                                val accentDot = tattooAccentPalette[idx % tattooAccentPalette.size]
+                                Row(
                                     modifier = Modifier
                                         .height(48.dp)
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(if (selected) PlasmaMagenta.copy(alpha = 0.34f) else Color(0xFF172D40))
-                                        .border(if (selected) 1.5.dp else 1.dp, if (selected) PlasmaMagenta else CarbonBorder, RoundedCornerShape(8.dp))
+                                        .border(if (selected) 1.5.dp else 1.dp, if (selected) accentDot else CarbonBorder, RoundedCornerShape(8.dp))
                                         .clickable { draftLivery = idx }
                                         .padding(horizontal = 12.dp)
                                         .testTag("livery_$idx"),
-                                    contentAlignment = Alignment.Center
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                                 ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(androidx.compose.foundation.shape.CircleShape)
+                                            .background(accentDot)
+                                            .border(1.dp, Color.White.copy(alpha = 0.7f), androidx.compose.foundation.shape.CircleShape)
+                                    )
                                     Text(
                                         text = "${idx + 1}. $name",
                                         style = MaterialTheme.typography.labelSmall.copy(

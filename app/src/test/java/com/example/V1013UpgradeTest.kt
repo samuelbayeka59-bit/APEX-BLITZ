@@ -127,26 +127,26 @@ class V1013UpgradeTest {
     }
 
     @Test
-    fun onlineFinishRulesLockContinueFiveSecondsAndRevealProgressively() {
+    fun onlineFinishRulesLockContinueFiveSecondsAndRevealOnlyActualFinishers() {
         assertFalse(RaceFinishRules.isContinueEnabled(isOnlineRace = true, finishElapsedSec = 0f))
         assertEquals(5, RaceFinishRules.continueSecondsRemaining(isOnlineRace = true, finishElapsedSec = 0f))
         assertFalse(RaceFinishRules.isContinueEnabled(isOnlineRace = true, finishElapsedSec = 4.9f))
         assertTrue(RaceFinishRules.isContinueEnabled(isOnlineRace = true, finishElapsedSec = 5.0f))
         assertTrue(RaceFinishRules.isContinueEnabled(isOnlineRace = false, finishElapsedSec = 0f))
 
-        val rows = listOf(
-            RaceStandingEntry(position = 1, name = "Player", carName = "Valkyrie", timeMs = 60_000L, gapMs = 0L, isPlayer = true),
-            RaceStandingEntry(position = 2, name = "BotA", carName = "Zenith", timeMs = 62_500L, gapMs = 2_500L, isPlayer = false),
-            RaceStandingEntry(position = 3, name = "BotB", carName = "Mirage", timeMs = 66_000L, gapMs = 6_000L, isPlayer = false)
+        val rowsPartial = listOf(
+            RaceStandingEntry(position = 1, name = "Player", carName = "Valkyrie", timeMs = 60_000L, gapMs = 0L, isPlayer = true, finished = true),
+            RaceStandingEntry(position = 2, name = "BotA", carName = "Zenith", timeMs = 62_500L, gapMs = 2_500L, isPlayer = false, finished = true),
+            RaceStandingEntry(position = 3, name = "BotB", carName = "Mirage", timeMs = 0L, gapMs = 0L, isPlayer = false, finished = false)
         )
-        val atStart = RaceFinishRules.visibleStandings(rows, isOnlineRace = true, finishElapsedSec = 0.0f)
-        val atMid = RaceFinishRules.visibleStandings(rows, isOnlineRace = true, finishElapsedSec = 3.0f)
-        val atEnd = RaceFinishRules.visibleStandings(rows, isOnlineRace = true, finishElapsedSec = 10.0f)
+        // Even after 12 seconds, an unfinished racer must NOT be auto-filled!
+        val shownOnline = RaceFinishRules.visibleStandings(rowsPartial, isOnlineRace = true, finishElapsedSec = 12.0f)
+        assertEquals(2, shownOnline.size)
+        assertTrue(shownOnline.none { it.name == "BotB" })
 
-        assertEquals(1, atStart.size)
-        assertEquals(2, atMid.size)
-        assertEquals(3, atEnd.size)
-        assertEquals(3, RaceFinishRules.visibleStandings(rows, isOnlineRace = false, finishElapsedSec = 0f).size)
+        val rowsAllDone = rowsPartial.map { if (it.name == "BotB") it.copy(timeMs = 68_000L, gapMs = 8_000L, finished = true) else it }
+        assertEquals(3, RaceFinishRules.visibleStandings(rowsAllDone, isOnlineRace = true, finishElapsedSec = 12.0f).size)
+        assertEquals(3, RaceFinishRules.visibleStandings(rowsPartial, isOnlineRace = false, finishElapsedSec = 0f).size)
     }
 
     @Test
@@ -310,13 +310,17 @@ class V1013UpgradeTest {
 
     @Test
     fun aiLateRaceSpeedCapNeverExceedsFairLimit() {
-        for (skill in listOf(0.84f, 0.92f, 0.99f, 1.25f)) {
+        for (skill in listOf(0.78f, 0.84f, 0.92f, 0.99f, 1.25f)) {
             for (gap in listOf(-150f, -50f, 0f, 80f, 200f)) {
                 val mult = RaceEngine.computeAiSpeedMultiplier(skill, gap)
                 assertTrue("AI multiplier $mult exceeded 1.00f cap (skill=$skill, gap=$gap)", mult <= 1.00f)
-                assertTrue("AI multiplier $mult dropped below floor", mult >= 0.76f)
+                assertTrue("AI multiplier $mult must stay >= 0.74f (skill=$skill, gap=$gap)", mult >= 0.74f)
             }
         }
+        // Leading AI must keep full pace instead of slowing down for a cruising player
+        assertEquals(0.96f, RaceEngine.computeAiSpeedMultiplier(0.96f, -150f), 0.001f)
+        // Beginner online skill tier must remain noticeably slower than pro tier
+        assertEquals(0.78f, RaceEngine.computeAiSpeedMultiplier(0.78f, 0f), 0.001f)
     }
 
     @Test
@@ -397,6 +401,90 @@ class V1013UpgradeTest {
             "SAKURA_PASS must be markedly windier than SUNSET_SUBURBS (${avgAbsCurvature(sakura)} vs ${avgAbsCurvature(suburbs)})",
             avgAbsCurvature(sakura) > avgAbsCurvature(suburbs) * 1.15
         )
+    }
+
+    @Test
+    fun elevatedStadiumBoardsSeparateContactButtonsAndSolarDesertTunnelClean() {
+        assertEquals("Contacts & Support", V1013Strings.forLang("fr").contactUs)
+        assertEquals("Nous contacter", V1013Strings.emailUsLabel("fr"))
+        assertEquals("Contact & Support", V1013Strings.forLang("en").contactUs)
+        assertEquals("Contact Us", V1013Strings.emailUsLabel("en"))
+
+        val solar = TrackGeometry(TrackId.SOLAR_DESERT)
+        val mirage = solar.branches.first { it.name == "LIGNE MIRAGE" }
+        val mainTunnel = solar.tunnelZones.first()
+        assertTrue(
+            "SOLAR_DESERT LIGNE MIRAGE exitIdx (${mirage.exitIdx}) must finish before Main Tunnel startIdx (${mainTunnel.startIdx})",
+            mirage.exitIdx < mainTunnel.startIdx
+        )
+
+        for (id in TrackId.entries) {
+            val t = TrackGeometry(id)
+            val boards = t.scenery.filter { it.kind == 31 }
+            assertTrue("$id must have stadium boards", boards.isNotEmpty())
+            assertTrue("$id stadium boards must be tall & readable above guardrails", boards.all { it.height >= 2.5f })
+        }
+    }
+
+    @Test
+    fun v1024TrackLengthsEliminationPodsLegalConsentAndUnownedPowerPassThrough() {
+        // 1) All 20 languages have legal consent & tattoo header labels
+        assertEquals(20, AppLocale.supportedLanguages.size)
+        AppLocale.supportedLanguages.forEach { lang ->
+            val lc = V1013Strings.legalConsent(lang.code)
+            assertTrue("Missing privacy link text for ${lang.code}", lc.privacy.isNotBlank())
+            assertTrue("Missing terms link text for ${lang.code}", lc.terms.isNotBlank())
+            assertTrue("Missing error text for ${lang.code}", lc.mustAcceptError.isNotBlank())
+            assertTrue("Missing tattoo header for ${lang.code}", V1013Strings.tattooHeaderLabel(lang.code).isNotBlank())
+        }
+
+        // 2) Shortened routes (max 3 min/lap at 200 km/h == 10,000 m) & dense elimination pods
+        for (id in TrackId.entries) {
+            val t = TrackGeometry(id)
+            assertTrue("$id lap length ${t.totalLength}m must stay under 10,000m (3 min @ 200 km/h)", t.totalLength <= 10_000f)
+            assertTrue(
+                "$id elimination spawns (${t.eliminationPowerUpSpawns.size}) must exceed standard (${t.powerUpSpawns.size})",
+                t.eliminationPowerUpSpawns.size > t.powerUpSpawns.size
+            )
+        }
+
+        // 3) Global leaderboard bots flag enabled
+        assertTrue(com.example.data.GameRepository.INCLUDE_LEADERBOARD_BOTS)
+
+        // 4) Rearview mirror aspect ratio keeps image natural (not ultra-wide stretched)
+        assertTrue(com.example.game.Race3DRenderer.MIRROR_HEIGHT_RATIO >= 0.35f)
+
+        // 5) Player drives straight through unowned power-up pods (no swap, no cooldown)
+        val track = TrackGeometry(TrackId.NEON_BAY)
+        val carSpec = GameCatalog.cars.first()
+        val unownedSpawn = track.powerUpSpawns.first { it.type !in PowerUpType.basePowers }
+        val engine = RaceEngine(
+            config = RaceConfig(
+                trackId = TrackId.NEON_BAY,
+                laps = 2,
+                carSpec = carSpec,
+                ownedCar = OwnedCar(carModelId = carSpec.id),
+                playerName = "Tester",
+                totalRacersCount = 2,
+                unlockedPowerUps = PowerUpType.basePowers.toSet()
+            ),
+            track = track,
+            audio = AudioEngine(),
+            playerUid = "test_uid"
+        )
+        engine.raceStarted = true
+        engine.countdownTimer = -1f
+        val spSample = track.sampleAtDistance(unownedSpawn.s)
+        val spPos = track.worldPos(unownedSpawn.s, unownedSpawn.lane, 0f)
+        engine.player.worldX = spPos.x
+        engine.player.worldZ = spPos.z
+        engine.player.lastTrackS = spSample.s
+        engine.player.totalDistance = spSample.s
+        engine.player.lateral = unownedSpawn.lane
+        engine.player.speedMs = 20f
+        engine.step(0.016f)
+        assertTrue("Unowned power-up must NOT be picked up or swapped", engine.slots.isEmpty())
+        assertFalse("Unowned power-up pod must NOT go on cooldown", engine.spawnCooldowns.containsKey(unownedSpawn.id))
     }
 }
 

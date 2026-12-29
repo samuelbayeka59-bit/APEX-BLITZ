@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MailOutline
+import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.Notifications
@@ -939,7 +940,8 @@ private fun SettingsFullScreenOverlay(
                     SettingsActionRow(vtx.privacyPolicy, Icons.Filled.Policy, NeonEmerald, "settings_privacy_btn") { openSitePage("privacy.html") }
                     SettingsActionRow(vtx.termsOfUse, Icons.Filled.Description, NeonCyan, "settings_terms_btn") { openSitePage("terms.html") }
                     SettingsActionRow(vtx.dataDeletion, Icons.Filled.DeleteOutline, NitroAmber, "settings_data_deletion_btn") { openSitePage("data-deletion.html") }
-                    SettingsActionRow(vtx.contactUs, Icons.Filled.MailOutline, PlasmaMagenta, "settings_contact_btn") { openContactEmail() }
+                    SettingsActionRow(vtx.contactUs, Icons.Filled.SupportAgent, PlasmaMagenta, "settings_contact_support_btn") { openSitePage("contact.html") }
+                    SettingsActionRow(V1013Strings.emailUsLabel(selectedCode), Icons.Filled.MailOutline, NitroAmber, "settings_contact_btn") { openContactEmail() }
                     SettingsActionRow(vtx.officialWebsite, Icons.Filled.Public, NeonCyan, "settings_website_btn") { openSitePage("index.html") }
                     if (legalNotice != null) {
                         Box(

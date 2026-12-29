@@ -48,9 +48,9 @@ class Race3DRenderer(
 
     companion object {
         const val MIRROR_TOP_FRAC = 0.025f
-        const val MIRROR_WIDTH_FRAC = 0.28f
-        const val MIRROR_HEIGHT_RATIO = 0.27f
-        const val MIRROR_MAX_HEIGHT_FRAC = 0.145f
+        const val MIRROR_WIDTH_FRAC = 0.26f
+        const val MIRROR_HEIGHT_RATIO = 0.38f
+        const val MIRROR_MAX_HEIGHT_FRAC = 0.175f
     }
 
     @Volatile var turntableYawDeg: Float = 32f
@@ -79,7 +79,7 @@ class Race3DRenderer(
     // Textured quad shader handles (NFG billboards & APEX BLITZ license plates)
     private var tPos = 0; private var tUV = 0; private var tMVP = 0
     private var tTex = 0; private var tAlpha = 0; private var tGlow = 0
-    private var tTime = 0; private var tAnimMode = 0
+    private var tTime = 0; private var tAnimMode = 0; private var tScrollOffset = 0
     private var extTexturedProgram = 0
     private var etPos = 0; private var etUV = 0; private var etMVP = 0
     private var etTexMatrix = 0
@@ -90,9 +90,11 @@ class Race3DRenderer(
     private var nfgAtelierTexId = 0
     private var nfgStudioTexId = 0
     private var atelierOverheadTexId = 0
+    private var stadiumLedRibbonTexId = 0
     private var plateTexId = 0
     private var blackTexId = 0
     private val remoteAdTexCache = HashMap<String, Int>()
+    private val tattooTexCache = HashMap<Int, Int>()
     private val videoAdCache = HashMap<String, VideoAdSlotPlayer>()
     private val failedVideoUrls = HashSet<String>()
     private val billboardProps by lazy { track?.scenery?.filter { it.kind == 10 } ?: emptyList() }
@@ -189,6 +191,7 @@ class Race3DRenderer(
         tGlow = GLES20.glGetUniformLocation(texturedProgram, "uGlow")
         tTime = GLES20.glGetUniformLocation(texturedProgram, "uTime")
         tAnimMode = GLES20.glGetUniformLocation(texturedProgram, "uAnimMode")
+        tScrollOffset = GLES20.glGetUniformLocation(texturedProgram, "uScrollOffset")
 
         etPos = GLES20.glGetAttribLocation(extTexturedProgram, "aPosition")
         etUV = GLES20.glGetAttribLocation(extTexturedProgram, "aUV")
@@ -255,6 +258,8 @@ class Race3DRenderer(
             line1Size = 48f
         )
         atelierOverheadTexId = createAtelierOverheadTvTexture()
+        stadiumLedRibbonTexId = uploadBitmapTextureRepeat(CarTattooArt.createStadiumLedRibbonBitmap())
+        tattooTexCache.clear()
         plateTexId = createLicensePlateTexture()
         blackTexId = createSolidBlackTexture()
 
@@ -341,6 +346,10 @@ class Race3DRenderer(
         Matrix.scaleM(modelMatrix, 0, 1.08f, 1.08f, 1.08f)
         drawMesh(mesh, modelMatrix)
         drawCarWheels(spec.bodyStyle, owned.rimHex, modelMatrix, spinRad = 0f, steerDeg = -14f)
+        val lIdx = owned.liveryIndex.toInt()
+        if (lIdx > 0) {
+            drawCarTattoos(modelMatrix, spec.bodyStyle, lIdx)
+        }
     }
 
     private fun drawCarWheels(
@@ -437,7 +446,7 @@ class Race3DRenderer(
         }
         // Prevent chase camera from ever dipping beneath asphalt OR rising above tunnel ceiling/roof slab!
         val minCamY = pPos.y + 1.25f
-        val maxCamY = if (inAnyTunnel && !p.finished) pPos.y + 4.8f else Float.MAX_VALUE
+        val maxCamY = if (inAnyTunnel && !p.finished) pPos.y + 4.2f else Float.MAX_VALUE
         if (smoothCamPos.y < minCamY || smoothCamPos.y > maxCamY) {
             smoothCamPos = Vec3(smoothCamPos.x, smoothCamPos.y.coerceIn(minCamY, maxCamY), smoothCamPos.z)
         }
@@ -471,12 +480,13 @@ class Race3DRenderer(
             val mY = (viewportH - mH - (viewportH * MIRROR_TOP_FRAC).toInt()).coerceIn(0, viewportH - mH)
 
             val mAspect = mW.toFloat() / mH.toFloat()
-            Matrix.perspectiveM(projMatrix, 0, 52f, mAspect, 0.35f, 480f)
+            // Narrower vertical FOV (30°) gives true undistorted rear-view mirror proportions!
+            Matrix.perspectiveM(projMatrix, 0, 30f, mAspect, 0.35f, 480f)
             // Real car rear-view mirror reflection: flip horizontal X so left stays left!
             projMatrix[0] = -projMatrix[0]
 
-            val mirrorCam = pPos + upVec * 2.15f - pFwd * 1.45f
-            val mirrorLook = pPos - pFwd * 52f + upVec * 1.05f
+            val mirrorCam = pPos + upVec * 1.95f - pFwd * 2.0f
+            val mirrorLook = pPos - pFwd * 38f + upVec * 1.15f
             Matrix.setLookAtM(
                 viewMatrix, 0,
                 mirrorCam.x, mirrorCam.y, mirrorCam.z,
@@ -543,24 +553,30 @@ class Race3DRenderer(
             }
         }
 
-        // Draw 10 DISTINCT spinning 3D Apex Blitz combat weapon pods (hidden on "Sans pouvoirs" career events!)
+        // Draw distinct spinning 3D Apex Blitz combat weapon pods (unowned pods render faint so player knows they pass right through!)
         val ring = ringMesh
+        val unlockedSet = engine.config.unlockedPowerUps
         if (engine.config.eventDef?.noPowerUps != true) {
-            for (sp in track.powerUpSpawns) {
+            for (sp in engine.activeSpawns) {
                 if (cooldownSnap.contains(sp.id)) continue
                 val wp = track.worldPos(sp.s, sp.lane, 1.55f + sin(timeSec * 3.5f + sp.id) * 0.25f)
                 if ((wp - camPos).length() > 175f) continue
                 val pMesh = powerUpMeshes[sp.type] ?: continue
                 val rgb = hexLongToRgb(sp.type.hexColor)
+                val owned = sp.type in unlockedSet
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, wp.x, wp.y, wp.z)
                 Matrix.rotateM(modelMatrix, 0, timeSec * 115f + sp.id * 35f, 0f, 1f, 0f)
-                drawMesh(pMesh, modelMatrix)
+                if (owned) {
+                    drawMesh(pMesh, modelMatrix)
+                } else {
+                    drawMeshTinted(pMesh, modelMatrix, rgb[0] * 0.6f, rgb[1] * 0.6f, rgb[2] * 0.6f, 0.30f)
+                }
                 if (ring != null) {
                     Matrix.setIdentityM(modelMatrix, 0)
                     Matrix.translateM(modelMatrix, 0, wp.x, wp.y - 1.38f, wp.z)
                     Matrix.scaleM(modelMatrix, 0, 1.65f, 1f, 1.65f)
-                    drawMeshTinted(ring, modelMatrix, rgb[0], rgb[1], rgb[2], 0.72f)
+                    drawMeshTinted(ring, modelMatrix, rgb[0], rgb[1], rgb[2], if (owned) 0.78f else 0.22f)
                 }
             }
         }
@@ -633,7 +649,7 @@ class Race3DRenderer(
             val wobble = if (r.damageWobble > 0.01f) sin(timeSec * 36f) * r.damageWobble * 3.8f else 0f
             val rollDeg = r.suspRollDeg + (dmgRatio * 3.6f) + dmgIdleShudder + wobble
             val slopePitchDeg = -Math.toDegrees(r.worldPitchRad.toDouble()).toFloat()
-            val pitchDeg = slopePitchDeg + r.suspPitchDeg
+            val pitchDeg = slopePitchDeg + r.suspPitchDeg + r.airPitchDeg
 
             // Tumbling explosive lift/roll animation when wrecked (NO stiff frozen black car!)
             val isWreck = r.wreckTimer > 0f
@@ -658,12 +674,13 @@ class Race3DRenderer(
             }
 
             Matrix.setIdentityM(modelMatrix, 0)
-            // +0.16f suspension clearance eliminates flat-chord triangle clipping on hill crests & tunnel ramps!
+            // +0.16f suspension clearance + airOffsetY + landing squash bounce!
+            val bounceSquash = 1f - r.landingBounce * 0.10f
             Matrix.translateM(modelMatrix, 0, wp.x, wp.y + 0.16f + wreckLiftY, wp.z)
             Matrix.rotateM(modelMatrix, 0, yawDeg + driftVisualDeg + wreckYawSpin, 0f, 1f, 0f)
             Matrix.rotateM(modelMatrix, 0, -bankDeg + rollDeg + wreckRollDeg, 0f, 0f, 1f)
             Matrix.rotateM(modelMatrix, 0, pitchDeg + wreckPitchDeg, 1f, 0f, 0f)
-            Matrix.scaleM(modelMatrix, 0, 1.18f, 1.18f, 1.18f)
+            Matrix.scaleM(modelMatrix, 0, 1.18f, 1.18f * bounceSquash, 1.18f)
 
             System.arraycopy(modelMatrix, 0, carTransformMat, 0, 16)
             if (isWreck) {
@@ -683,6 +700,9 @@ class Race3DRenderer(
                 }
             }
             drawCarWheels(spec.bodyStyle, r.rimHex, carTransformMat, spinRad = r.wheelSpinRad, steerDeg = frontSteerDeg)
+            if (!isWreck && r.liveryIndex > 0) {
+                drawCarTattoos(carTransformMat, spec.bodyStyle, r.liveryIndex)
+            }
 
             // Dynamic glowing brake lights
             if (r.brakingNow && cube != null && !isWreck) {
@@ -1362,6 +1382,7 @@ class Race3DRenderer(
 
         GLES20.glUniform1f(tTime, timeSec)
         GLES20.glUniform1f(tAnimMode, 0.0f)
+        GLES20.glUniform1f(tScrollOffset, 0.0f)
 
         // Car rear "APEX BLITZ" license plates
         if (plateTexId != 0 && plateDraws.isNotEmpty()) {
@@ -1400,8 +1421,7 @@ class Race3DRenderer(
             // 2. Permanent own-app billboards: play the bundled looping MP4 promo montage on rotating panels!
             if (slot == null || slot.isPermanentOwnApp) {
                 val showMontage = (placement == AdSlotCatalog.PLACEMENT_OVERHEAD_CENTER) ||
-                    (placement == AdSlotCatalog.PLACEMENT_ROADSIDE && idx % 2 == 0) ||
-                    (placement == AdSlotCatalog.PLACEMENT_STADIUM_EDGE && idx % 3 == 0)
+                    (placement == AdSlotCatalog.PLACEMENT_ROADSIDE && idx % 2 == 0)
                 if (showMontage && extTexturedProgram != 0 && context != null && localPromoKey !in failedVideoUrls) {
                     val uriStr = "android.resource://${context.packageName}/${R.raw.promo_montage}"
                     val localPlayer = getOrCreateVideoPlayer(localPromoKey, localUri = Uri.parse(uriStr))
@@ -1533,25 +1553,33 @@ class Race3DRenderer(
             }
         }
 
-        // Stadium perimeter LED boards (connected to Firebase ad_slots + local looping promo montage!)
-        if (stadiumBoardProps.isNotEmpty()) {
+        // Continuous football-stadium LED perimeter ribbons (POT GL_REPEAT seamless horizontal scrolling!)
+        if (stadiumBoardProps.isNotEmpty() && stadiumLedRibbonTexId != 0) {
             GLES20.glUniform1f(tAlpha, 1.0f)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, stadiumLedRibbonTexId)
+            GLES20.glUniform1f(tAnimMode, 2.0f)
             for ((idx, prop) in stadiumBoardProps.withIndex()) {
-                if ((prop.pos - camPos).length() > 260f) continue
-                val (tid, baseGlow, mode) = resolveAdMedia(AdSlotCatalog.PLACEMENT_STADIUM_EDGE, idx)
-                if (tid == 0) continue
-                val ledPulse = if (baseGlow > 0f) baseGlow + 0.12f * sin(timeSec * 5.0f + idx * 0.7f) else 0.0f
+                if ((prop.pos - camPos).length() > 360f) continue
+                val ledPulse = 1.18f + 0.14f * sin(timeSec * 4.2f + idx * 0.35f)
                 val yawDeg = Math.toDegrees(prop.yaw.toDouble()).toFloat()
-                val cy = prop.pos.y + prop.height * 0.52f
-                val faceOff = prop.depth * 0.5f + 0.22f
-                Matrix.setIdentityM(faceMat, 0)
-                Matrix.translateM(faceMat, 0, prop.pos.x, cy, prop.pos.z)
-                Matrix.rotateM(faceMat, 0, yawDeg, 0f, 1f, 0f)
-                Matrix.translateM(faceMat, 0, 0f, 0f, faceOff)
-                Matrix.scaleM(faceMat, 0, prop.width * 0.98f, prop.height * 0.92f, 1f)
-                Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, faceMat, 0)
-                drawAdQuad(tid, ledPulse, mode, mvpMatrix)
+                val cy = prop.pos.y + 1.15f + prop.height * 0.5f
+                val faceOff = prop.depth * 0.5f + 0.16f
+                GLES20.glUniform1f(tGlow, ledPulse)
+                GLES20.glUniform1f(tScrollOffset, (idx / 2) * 0.18f)
+                for (sign in listOf(-1f, 1f)) {
+                    Matrix.setIdentityM(faceMat, 0)
+                    Matrix.translateM(faceMat, 0, prop.pos.x, cy, prop.pos.z)
+                    Matrix.rotateM(faceMat, 0, yawDeg, 0f, 1f, 0f)
+                    Matrix.translateM(faceMat, 0, 0f, 0f, sign * faceOff)
+                    if (sign < 0f) Matrix.rotateM(faceMat, 0, 180f, 0f, 1f, 0f)
+                    Matrix.scaleM(faceMat, 0, prop.width * 1.01f, prop.height * 0.90f, 1f)
+                    Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, faceMat, 0)
+                    GLES20.glUniformMatrix4fv(tMVP, 1, false, mvpMatrix, 0)
+                    GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+                }
             }
+            GLES20.glUniform1f(tAnimMode, 0.0f)
+            GLES20.glUniform1f(tScrollOffset, 0.0f)
         }
 
         GLES20.glDisableVertexAttribArray(tPos)
@@ -1672,6 +1700,99 @@ class Race3DRenderer(
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
         return texId
+    }
+
+    private fun uploadBitmapTextureRepeat(bitmap: Bitmap): Int {
+        val ids = IntArray(1)
+        GLES20.glGenTextures(1, ids, 0)
+        val texId = ids[0]
+        if (texId == 0) return 0
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
+        bitmap.recycle()
+        return texId
+    }
+
+    private fun getOrCreateTattooTex(liveryIndex: Int, isSide: Boolean): Int {
+        val key = liveryIndex * 2 + (if (isSide) 1 else 0)
+        tattooTexCache[key]?.let { return it }
+        if (tattooTexCache.size > 48) tattooTexCache.clear()
+        val bmp = CarTattooArt.createTattooBitmap(liveryIndex, isSide)
+        val id = uploadBitmapTexture(bmp)
+        bmp.recycle()
+        tattooTexCache[key] = id
+        return id
+    }
+
+    /** Projects crisp artistic racing tattoo decals onto hood, roof & left/right doors of a 3D car. */
+    private fun drawCarTattoos(parentMat: FloatArray, style: com.example.data.BodyStyle, liveryIndex: Int) {
+        val buf = texQuadBuf ?: return
+        if (style == com.example.data.BodyStyle.FORMULA_OPEN) return
+        val sideTex = getOrCreateTattooTex(liveryIndex, isSide = true)
+        val topTex = getOrCreateTattooTex(liveryIndex, isSide = false)
+        if (sideTex == 0 && topTex == 0) return
+
+        val b = MeshBuilder.carTattooBounds(style)
+        val halfW = b[0]; val halfLen = b[1]; val sideY = b[2]; val hoodY = b[3]; val roofY = b[4]
+
+        GLES20.glUseProgram(texturedProgram)
+        buf.position(0)
+        GLES20.glEnableVertexAttribArray(tPos)
+        GLES20.glVertexAttribPointer(tPos, 3, GLES20.GL_FLOAT, false, 20, buf)
+        buf.position(3)
+        GLES20.glEnableVertexAttribArray(tUV)
+        GLES20.glVertexAttribPointer(tUV, 2, GLES20.GL_FLOAT, false, 20, buf)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glUniform1i(tTex, 0)
+        GLES20.glUniform1f(tTime, timeSec)
+        GLES20.glUniform1f(tAlpha, 0.96f)
+        GLES20.glUniform1f(tGlow, if (liveryIndex >= 30) 1.24f else 1.05f)
+        GLES20.glUniform1f(tAnimMode, 0.0f)
+        GLES20.glUniform1f(tScrollOffset, 0.0f)
+
+        // Left & right door tattoos
+        if (sideTex != 0) {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, sideTex)
+            for (sx in listOf(-1f, 1f)) {
+                Matrix.setIdentityM(scratchMatB, 0)
+                Matrix.translateM(scratchMatB, 0, sx * (halfW + 0.048f), sideY, -0.05f)
+                Matrix.rotateM(scratchMatB, 0, if (sx > 0f) 90f else -90f, 0f, 1f, 0f)
+                Matrix.scaleM(scratchMatB, 0, halfLen * 0.92f, 0.44f, 1f)
+                Matrix.multiplyMM(scratchMatA, 0, parentMat, 0, scratchMatB, 0)
+                Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, scratchMatA, 0)
+                GLES20.glUniformMatrix4fv(tMVP, 1, false, mvpMatrix, 0)
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+            }
+        }
+        // Hood & roof emblem tattoos
+        if (topTex != 0) {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, topTex)
+            Matrix.setIdentityM(scratchMatB, 0)
+            Matrix.translateM(scratchMatB, 0, 0f, hoodY + 0.03f, halfLen * 0.48f)
+            Matrix.rotateM(scratchMatB, 0, -90f, 1f, 0f, 0f)
+            Matrix.scaleM(scratchMatB, 0, halfW * 1.18f, halfLen * 0.46f, 1f)
+            Matrix.multiplyMM(scratchMatA, 0, parentMat, 0, scratchMatB, 0)
+            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, scratchMatA, 0)
+            GLES20.glUniformMatrix4fv(tMVP, 1, false, mvpMatrix, 0)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+
+            Matrix.setIdentityM(scratchMatB, 0)
+            Matrix.translateM(scratchMatB, 0, 0f, roofY + 0.03f, -0.05f)
+            Matrix.rotateM(scratchMatB, 0, -90f, 1f, 0f, 0f)
+            Matrix.scaleM(scratchMatB, 0, halfW * 0.90f, 0.68f, 1f)
+            Matrix.multiplyMM(scratchMatA, 0, parentMat, 0, scratchMatB, 0)
+            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, scratchMatA, 0)
+            GLES20.glUniformMatrix4fv(tMVP, 1, false, mvpMatrix, 0)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+        }
+
+        GLES20.glDisableVertexAttribArray(tPos)
+        GLES20.glDisableVertexAttribArray(tUV)
+        GLES20.glUseProgram(litProgram)
     }
 
     private fun createBrandBillboardTexture(
