@@ -710,8 +710,8 @@ object MeshBuilder {
                 }
             }
 
-            // Raised double-road median divider splitting the highway into twin carriageways (matches solid collision!)
-            if (a.inDoubleRoad && !a.onBridge) {
+            // Raised double-road median divider splitting the highway into twin carriageways (skip exact transition sample to prevent slivers)
+            if (a.inDoubleRoad && b.inDoubleRoad && !a.onBridge && !b.onBridge) {
                 val medHalf = TrackGeometry.DOUBLE_ROAD_MEDIAN_HALF_WIDTH
                 val medH = 0.72f
                 val mL = -medHalf; val mR = medHalf
@@ -931,12 +931,23 @@ object MeshBuilder {
                     }
                 }
 
-                // Galvanized steel guardrails / earthen berms (keep entry & exit inner side open for smooth merge!)
-                val openInner = (bFrac < 0.14f || bFrac > 0.86f)
+                // Galvanized steel guardrails / earthen berms (keep fork/merge mouths open AND never intrude onto main road lanes!)
+                val openInner = (bFrac < 0.20f || bFrac > 0.80f)
                 val wallH = if (br.kind == BranchKind.CANYON_CUT) 0.68f else 0.94f
                 val wallEmissive = if (br.kind == BranchKind.CANYON_CUT) -1.28f else -1.04f
-                val drawLeft = !(openInner && br.sideSign > 0)
-                val drawRight = !(openInner && br.sideSign < 0)
+                fun wallClearsMain(p: Vec3): Boolean {
+                    val minR = hw + 1.25f
+                    val minR2 = minR * minR
+                    for (m in pts) {
+                        if (kotlin.math.abs(p.y - m.pos.y) > 4.5f) continue
+                        val dx = p.x - m.pos.x
+                        val dz = p.z - m.pos.z
+                        if (dx * dx + dz * dz < minR2) return false
+                    }
+                    return true
+                }
+                val drawLeft = !(openInner && br.sideSign > 0) && wallClearsMain(aL) && wallClearsMain(bL)
+                val drawRight = !(openInner && br.sideSign < 0) && wallClearsMain(aR) && wallClearsMain(bR)
                 if (drawLeft) {
                     acc.quad(aL, aL + a.up * wallH, bL + b.up * wallH, bL, bWallCol[0], bWallCol[1], bWallCol[2], 1f, wallEmissive, a.right)
                 }
@@ -1197,20 +1208,34 @@ object MeshBuilder {
                     val aBR = a.pos + a.right * rW
                     val bBL = b.pos - b.right * rW
                     val bBR = b.pos + b.right * rW
-                    // Outer concrete cut-wall always solid; inner wall solid right up to road merge mouth
-                    val openInnerMouth = (isEntryRamp && k < 2) || (isExitRamp && k > bPts.size - 4)
-                    if (!(openInnerMouth && br.sideSign > 0)) {
+                    // Outer concrete cut-wall always solid unless touching main road; inner wall open at road merge mouth & clear of main road
+                    val openInnerMouth = (isEntryRamp && k < 5) || (isExitRamp && k > bPts.size - 7)
+                    fun rampWallClearsMain(p: Vec3): Boolean {
+                        val minR = hw + 1.8f
+                        val minR2 = minR * minR
+                        for (m in pts) {
+                            if (kotlin.math.abs(p.y - m.pos.y) > 8.0f) continue
+                            val dx = p.x - m.pos.x
+                            val dz = p.z - m.pos.z
+                            if (dx * dx + dz * dz < minR2) return false
+                        }
+                        return true
+                    }
+                    if (!(openInnerMouth && br.sideSign > 0) && rampWallClearsMain(aBL) && rampWallClearsMain(bBL)) {
                         acc.quad(aBL - a.up * 1.4f, aBL + a.up * wHA, bBL + b.up * wHB, bBL - b.up * 1.4f, concreteHead[0] * shade, concreteHead[1] * shade, concreteHead[2] * shade, 1f, -1.25f, a.right)
                         acc.quad(aBL + a.up * wHA, aBL - a.right * 1.6f + a.up * wHA, bBL - b.right * 1.6f + b.up * wHB, bBL + b.up * wHB, concreteDark[0], concreteDark[1], concreteDark[2], 1f, -1.25f, a.up)
                     }
-                    if (!(openInnerMouth && br.sideSign < 0)) {
+                    if (!(openInnerMouth && br.sideSign < 0) && rampWallClearsMain(aBR) && rampWallClearsMain(bBR)) {
                         acc.quad(aBR + a.up * wHA, aBR - a.up * 1.4f, bBR - b.up * 1.4f, bBR + b.up * wHB, concreteHead[0] * shade, concreteHead[1] * shade, concreteHead[2] * shade, 1f, -1.25f, a.right * -1f)
                         acc.quad(aBR + a.right * 1.6f + a.up * wHA, aBR + a.up * wHA, bBR + b.up * wHB, bBR + b.right * 1.6f + b.up * wHB, concreteDark[0], concreteDark[1], concreteDark[2], 1f, -1.25f, a.up)
                     }
-                    // Amber chevron guide bollards along the descent/ascent ramp wall
+                    // Amber chevron guide bollards along the descent/ascent ramp wall (only where clear of main road)
                     if (k % 2 == 0) {
                         val sideVec = a.right * (if (br.sideSign < 0) -1f else 1f)
-                        addOrientedBox(acc, a.pos + sideVec * (rW - 0.25f) + a.up * 2.2f, a.right, a.forward, 0.22f, 0.52f, 0.85f, hazardYellow, 0.85f)
+                        val bollardPt = a.pos + sideVec * (rW - 0.25f) + a.up * 2.2f
+                        if (rampWallClearsMain(bollardPt)) {
+                            addOrientedBox(acc, bollardPt, a.right, a.forward, 0.22f, 0.52f, 0.85f, hazardYellow, 0.85f)
+                        }
                     }
                     continue
                 }
@@ -1388,12 +1413,30 @@ object MeshBuilder {
                 if (i % 2 == 0) {
                     val nearestTower = towerIndices.minByOrNull { kotlin.math.abs(it - i) }
                     for (side in listOf(-1f, 1f)) {
-                        val deckPt = a.pos + a.right * (side * (hw + 0.85f))
+                        val deckPt = a.pos + a.right * (side * (hw + 1.65f))
                         if (nearestTower != null) {
                             val ts = pts[nearestTower]
-                            val towerTop = ts.pos + ts.right * (side * (hw + 1.2f)) + Vec3(0f, towerH - 2f, 0f)
-                            val thick = a.forward * 0.22f
-                            acc.quad(deckPt - thick, deckPt + thick, towerTop + thick, towerTop - thick, cableCol[0], cableCol[1], cableCol[2], 0.9f, emissive = 0.15f)
+                            val towerTop = ts.pos + ts.right * (side * (hw + 1.65f)) + Vec3(0f, towerH - 2f, 0f)
+                            val anchorPt = deckPt + Vec3(0f, 1.15f, 0f)
+                            val spanClear = (zone.startIdx..zone.endIdx.coerceAtMost(pts.lastIndex)).all { idx ->
+                                var ok = true
+                                for (step in 1..5) {
+                                    val midT = step * 0.16f
+                                    val mA = anchorPt * (1f - midT) + towerTop * midT
+                                    val dx = mA.x - pts[idx].pos.x
+                                    val dz = mA.z - pts[idx].pos.z
+                                    val dy = mA.y - pts[idx].pos.y
+                                    if (dy <= 5.8f && dx * dx + dz * dz < (hw + 0.6f) * (hw + 0.6f)) {
+                                        ok = false
+                                        break
+                                    }
+                                }
+                                ok
+                            }
+                            if (spanClear) {
+                                val thick = a.forward * 0.20f
+                                acc.quad(anchorPt - thick, anchorPt + thick, towerTop + thick, towerTop - thick, cableCol[0], cableCol[1], cableCol[2], 0.9f, emissive = 0.15f)
+                            }
                         }
                         addOrientedBox(acc, deckPt + Vec3(0f, 4.2f, 0f), a.right, a.forward, 0.25f, 6.2f, 0.25f, floatArrayOf(0.22f, 0.26f, 0.34f), 0f)
                         addOrientedBox(acc, deckPt + Vec3(0f, 7.2f, 0f), a.right, a.forward, 0.9f, 0.35f, 0.5f, floatArrayOf(1f, 0.92f, 0.72f), 1f)
@@ -2129,11 +2172,304 @@ object MeshBuilder {
         )
     }
 
-    /** Returns [halfW, halfLen, sideCenterY, hoodY, roofY] for exact decal/tattoo placement. */
+    /** Exact shared loft profile parameters so car bodywork and curved vinyl decals match identically on all 10 BodyStyles. */
+    private data class CarBodyProfile(
+        val width: Float,
+        val length: Float,
+        val bodyH: Float,
+        val cabinH: Float,
+        val wingH: Float,
+        val wheelR: Float,
+        val wl: CarWheelLayout,
+        val isF1: Boolean,
+        val isSuv: Boolean,
+        val isHatch: Boolean,
+        val hw: Float,
+        val hl: Float,
+        val baseY: Float,
+        val topY: Float,
+        val sleekCabinH: Float,
+        val cabRearZ: Float,
+        val cabFrontZ: Float,
+        val cabW: Float,
+        val roofY: Float,
+        val bodyRings: List<List<Vec3>>,
+        val roofRings: List<List<Vec3>>
+    )
+
+    private fun carBodyProfile(style: BodyStyle): CarBodyProfile {
+        val dims = carDims(style)
+        val width = dims[0]
+        val length = dims[1]
+        val bodyH = dims[2]
+        val cabinH = dims[3]
+        val wingH = dims[4]
+        val wheelR = dims[5]
+        val wl = carWheelLayout(style)
+
+        val isF1 = wl.isF1
+        val isSuv = style == BodyStyle.ARMORED_SUV
+        val isHatch = style == BodyStyle.RALLY_HATCH
+        val hw = if (isF1) width * 0.25f else width * 0.50f
+        val hl = length * 0.50f
+        val baseY = wheelR * 0.44f
+        val topY = baseY + bodyH
+
+        val rearArchBulge = if (isF1) 1.16f else if (isSuv) 1.03f else 1.09f
+        val frontArchBulge = if (isF1) 0.72f else if (isSuv) 1.01f else 1.03f
+        val waistPinch = if (isF1) 0.83f else if (isSuv) 0.98f else 0.87f
+        val bodyRings = listOf(
+            // Rear bumper / tapered diffuser tail
+            carRing(-hl, hw * 0.78f, baseY + 0.15f, baseY + bodyH * 0.52f, topY - 0.07f, topY - 0.05f, 0.90f, 0.02f),
+            carRing(-hl * 0.92f, hw * 0.90f, baseY + 0.07f, baseY + bodyH * 0.53f, topY - 0.02f, topY + 0.01f, 0.89f, 0.03f),
+            carRing(-hl * 0.82f, hw * 1.00f, baseY + 0.03f, baseY + bodyH * 0.53f, topY + 0.02f, topY + 0.05f, 0.89f, 0.04f),
+            // Muscular wide rear haunches over rear wheel arch
+            carRing(-wl.wheelZ - 0.36f, hw * rearArchBulge, baseY, baseY + bodyH * 0.56f, topY + 0.05f, topY + 0.08f, 0.88f, 0.05f),
+            carRing(-wl.wheelZ, hw * (rearArchBulge * 1.025f), baseY, baseY + bodyH * 0.56f, topY + 0.06f, topY + 0.09f, 0.87f, 0.06f),
+            carRing(-wl.wheelZ + 0.32f, hw * rearArchBulge, baseY, baseY + bodyH * 0.52f, topY + 0.04f, topY + 0.07f, 0.87f, 0.05f),
+            // Sculpted coke-bottle waisted doors between axles
+            carRing(-0.48f, hw * waistPinch, baseY - 0.01f, baseY + bodyH * 0.45f, topY - 0.01f, topY + 0.05f, 0.86f, 0.03f),
+            carRing(0.0f, hw * waistPinch, baseY - 0.01f, baseY + bodyH * 0.45f, topY - 0.02f, topY + 0.04f, 0.86f, 0.03f),
+            carRing(0.45f, hw * waistPinch, baseY - 0.01f, baseY + bodyH * 0.46f, topY - 0.02f, topY + 0.03f, 0.86f, 0.03f),
+            // Sculpted front fenders over front wheel arch
+            carRing(wl.wheelZ - 0.32f, hw * frontArchBulge, baseY, baseY + bodyH * 0.50f, topY, topY + 0.03f, 0.87f, 0.03f),
+            carRing(wl.wheelZ, hw * (frontArchBulge * 1.015f), baseY, baseY + bodyH * 0.49f, topY - 0.02f, topY, 0.87f, 0.03f),
+            carRing(wl.wheelZ + 0.34f, hw * frontArchBulge, baseY, baseY + bodyH * 0.44f, topY - 0.08f, topY - 0.07f, 0.87f, 0.02f),
+            // Low aggressive aerodynamic hood & tapered splitter nose
+            carRing(hl * 0.78f, hw * 0.88f, baseY, baseY + bodyH * 0.36f, topY - 0.16f, topY - 0.17f, 0.86f, 0.02f),
+            carRing(hl * 0.93f, hw * 0.76f, baseY, baseY + bodyH * 0.25f, baseY + bodyH * 0.48f, baseY + bodyH * 0.44f, 0.84f, 0.01f),
+            carRing(hl, hw * 0.62f, baseY + 0.02f, baseY + bodyH * 0.14f, baseY + bodyH * 0.28f, baseY + bodyH * 0.24f, 0.82f, 0.0f)
+        )
+
+        val sleekCabinH = if (isSuv || isHatch) cabinH * 0.96f else cabinH * 0.88f
+        val cabRearZ = if (isSuv) -hl * 0.86f else if (isHatch) -hl * 0.82f else if (isF1) -0.58f else -hl * 0.70f
+        val cabFrontZ = if (isF1) 0.45f else if (isSuv) hl * 0.34f else hl * 0.28f
+        val cabW = if (isF1) hw * 0.66f else hw * 0.80f
+        val roofY = topY + sleekCabinH
+        val roofRings = if (isF1) emptyList() else listOf(
+            carRing(cabRearZ * 0.78f, cabW * 0.62f, topY + sleekCabinH * 0.48f, topY + sleekCabinH * 0.58f, topY + sleekCabinH * 0.68f, topY + sleekCabinH * 0.72f, 0.90f, 0.03f),
+            carRing(cabRearZ * 0.54f, cabW * 0.70f, roofY - 0.07f, roofY - 0.04f, roofY - 0.01f, roofY + 0.01f, 0.89f, 0.03f),
+            carRing(-0.18f, cabW * 0.74f, roofY - 0.04f, roofY - 0.01f, roofY + 0.015f, roofY + 0.035f, 0.88f, 0.03f),
+            carRing(0.18f, cabW * 0.70f, roofY - 0.045f, roofY - 0.015f, roofY + 0.01f, roofY + 0.025f, 0.88f, 0.03f),
+            carRing(cabFrontZ * 0.36f, cabW * 0.60f, roofY - 0.09f, roofY - 0.06f, roofY - 0.035f, roofY - 0.02f, 0.90f, 0.02f)
+        )
+
+        return CarBodyProfile(
+            width = width, length = length, bodyH = bodyH, cabinH = cabinH, wingH = wingH, wheelR = wheelR,
+            wl = wl, isF1 = isF1, isSuv = isSuv, isHatch = isHatch,
+            hw = hw, hl = hl, baseY = baseY, topY = topY,
+            sleekCabinH = sleekCabinH, cabRearZ = cabRearZ, cabFrontZ = cabFrontZ, cabW = cabW, roofY = roofY,
+            bodyRings = bodyRings, roofRings = roofRings
+        )
+    }
+
+    /** Returns [halfW, halfLen, sideCenterY, hoodY, roofY] matching actual sculpted loft geometry. */
     fun carTattooBounds(style: BodyStyle): FloatArray {
-        val d = carDims(style)
-        val width = d[0]; val length = d[1]; val bodyH = d[2]; val cabinH = d[3]; val baseY = 0.24f
-        return floatArrayOf(width * 0.5f, length * 0.5f, baseY + bodyH * 0.54f, baseY + bodyH + 0.065f, baseY + bodyH + cabinH + 0.045f)
+        val prof = carBodyProfile(style)
+        val doorHalfW = prof.hw * (if (prof.isF1) 0.83f else if (prof.isSuv) 0.98f else 0.87f)
+        return floatArrayOf(doorHalfW, prof.hl, prof.baseY + prof.bodyH * 0.45f, prof.topY + 0.01f, prof.roofY + 0.035f)
+    }
+
+    /** Interleaved [x, y, z, u, v] curved vinyl decal meshes conforming skin-tight to doors, hood & roof. */
+    data class CarTattooMeshes(
+        val sideBuffer: java.nio.FloatBuffer,
+        val sideVertexCount: Int,
+        val topBuffer: java.nio.FloatBuffer,
+        val topVertexCount: Int
+    )
+
+    private fun sampleLoftPoint(rings: List<List<Vec3>>, zTarget: Float, jFloat: Float): Vec3 {
+        val maxRing = rings.lastIndex
+        var rIdx = 0
+        for (i in 0 until maxRing) {
+            if (zTarget >= rings[i][0].z && zTarget <= rings[i + 1][0].z) {
+                rIdx = i
+                break
+            }
+            if (zTarget > rings[i + 1][0].z) rIdx = i + 1
+        }
+        val i0 = rIdx.coerceIn(0, maxRing - 1)
+        val i1 = (i0 + 1).coerceAtMost(maxRing)
+        val z0 = rings[i0][0].z
+        val z1 = rings[i1][0].z
+        val tz = if (kotlin.math.abs(z1 - z0) > 1e-4f) ((zTarget - z0) / (z1 - z0)).coerceIn(0f, 1f) else 0f
+
+        val count = rings[0].size
+        val jc = jFloat.coerceIn(0f, (count - 1).toFloat())
+        val j0 = jc.toInt().coerceIn(0, count - 1)
+        val j1 = (j0 + 1).coerceAtMost(count - 1)
+        val tj = jc - j0
+
+        val a = rings[i0][j0] * (1f - tj) + rings[i0][j1] * tj
+        val b = rings[i1][j0] * (1f - tj) + rings[i1][j1] * tj
+        return a * (1f - tz) + b * tz
+    }
+
+    private fun packPosUvBuffer(floats: ArrayList<Float>): java.nio.FloatBuffer {
+        val bb = java.nio.ByteBuffer.allocateDirect(floats.size * 4).order(java.nio.ByteOrder.nativeOrder())
+        val fb = bb.asFloatBuffer()
+        for (v in floats) fb.put(v)
+        fb.position(0)
+        return fb
+    }
+
+    private fun buildMergedKnots(start: Float, end: Float, interior: List<Float>, minSegs: Int): List<Float> {
+        val knots = ArrayList<Float>()
+        for (i in 0..minSegs) {
+            knots.add(start + (end - start) * (i.toFloat() / minSegs))
+        }
+        for (v in interior) {
+            if (v > start + 1e-3f && v < end - 1e-3f) knots.add(v)
+        }
+        knots.sort()
+        val dedup = ArrayList<Float>(knots.size)
+        for (v in knots) {
+            if (dedup.isEmpty() || kotlin.math.abs(v - dedup.last()) > 1e-3f) dedup.add(v)
+        }
+        return dedup
+    }
+
+    private fun appendCurvedPatch(
+        out: ArrayList<Float>,
+        rings: List<List<Vec3>>,
+        zStart: Float,
+        zEnd: Float,
+        jStart: Float,
+        jEnd: Float,
+        zSegs: Int,
+        jSegs: Int,
+        uAtStart: Float,
+        uAtEnd: Float,
+        vAtJStart: Float,
+        vAtJEnd: Float,
+        normalOffset: Float,
+        outwardHint: Vec3
+    ) {
+        val zKnots = buildMergedKnots(zStart, zEnd, rings.map { it[0].z }, zSegs)
+        val jInterior = (0 until rings[0].size).map { it.toFloat() }
+        val jKnots = buildMergedKnots(jStart, jEnd, jInterior, jSegs)
+        val zSpan = (zEnd - zStart).coerceAtLeast(1e-4f)
+        val jSpan = (jEnd - jStart).coerceAtLeast(1e-4f)
+        val epsZ = 0.008f
+        val epsJ = 0.02f
+
+        fun vertexAt(z: Float, j: Float): FloatArray {
+            val fz = ((z - zStart) / zSpan).coerceIn(0f, 1f)
+            val fj = ((j - jStart) / jSpan).coerceIn(0f, 1f)
+            val p = sampleLoftPoint(rings, z, j)
+            val zHi = (z + epsZ).coerceAtMost(rings.last()[0].z)
+            val zLo = (z - epsZ).coerceAtLeast(rings.first()[0].z)
+            val pz = sampleLoftPoint(rings, zHi, j) - sampleLoftPoint(rings, zLo, j)
+            val pj = sampleLoftPoint(rings, z, j + epsJ) - sampleLoftPoint(rings, z, j - epsJ)
+            var n = pj.cross(pz).normalized()
+            if (n.x * outwardHint.x + n.y * outwardHint.y + n.z * outwardHint.z < 0f) {
+                n = n * -1f
+            }
+            val off = p + n * normalOffset
+            val u = uAtStart + (uAtEnd - uAtStart) * fz
+            val v = vAtJStart + (vAtJEnd - vAtJStart) * fj
+            return floatArrayOf(off.x, off.y, off.z, u, v)
+        }
+        val grid = Array(zKnots.size) { iz ->
+            Array(jKnots.size) { ij ->
+                vertexAt(zKnots[iz], jKnots[ij])
+            }
+        }
+        for (iz in 0 until zKnots.lastIndex) {
+            for (ij in 0 until jKnots.lastIndex) {
+                val p00 = grid[iz][ij]
+                val p10 = grid[iz + 1][ij]
+                val p11 = grid[iz + 1][ij + 1]
+                val p01 = grid[iz][ij + 1]
+                out.add(p00[0]); out.add(p00[1]); out.add(p00[2]); out.add(p00[3]); out.add(p00[4])
+                out.add(p10[0]); out.add(p10[1]); out.add(p10[2]); out.add(p10[3]); out.add(p10[4])
+                out.add(p11[0]); out.add(p11[1]); out.add(p11[2]); out.add(p11[3]); out.add(p11[4])
+                out.add(p00[0]); out.add(p00[1]); out.add(p00[2]); out.add(p00[3]); out.add(p00[4])
+                out.add(p11[0]); out.add(p11[1]); out.add(p11[2]); out.add(p11[3]); out.add(p11[4])
+                out.add(p01[0]); out.add(p01[1]); out.add(p01[2]); out.add(p01[3]); out.add(p01[4])
+            }
+        }
+    }
+
+    /** Builds skin-tight curved door, hood & roof vinyl decal meshes directly from the car's exact loft rings. */
+    fun buildCarTattooMeshes(style: BodyStyle): CarTattooMeshes? {
+        if (style == BodyStyle.FORMULA_OPEN) return null
+        val prof = carBodyProfile(style)
+        val sideFloats = ArrayList<Float>()
+        val topFloats = ArrayList<Float>()
+
+        // Exact door bay strictly between rear & front wheel wells (zero floating over tires or arches!)
+        val clearHalfBay = (prof.wl.wheelZ - prof.wheelR - 0.10f).coerceAtLeast(0.42f)
+        val doorZStart = -clearHalfBay
+        val doorZEnd = clearHalfBay
+
+        // Right door (+X): j = 2.35 (lower crease) .. 4.95 (shoulder crease), rear -> front (u = 0..1)
+        appendCurvedPatch(
+            out = sideFloats,
+            rings = prof.bodyRings,
+            zStart = doorZStart, zEnd = doorZEnd,
+            jStart = 2.35f, jEnd = 4.95f,
+            zSegs = 6, jSegs = 4,
+            uAtStart = 0f, uAtEnd = 1f,
+            vAtJStart = 1f, vAtJEnd = 0f,
+            normalOffset = 0.013f,
+            outwardHint = Vec3(1f, 0.1f, 0f)
+        )
+        // Left door (-X): same forward orientation (u = 0 rear .. 1 front) so motifs face forward on both sides!
+        appendCurvedPatch(
+            out = sideFloats,
+            rings = prof.bodyRings,
+            zStart = doorZStart, zEnd = doorZEnd,
+            jStart = 11.05f, jEnd = 13.65f,
+            zSegs = 6, jSegs = 4,
+            uAtStart = 0f, uAtEnd = 1f,
+            vAtJStart = 0f, vAtJEnd = 1f,
+            normalOffset = 0.013f,
+            outwardHint = Vec3(-1f, 0.1f, 0f)
+        )
+
+        // Sculpted sloping hood conforming tightly to bodyRings top crown (j = 6.95..9.05)
+        val hoodStart = prof.cabFrontZ + 0.08f
+        val hoodEnd = (prof.hl * 0.86f).coerceAtLeast(hoodStart + 0.35f)
+        if (hoodEnd <= prof.hl * 0.94f) {
+            appendCurvedPatch(
+                out = topFloats,
+                rings = prof.bodyRings,
+                zStart = hoodStart, zEnd = hoodEnd,
+                jStart = 6.95f, jEnd = 9.05f,
+                zSegs = 6, jSegs = 4,
+                uAtStart = 0f, uAtEnd = 1f,
+                vAtJStart = 1f, vAtJEnd = 0f,
+                normalOffset = 0.014f,
+                outwardHint = Vec3(0f, 1f, 0.15f)
+            )
+        }
+
+        // Crowned painted roof panel conforming tightly to roofRings (j = 7.05..8.95)
+        if (prof.roofRings.isNotEmpty()) {
+            val rMin = (prof.roofRings[1][0].z + 0.04f).coerceAtLeast(-0.56f)
+            val rMax = (prof.roofRings[prof.roofRings.lastIndex][0].z - 0.04f).coerceAtMost(0.24f)
+            if (rMax > rMin + 0.25f) {
+                appendCurvedPatch(
+                    out = topFloats,
+                    rings = prof.roofRings,
+                    zStart = rMin, zEnd = rMax,
+                    jStart = 7.05f, jEnd = 8.95f,
+                    zSegs = 4, jSegs = 4,
+                    uAtStart = 0f, uAtEnd = 1f,
+                    vAtJStart = 1f, vAtJEnd = 0f,
+                    normalOffset = 0.014f,
+                    outwardHint = Vec3(0f, 1f, 0f)
+                )
+            }
+        }
+
+        return CarTattooMeshes(
+            sideBuffer = packPosUvBuffer(sideFloats),
+            sideVertexCount = sideFloats.size / 5,
+            topBuffer = packPosUvBuffer(topFloats),
+            topVertexCount = topFloats.size / 5
+        )
     }
 
     /** APEX BLITZ — PREMIUM ARCADE RACING WHEELS & ALLOY RIMS */
@@ -2386,22 +2722,22 @@ object MeshBuilder {
         val chrome = floatArrayOf(0.82f, 0.85f, 0.90f)
         val caliper = floatArrayOf(0.90f, 0.12f, 0.14f)
 
-        val dims = carDims(style)
-        val width = dims[0]
-        val length = dims[1]
-        val bodyH = dims[2]
-        val cabinH = dims[3]
-        val wingH = dims[4]
-        val wheelR = dims[5]
-        val wl = carWheelLayout(style)
+        val prof = carBodyProfile(style)
+        val width = prof.width
+        val length = prof.length
+        val bodyH = prof.bodyH
+        val cabinH = prof.cabinH
+        val wingH = prof.wingH
+        val wheelR = prof.wheelR
+        val wl = prof.wl
 
-        val isF1 = wl.isF1
-        val isSuv = style == BodyStyle.ARMORED_SUV
-        val isHatch = style == BodyStyle.RALLY_HATCH
-        val hw = if (isF1) width * 0.25f else width * 0.50f
-        val hl = length * 0.50f
-        val baseY = wheelR * 0.44f
-        val topY = baseY + bodyH
+        val isF1 = prof.isF1
+        val isSuv = prof.isSuv
+        val isHatch = prof.isHatch
+        val hw = prof.hw
+        val hl = prof.hl
+        val baseY = prof.baseY
+        val topY = prof.topY
 
         // Soft elliptical dark ambient contact shadow directly beneath the car (zero neon carpet!)
         val shSegs = 16
@@ -2419,40 +2755,14 @@ object MeshBuilder {
             )
         }
 
-        // 15 silky longitudinal cross-section rings from rear diffuser (-hl) to low front nose (+hl)
-        val rearArchBulge = if (isF1) 1.16f else if (isSuv) 1.03f else 1.09f
-        val frontArchBulge = if (isF1) 0.72f else if (isSuv) 1.01f else 1.03f
-        val waistPinch = if (isF1) 0.83f else if (isSuv) 0.98f else 0.87f
-        val bodyRings = listOf(
-            // Rear bumper / tapered diffuser tail
-            carRing(-hl, hw * 0.78f, baseY + 0.15f, baseY + bodyH * 0.52f, topY - 0.07f, topY - 0.05f, 0.90f, 0.02f),
-            carRing(-hl * 0.92f, hw * 0.90f, baseY + 0.07f, baseY + bodyH * 0.53f, topY - 0.02f, topY + 0.01f, 0.89f, 0.03f),
-            carRing(-hl * 0.82f, hw * 1.00f, baseY + 0.03f, baseY + bodyH * 0.53f, topY + 0.02f, topY + 0.05f, 0.89f, 0.04f),
-            // Muscular wide rear haunches over rear wheel arch
-            carRing(-wl.wheelZ - 0.36f, hw * rearArchBulge, baseY, baseY + bodyH * 0.56f, topY + 0.05f, topY + 0.08f, 0.88f, 0.05f),
-            carRing(-wl.wheelZ, hw * (rearArchBulge * 1.025f), baseY, baseY + bodyH * 0.56f, topY + 0.06f, topY + 0.09f, 0.87f, 0.06f),
-            carRing(-wl.wheelZ + 0.32f, hw * rearArchBulge, baseY, baseY + bodyH * 0.52f, topY + 0.04f, topY + 0.07f, 0.87f, 0.05f),
-            // Sculpted coke-bottle waisted doors between axles
-            carRing(-0.48f, hw * waistPinch, baseY - 0.01f, baseY + bodyH * 0.45f, topY - 0.01f, topY + 0.05f, 0.86f, 0.03f),
-            carRing(0.0f, hw * waistPinch, baseY - 0.01f, baseY + bodyH * 0.45f, topY - 0.02f, topY + 0.04f, 0.86f, 0.03f),
-            carRing(0.45f, hw * waistPinch, baseY - 0.01f, baseY + bodyH * 0.46f, topY - 0.02f, topY + 0.03f, 0.86f, 0.03f),
-            // Sculpted front fenders over front wheel arch
-            carRing(wl.wheelZ - 0.32f, hw * frontArchBulge, baseY, baseY + bodyH * 0.50f, topY, topY + 0.03f, 0.87f, 0.03f),
-            carRing(wl.wheelZ, hw * (frontArchBulge * 1.015f), baseY, baseY + bodyH * 0.49f, topY - 0.02f, topY, 0.87f, 0.03f),
-            carRing(wl.wheelZ + 0.34f, hw * frontArchBulge, baseY, baseY + bodyH * 0.44f, topY - 0.08f, topY - 0.07f, 0.87f, 0.02f),
-            // Low aggressive aerodynamic hood & tapered splitter nose
-            carRing(hl * 0.78f, hw * 0.88f, baseY, baseY + bodyH * 0.36f, topY - 0.16f, topY - 0.17f, 0.86f, 0.02f),
-            carRing(hl * 0.93f, hw * 0.76f, baseY, baseY + bodyH * 0.25f, baseY + bodyH * 0.48f, baseY + bodyH * 0.44f, 0.84f, 0.01f),
-            carRing(hl, hw * 0.62f, baseY + 0.02f, baseY + bodyH * 0.14f, baseY + bodyH * 0.28f, baseY + bodyH * 0.24f, 0.82f, 0.0f)
-        )
-        loftClosedProfile(acc, bodyRings, p, emissive = -0.72f)
+        loftClosedProfile(acc, prof.bodyRings, p, emissive = -0.72f)
 
         // Smooth sleek fastback wraparound glass canopy
-        val sleekCabinH = if (isSuv || isHatch) cabinH * 0.96f else cabinH * 0.88f
-        val cabRearZ = if (isSuv) -hl * 0.86f else if (isHatch) -hl * 0.82f else if (isF1) -0.58f else -hl * 0.70f
-        val cabFrontZ = if (isF1) 0.45f else if (isSuv) hl * 0.34f else hl * 0.28f
-        val cabW = if (isF1) hw * 0.66f else hw * 0.80f
-        val roofY = topY + sleekCabinH
+        val sleekCabinH = prof.sleekCabinH
+        val cabRearZ = prof.cabRearZ
+        val cabFrontZ = prof.cabFrontZ
+        val cabW = prof.cabW
+        val roofY = prof.roofY
 
         // Detailed 3D racing driver inside cockpit (bucket seat, shoulders, arms reaching steering wheel, helmet & visor)
         val seatY = topY + 0.06f
@@ -2490,14 +2800,7 @@ object MeshBuilder {
 
         // Integrated fastback painted roof cap (blends smoothly down into rear deck & A-pillars!)
         if (!isF1) {
-            val roofRings = listOf(
-                carRing(cabRearZ * 0.78f, cabW * 0.62f, topY + sleekCabinH * 0.48f, topY + sleekCabinH * 0.58f, topY + sleekCabinH * 0.68f, topY + sleekCabinH * 0.72f, 0.90f, 0.03f),
-                carRing(cabRearZ * 0.54f, cabW * 0.70f, roofY - 0.07f, roofY - 0.04f, roofY - 0.01f, roofY + 0.01f, 0.89f, 0.03f),
-                carRing(-0.18f, cabW * 0.74f, roofY - 0.04f, roofY - 0.01f, roofY + 0.015f, roofY + 0.035f, 0.88f, 0.03f),
-                carRing(0.18f, cabW * 0.70f, roofY - 0.045f, roofY - 0.015f, roofY + 0.01f, roofY + 0.025f, 0.88f, 0.03f),
-                carRing(cabFrontZ * 0.36f, cabW * 0.60f, roofY - 0.09f, roofY - 0.06f, roofY - 0.035f, roofY - 0.02f, 0.90f, 0.02f)
-            )
-            loftClosedProfile(acc, roofRings, p, emissive = -0.72f)
+            loftClosedProfile(acc, prof.roofRings, p, emissive = -0.72f)
         } else {
             // F1 front wing + airbox + halo bar
             acc.box(0f, baseY + 0.04f, hl - 0.06f, width * 1.06f, 0.055f, 0.48f, carbon[0], carbon[1], carbon[2], 1f, -0.35f)

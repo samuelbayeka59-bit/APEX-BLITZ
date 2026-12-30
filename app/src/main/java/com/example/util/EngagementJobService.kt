@@ -6,6 +6,8 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import com.example.R
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -34,6 +36,11 @@ class EngagementJobService : JobService() {
 
         jobScope.launch {
             try {
+                val onlineNow = isDeviceOnline(ctx)
+                if (!onlineNow) {
+                    return@launch
+                }
+
                 // 1. Flush any notification queued while offline
                 NotificationHelper.flushPendingNotifications(ctx)
 
@@ -46,7 +53,7 @@ class EngagementJobService : JobService() {
                     NotificationHelper.triggerOrQueueEngagement(ctx, isOnline = true, langCode = lang)
                 }
             } finally {
-                // Re-arm periodic + delayed next connect job so future internet reconnects keep working
+                // Re-arm periodic + next connect job so future internet reconnects keep working
                 schedulePeriodicOnly(ctx)
                 if (!isAppInForeground) {
                     scheduleOnNextConnect(ctx, delayMs = REARM_DELAY_MS)
@@ -100,16 +107,42 @@ class EngagementJobService : JobService() {
         private const val PERIODIC_JOB_ID = 4910
         const val CONNECT_JOB_ID = 4911
         private const val PERIOD_MS = 4L * 3600_000L
-        private const val REARM_DELAY_MS = 30L * 60_000L
+        private const val REARM_DELAY_MS = 15L * 60_000L
 
         /** Updated by MainActivity lifecycle callbacks so background wakeups never pop in-app. */
         @Volatile
         var isAppInForeground: Boolean = false
 
-        /** Schedules both the recurring periodic job and a cooldown-aware next-connect job. */
+        private fun isDeviceOnline(context: Context): Boolean {
+            return try {
+                val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
+                val network = cm.activeNetwork ?: return false
+                val caps = cm.getNetworkCapabilities(network) ?: return false
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        private fun scheduleWithFallback(
+            scheduler: JobScheduler,
+            buildInfo: (persisted: Boolean) -> JobInfo
+        ) {
+            try {
+                val res = scheduler.schedule(buildInfo(true))
+                if (res == JobScheduler.RESULT_SUCCESS) return
+            } catch (_: Exception) {
+            }
+            try {
+                scheduler.schedule(buildInfo(false))
+            } catch (_: Exception) {
+            }
+        }
+
+        /** Schedules both the recurring periodic job and an immediate next-connect job. */
         fun schedule(context: Context) {
             schedulePeriodicOnly(context)
-            scheduleOnNextConnect(context, delayMs = NotificationHelper.remainingCooldownMs(context))
+            scheduleOnNextConnect(context, delayMs = 0L)
         }
 
         /** Ensures the recurring 4h network-backed job is active without firing an immediate popup. */
@@ -118,12 +151,13 @@ class EngagementJobService : JobService() {
                 val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
                 if (scheduler.allPendingJobs.any { it.id == PERIODIC_JOB_ID }) return
                 val component = ComponentName(context, EngagementJobService::class.java)
-                val info = JobInfo.Builder(PERIODIC_JOB_ID, component)
-                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                    .setPeriodic(PERIOD_MS)
-                    .setPersisted(true)
-                    .build()
-                scheduler.schedule(info)
+                scheduleWithFallback(scheduler) { persisted ->
+                    JobInfo.Builder(PERIODIC_JOB_ID, component)
+                        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                        .setPeriodic(PERIOD_MS)
+                        .setPersisted(persisted)
+                        .build()
+                }
             } catch (_: Exception) {
             }
         }
@@ -144,12 +178,16 @@ class EngagementJobService : JobService() {
             try {
                 val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
                 val component = ComponentName(context, EngagementJobService::class.java)
-                val info = JobInfo.Builder(CONNECT_JOB_ID, component)
-                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                    .setMinimumLatency(delayMs.coerceAtLeast(0L))
-                    .setPersisted(true)
-                    .build()
-                scheduler.schedule(info)
+                val safeDelay = delayMs.coerceAtLeast(0L)
+                scheduleWithFallback(scheduler) { persisted ->
+                    val b = JobInfo.Builder(CONNECT_JOB_ID, component)
+                        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                        .setPersisted(persisted)
+                    if (safeDelay > 0L) {
+                        b.setMinimumLatency(safeDelay)
+                    }
+                    b.build()
+                }
             } catch (_: Exception) {
             }
         }

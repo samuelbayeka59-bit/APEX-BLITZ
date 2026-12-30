@@ -340,11 +340,19 @@ class AppViewModel(
                 .onFailure { _statusMessage.value = "Synchronisation profil indisponible." }
             verifyFirebaseConnection()
         }
-        // Listen for global broadcast announcements authored in Firebase Console (games/apex_blitz/announcements)
+        // Listen for global broadcast announcements authored in Firebase Console (games/apex_blitz/announcements).
+        // Seed the first snapshot silently so opening the app never triggers a burst notification;
+        // background EngagementJobService delivers missed announcements when the phone connects to internet.
         viewModelScope.launch {
+            var seeded = false
             repository.observeGlobalAnnouncements(currentUserId).collect { list ->
                 val latest = list.firstOrNull() ?: return@collect
                 val keyToken = "${latest.id}_${latest.version}_${latest.updatedAt?.seconds ?: 0L}"
+                if (!seeded) {
+                    seeded = true
+                    prefs?.edit()?.putString("last_broadcast_key", keyToken)?.apply()
+                    return@collect
+                }
                 val lastSeen = prefs?.getString("last_broadcast_key", null)
                 if (keyToken != lastSeen && latest.body.isNotBlank()) {
                     prefs?.edit()?.putString("last_broadcast_key", keyToken)?.apply()

@@ -248,56 +248,85 @@ object CarTattooArt {
         return bmp
     }
 
-    /** Creates a Power-Of-Two 1024x128 seamless football-stadium LED ribbon banner for GL_REPEAT scrolling! */
+    /** Creates a Power-Of-Two 2048x256 (8:1 aspect) seamless football-stadium LED ribbon banner for GL_REPEAT scrolling! */
     fun createStadiumLedRibbonBitmap(): Bitmap {
-        val w = 1024
-        val h = 128
+        val w = 2048
+        val h = 256
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val grad = LinearGradient(
             0f, 0f, w.toFloat(), 0f,
             intArrayOf(
-                Color.rgb(6, 26, 56),
-                Color.rgb(0, 122, 204),
-                Color.rgb(18, 22, 48),
-                Color.rgb(218, 122, 12),
-                Color.rgb(24, 14, 48),
-                Color.rgb(220, 32, 92),
-                Color.rgb(6, 26, 56)
+                Color.rgb(6, 24, 54),
+                Color.rgb(0, 108, 188),
+                Color.rgb(14, 20, 46),
+                Color.rgb(198, 106, 12),
+                Color.rgb(22, 14, 48),
+                Color.rgb(196, 28, 86),
+                Color.rgb(6, 24, 54)
             ),
             null,
             Shader.TileMode.REPEAT
         )
         c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), Paint().apply { shader = grad })
 
-        // Bright horizontal top & bottom LED borders
-        c.drawRect(0f, 0f, w.toFloat(), 8f, Paint().apply { color = Color.rgb(0, 235, 255) })
-        c.drawRect(0f, h - 8f, w.toFloat(), h.toFloat(), Paint().apply { color = Color.rgb(255, 212, 64) })
+        // Subtle horizontal LED matrix scanline texture backdrop for authentic stadium look
+        val linePaint = Paint().apply { color = Color.argb(38, 0, 0, 0); strokeWidth = 2f }
+        var ly = 20f
+        while (ly < h - 16f) {
+            c.drawLine(0f, ly, w.toFloat(), ly, linePaint)
+            ly += 10f
+        }
 
+        // Bright horizontal top & bottom LED borders
+        c.drawRect(0f, 0f, w.toFloat(), 14f, Paint().apply { color = Color.rgb(0, 232, 255) })
+        c.drawRect(0f, h - 14f, w.toFloat(), h.toFloat(), Paint().apply { color = Color.rgb(255, 210, 62) })
+
+        // Crisp compact typography so ENTIRE phrases are clearly readable on each board at racing speed
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 54f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC)
+            textSize = 58f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
+            letterSpacing = 0.04f
         }
         val glowPaint = Paint(labelPaint).apply {
             style = Paint.Style.STROKE
+            strokeWidth = 9f
+            color = Color.argb(190, 4, 10, 22)
+        }
+        val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(255, 232, 128)
+            textSize = 36f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+            letterSpacing = 0.08f
+        }
+        val subStroke = Paint(subPaint).apply {
+            style = Paint.Style.STROKE
             strokeWidth = 6f
-            color = Color.argb(170, 6, 12, 24)
+            color = Color.argb(175, 4, 10, 22)
         }
         val banners = listOf(
-            "APEX BLITZ" to 170f,
-            "ATELIER DES MERVEILLES" to 512f,
-            "NFG STUDIO" to 860f
+            Triple("APEX BLITZ", "COURSE DE COMBAT", 340f),
+            Triple("ATELIER DES MERVEILLES", "BOUTIQUE OFFICIELLE", 1024f),
+            Triple("NFG STUDIO", "NEXUS FORGE GAMES", 1708f)
         )
-        for ((txt, cx) in banners) {
-            c.drawText(txt, cx, 82f, glowPaint)
-            c.drawText(txt, cx, 82f, labelPaint)
+        for ((title, sub, cx) in banners) {
+            c.drawText(title, cx, 118f, glowPaint)
+            c.drawText(title, cx, 118f, labelPaint)
+            c.drawText(sub, cx, 182f, subStroke)
+            c.drawText(sub, cx, 182f, subPaint)
         }
         // Crisp glowing separator chevrons between sponsors
-        val sep = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 224, 88); strokeWidth = 6f; style = Paint.Style.STROKE }
-        for (sx in listOf(312f, 712f, 1012f)) {
-            c.drawPath(Path().apply { moveTo(sx - 12f, 28f); lineTo(sx + 8f, 64f); lineTo(sx - 12f, 100f) }, sep)
+        val sep = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(255, 224, 88)
+            strokeWidth = 8f
+            style = Paint.Style.STROKE
+            strokeJoin = Paint.Join.ROUND
+        }
+        for (sx in listOf(682f, 1366f, 2036f)) {
+            c.drawPath(Path().apply { moveTo(sx - 18f, 52f); lineTo(sx + 12f, 128f); lineTo(sx - 18f, 204f) }, sep)
         }
         return bmp
     }

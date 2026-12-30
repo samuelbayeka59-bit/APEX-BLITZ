@@ -371,8 +371,12 @@ object GlShaders {
         }
     """
 
-    private const val TEXTURED_FRAGMENT_SHADER = """
+    internal const val TEXTURED_FRAGMENT_SHADER = """
+        #ifdef GL_FRAGMENT_PRECISION_HIGH
+        precision highp float;
+        #else
         precision mediump float;
+        #endif
         uniform sampler2D uTexture;
         uniform float uAlpha;
         uniform float uGlow;
@@ -383,15 +387,16 @@ object GlShaders {
         void main() {
             vec2 uv = vUV;
             if (uAnimMode > 1.5) {
-                uv.x = fract(vUV.x * 0.42 + uScrollOffset - uTime * 0.16);
+                // Full 1.0x span with CPU-wrapped [0, 1) scroll phase: sharp readable phrases on every lap!
+                uv.x = fract(vUV.x + uScrollOffset);
             }
             vec4 tex = texture2D(uTexture, uv);
             if (tex.a < 0.05) discard;
             vec3 rgb = tex.rgb * uGlow;
             if (uAnimMode > 0.5) {
-                float sweep = smoothstep(0.0, 0.14, abs(fract(uv.x * 0.85 - uTime * 0.28) - 0.5));
-                float shimmer = (1.0 - sweep) * (uAnimMode > 1.5 ? 0.30 : 0.22);
-                float scan = 0.94 + 0.06 * sin(uv.y * 90.0 - uTime * 8.0);
+                float sweep = smoothstep(0.0, 0.14, abs(fract(uv.x * 0.85 - fract(uTime * 0.28)) - 0.5));
+                float shimmer = (1.0 - sweep) * (uAnimMode > 1.5 ? 0.24 : 0.20);
+                float scan = 0.95 + 0.05 * sin(uv.y * 64.0 - uTime * 6.0);
                 rgb = (rgb + vec3(shimmer * 0.45, shimmer * 0.82, shimmer)) * scan;
             }
             gl_FragColor = vec4(rgb, tex.a * uAlpha);

@@ -292,6 +292,7 @@ private fun ApexBlitzAuthenticatedApp(
     }
     LaunchedEffect(Unit) {
         NotificationHelper.ensureChannel(context)
+        EngagementJobService.schedulePeriodicOnly(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             !NotificationHelper.hasNotificationPermission(context)
         ) {
@@ -306,10 +307,10 @@ private fun ApexBlitzAuthenticatedApp(
                 Lifecycle.Event.ON_PAUSE -> {
                     EngagementJobService.isAppInForeground = false
                     viewModel.audioEngine.pauseAudio()
-                    // Arm OS network-connect job so notifications arrive when the phone connects to internet,
-                    // even while the app is completely closed (not just when opening/leaving the app!).
-                    val cooldownDelay = NotificationHelper.remainingCooldownMs(context)
-                    EngagementJobService.scheduleOnNextConnect(context, delayMs = cooldownDelay)
+                    // Arm OS network-connect job with zero extra latency so Android wakes the service
+                    // when the phone connects to internet while closed (NotificationHelper enforces cooldown!).
+                    EngagementJobService.schedulePeriodicOnly(context)
+                    EngagementJobService.scheduleOnNextConnect(context, delayMs = 0L)
                 }
                 Lifecycle.Event.ON_RESUME -> {
                     EngagementJobService.isAppInForeground = true

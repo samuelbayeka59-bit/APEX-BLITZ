@@ -145,6 +145,10 @@ class Race3DRenderer(
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         vboCache.clear()
+        releaseVideoPlayers()
+        failedVideoUrls.clear()
+        remoteAdTexCache.clear()
+        tattooTexCache.clear()
         GLES20.glClearColor(0.03f, 0.05f, 0.09f, 1f)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glEnable(GLES20.GL_BLEND)
@@ -668,7 +672,16 @@ class Race3DRenderer(
 
             val spec = GameCatalog.carById(r.carModelId)
             val key = "${spec.id}|${r.paintHex}|${r.rimHex}|${r.underglowHex}|${r.liveryIndex}"
-            if (carMeshCache.size > 32 && !carMeshCache.containsKey(key)) carMeshCache.clear()
+            if (carMeshCache.size > 32 && !carMeshCache.containsKey(key)) {
+                carMeshCache.values.forEach { oldMesh ->
+                    val vboId = vboCache.remove(oldMesh)
+                    if (vboId != null && vboId > 0) {
+                        vboIdScratch[0] = vboId
+                        GLES20.glDeleteBuffers(1, vboIdScratch, 0)
+                    }
+                }
+                carMeshCache.clear()
+            }
             val mesh = carMeshCache.getOrPut(key) {
                 MeshBuilder.buildCarMesh(spec.bodyStyle, r.paintHex, r.rimHex, r.underglowHex, r.liveryIndex, includeWheels = false)
             }
@@ -1257,7 +1270,7 @@ class Race3DRenderer(
         GLES20.glUniform3fv(uAmbient, 1, ambient, 0)
         GLES20.glUniform3fv(uFogColor, 1, fogCol, 0)
         GLES20.glUniform1f(uFogDensity, fogDensity)
-        GLES20.glUniform1f(uTime, timeSec)
+        GLES20.glUniform1f(uTime, timeSec % 120f)
     }
 
     private fun getOrCreateVbo(mesh: GlMesh): Int {
@@ -1380,7 +1393,8 @@ class Race3DRenderer(
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glUniform1i(tTex, 0)
 
-        GLES20.glUniform1f(tTime, timeSec)
+        val safeTime = (timeSec % 60f)
+        GLES20.glUniform1f(tTime, safeTime)
         GLES20.glUniform1f(tAnimMode, 0.0f)
         GLES20.glUniform1f(tScrollOffset, 0.0f)
 
@@ -1400,8 +1414,21 @@ class Race3DRenderer(
         val activeTrackId = track?.trackId ?: TrackId.NEON_BAY
         val nowMs = System.currentTimeMillis()
 
-        // Update any prepared remote video SurfaceTextures on the GL thread
-        videoAdCache.values.forEach { it.updateFrameIfReady() }
+        // Evict any failed video players immediately so decoder slots never starve TV billboards
+        val failedIter = videoAdCache.entries.iterator()
+        while (failedIter.hasNext()) {
+            val entry = failedIter.next()
+            if (entry.key in failedVideoUrls || entry.value.isReleased) {
+                entry.value.release()
+                if (entry.value.oesTexId != 0) {
+                    val del = intArrayOf(entry.value.oesTexId)
+                    GLES20.glDeleteTextures(1, del, 0)
+                }
+                failedIter.remove()
+            } else {
+                entry.value.updateFrameIfReady()
+            }
+        }
 
         val localPromoKey = "res://promo_montage"
 
@@ -1424,7 +1451,7 @@ class Race3DRenderer(
                     (placement == AdSlotCatalog.PLACEMENT_ROADSIDE && idx % 2 == 0)
                 if (showMontage && extTexturedProgram != 0 && context != null && localPromoKey !in failedVideoUrls) {
                     val uriStr = "android.resource://${context.packageName}/${R.raw.promo_montage}"
-                    val localPlayer = getOrCreateVideoPlayer(localPromoKey, localUri = Uri.parse(uriStr))
+                    val localPlayer = getOrCreateVideoPlayer(localPromoKey, localUri = Uri.parse(uriStr), priority = true)
                     if (localPlayer != null && localPlayer.isFrameReady) {
                         activeVideoTexMatrix = localPlayer.texMatrix
                         return Triple(localPlayer.oesTexId, 1.24f, 2)
@@ -1485,7 +1512,7 @@ class Race3DRenderer(
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
                 GLES20.glDisableVertexAttribArray(etPos)
                 GLES20.glDisableVertexAttribArray(etUV)
-                // Restore standard 2D textured program
+                // Restore standard 2D textured program and reset ALL shader uniforms cleanly
                 GLES20.glUseProgram(texturedProgram)
                 buf.position(0)
                 GLES20.glEnableVertexAttribArray(tPos)
@@ -1495,12 +1522,15 @@ class Race3DRenderer(
                 GLES20.glVertexAttribPointer(tUV, 2, GLES20.GL_FLOAT, false, 20, buf)
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
                 GLES20.glUniform1i(tTex, 0)
-                GLES20.glUniform1f(tTime, timeSec)
+                GLES20.glUniform1f(tTime, safeTime)
                 GLES20.glUniform1f(tAlpha, 1.0f)
+                GLES20.glUniform1f(tAnimMode, 0.0f)
+                GLES20.glUniform1f(tScrollOffset, 0.0f)
             } else {
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tid)
                 GLES20.glUniform1f(tGlow, glow)
                 GLES20.glUniform1f(tAnimMode, if (mode == 1) 1.0f else 0.0f)
+                GLES20.glUniform1f(tScrollOffset, 0.0f)
                 GLES20.glUniformMatrix4fv(tMVP, 1, false, mvp, 0)
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
             }
@@ -1536,7 +1566,7 @@ class Race3DRenderer(
                 if ((prop.pos - camPos).length() > 460f) continue
                 val (tid, baseGlow, mode) = resolveAdMedia(AdSlotCatalog.PLACEMENT_OVERHEAD_CENTER, idx)
                 if (tid == 0) continue
-                val pulseGlow = if (baseGlow > 0f) baseGlow + 0.10f * sin(timeSec * 3.2f) else 0.0f
+                val pulseGlow = if (baseGlow > 0f) baseGlow + 0.10f * sin(safeTime * 3.2f) else 0.0f
                 val yawDeg = Math.toDegrees(prop.yaw.toDouble()).toFloat()
                 val cy = prop.pos.y + prop.height * 0.82f
                 val faceOff = prop.depth * 0.5f + 0.30f
@@ -1553,19 +1583,23 @@ class Race3DRenderer(
             }
         }
 
-        // Continuous football-stadium LED perimeter ribbons (POT GL_REPEAT seamless horizontal scrolling!)
+        // Continuous football-stadium LED perimeter ribbons (POT 2048x256 GL_REPEAT with CPU-wrapped [0,1) scroll!)
         if (stadiumBoardProps.isNotEmpty() && stadiumLedRibbonTexId != 0) {
+            // Compute gentle smooth scrolling phase strictly in [0, 1) using Double precision so lap 2+ NEVER degrades!
+            val ledPhase = ((timeSec.toDouble() * 0.065) % 1.0).toFloat()
             GLES20.glUniform1f(tAlpha, 1.0f)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, stadiumLedRibbonTexId)
             GLES20.glUniform1f(tAnimMode, 2.0f)
             for ((idx, prop) in stadiumBoardProps.withIndex()) {
                 if ((prop.pos - camPos).length() > 360f) continue
-                val ledPulse = 1.18f + 0.14f * sin(timeSec * 4.2f + idx * 0.35f)
+                val ledPulse = 1.16f + 0.12f * sin(safeTime * 4.0f + (idx % 12) * 0.35f)
                 val yawDeg = Math.toDegrees(prop.yaw.toDouble()).toFloat()
                 val cy = prop.pos.y + 1.15f + prop.height * 0.5f
                 val faceOff = prop.depth * 0.5f + 0.16f
+                // Keep uScrollOffset strictly in [0.0, 1.0) on every single board regardless of segment index
+                val boardPhase = (((idx / 2) % 4) * 0.25f - ledPhase + 2.0f) % 1.0f
                 GLES20.glUniform1f(tGlow, ledPulse)
-                GLES20.glUniform1f(tScrollOffset, (idx / 2) * 0.18f)
+                GLES20.glUniform1f(tScrollOffset, boardPhase)
                 for (sign in listOf(-1f, 1f)) {
                     Matrix.setIdentityM(faceMat, 0)
                     Matrix.translateM(faceMat, 0, prop.pos.x, cy, prop.pos.z)
@@ -1587,9 +1621,23 @@ class Race3DRenderer(
         GLES20.glUseProgram(litProgram)
     }
 
-    private fun getOrCreateVideoPlayer(key: String, localUri: Uri? = null): VideoAdSlotPlayer? {
-        videoAdCache[key]?.let { return it }
-        if (videoAdCache.size >= 3) return null // Keep decoder count safe across all Android devices
+    private fun getOrCreateVideoPlayer(key: String, localUri: Uri? = null, priority: Boolean = false): VideoAdSlotPlayer? {
+        videoAdCache[key]?.let { if (!it.isReleased) return it }
+        if (videoAdCache.size >= 3) {
+            if (!priority) return null
+            // Make room for the bundled local promo montage TV screen by evicting one remote player
+            val evictKey = videoAdCache.keys.firstOrNull { it != key }
+            if (evictKey != null) {
+                val old = videoAdCache.remove(evictKey)
+                old?.release()
+                if (old != null && old.oesTexId != 0) {
+                    val del = intArrayOf(old.oesTexId)
+                    GLES20.glDeleteTextures(1, del, 0)
+                }
+            } else {
+                return null
+            }
+        }
         val texIds = IntArray(1)
         GLES20.glGenTextures(1, texIds, 0)
         val oesTexId = texIds[0]
@@ -1618,6 +1666,7 @@ class Race3DRenderer(
         val oesTexId: Int,
         onError: () -> Unit
     ) {
+        private val lock = Any()
         private val surfaceTexture = SurfaceTexture(oesTexId)
         private val surface = Surface(surfaceTexture)
         private var mediaPlayer: MediaPlayer? = null
@@ -1625,9 +1674,13 @@ class Race3DRenderer(
         @Volatile private var frameAvailable = false
         @Volatile var isFrameReady = false
             private set
+        @Volatile var isReleased = false
+            private set
 
         init {
-            surfaceTexture.setOnFrameAvailableListener { frameAvailable = true }
+            surfaceTexture.setOnFrameAvailableListener {
+                if (!isReleased) frameAvailable = true
+            }
             runCatching {
                 val mp = MediaPlayer()
                 mp.setAudioAttributes(
@@ -1645,7 +1698,20 @@ class Race3DRenderer(
                     mp.setDataSource(url)
                 }
                 mp.setOnPreparedListener { prepared ->
-                    runCatching { prepared.start() }
+                    synchronized(lock) {
+                        if (!isReleased) runCatching { prepared.start() }
+                    }
+                }
+                // Explicit loop fallback for codecs that ignore isLooping=true with SurfaceTexture
+                mp.setOnCompletionListener { finished ->
+                    synchronized(lock) {
+                        if (!isReleased) {
+                            runCatching {
+                                finished.seekTo(0)
+                                finished.start()
+                            }
+                        }
+                    }
                 }
                 mp.setOnErrorListener { _, _, _ ->
                     onError()
@@ -1661,22 +1727,30 @@ class Race3DRenderer(
         }
 
         fun updateFrameIfReady() {
-            if (!frameAvailable) return
-            frameAvailable = false
-            runCatching {
-                surfaceTexture.updateTexImage()
-                surfaceTexture.getTransformMatrix(texMatrix)
-                isFrameReady = true
+            if (isReleased || !frameAvailable) return
+            synchronized(lock) {
+                if (isReleased || !frameAvailable) return
+                frameAvailable = false
+                runCatching {
+                    surfaceTexture.updateTexImage()
+                    surfaceTexture.getTransformMatrix(texMatrix)
+                    isFrameReady = true
+                }
             }
         }
 
         fun release() {
-            runCatching { mediaPlayer?.stop() }
-            runCatching { mediaPlayer?.release() }
-            mediaPlayer = null
-            runCatching { surface.release() }
-            runCatching { surfaceTexture.release() }
-            isFrameReady = false
+            synchronized(lock) {
+                if (isReleased) return
+                isReleased = true
+                frameAvailable = false
+                isFrameReady = false
+                runCatching { mediaPlayer?.stop() }
+                runCatching { mediaPlayer?.release() }
+                mediaPlayer = null
+                runCatching { surface.release() }
+                runCatching { surfaceTexture.release() }
+            }
         }
     }
 
@@ -1720,7 +1794,11 @@ class Race3DRenderer(
     private fun getOrCreateTattooTex(liveryIndex: Int, isSide: Boolean): Int {
         val key = liveryIndex * 2 + (if (isSide) 1 else 0)
         tattooTexCache[key]?.let { return it }
-        if (tattooTexCache.size > 48) tattooTexCache.clear()
+        if (tattooTexCache.size > 48) {
+            val ids = tattooTexCache.values.filter { it != 0 }.toIntArray()
+            if (ids.isNotEmpty()) GLES20.glDeleteTextures(ids.size, ids, 0)
+            tattooTexCache.clear()
+        }
         val bmp = CarTattooArt.createTattooBitmap(liveryIndex, isSide)
         val id = uploadBitmapTexture(bmp)
         bmp.recycle()
@@ -1728,68 +1806,59 @@ class Race3DRenderer(
         return id
     }
 
-    /** Projects crisp artistic racing tattoo decals onto hood, roof & left/right doors of a 3D car. */
+    private val tattooMeshCache = HashMap<com.example.data.BodyStyle, MeshBuilder.CarTattooMeshes?>()
+
+    private fun getOrCreateTattooMeshes(style: com.example.data.BodyStyle): MeshBuilder.CarTattooMeshes? {
+        if (tattooMeshCache.containsKey(style)) return tattooMeshCache[style]
+        val built = MeshBuilder.buildCarTattooMeshes(style)
+        tattooMeshCache[style] = built
+        return built
+    }
+
+    /** Renders skin-tight body-conforming racing tattoo decals onto doors, sloping hood & curved roof of a 3D car. */
     private fun drawCarTattoos(parentMat: FloatArray, style: com.example.data.BodyStyle, liveryIndex: Int) {
-        val buf = texQuadBuf ?: return
-        if (style == com.example.data.BodyStyle.FORMULA_OPEN) return
+        val meshes = getOrCreateTattooMeshes(style) ?: return
         val sideTex = getOrCreateTattooTex(liveryIndex, isSide = true)
         val topTex = getOrCreateTattooTex(liveryIndex, isSide = false)
         if (sideTex == 0 && topTex == 0) return
 
-        val b = MeshBuilder.carTattooBounds(style)
-        val halfW = b[0]; val halfLen = b[1]; val sideY = b[2]; val hoodY = b[3]; val roofY = b[4]
+        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, parentMat, 0)
 
         GLES20.glUseProgram(texturedProgram)
-        buf.position(0)
         GLES20.glEnableVertexAttribArray(tPos)
-        GLES20.glVertexAttribPointer(tPos, 3, GLES20.GL_FLOAT, false, 20, buf)
-        buf.position(3)
         GLES20.glEnableVertexAttribArray(tUV)
-        GLES20.glVertexAttribPointer(tUV, 2, GLES20.GL_FLOAT, false, 20, buf)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glUniform1i(tTex, 0)
-        GLES20.glUniform1f(tTime, timeSec)
+        GLES20.glUniformMatrix4fv(tMVP, 1, false, mvpMatrix, 0)
+        GLES20.glUniform1f(tTime, timeSec % 60f)
         GLES20.glUniform1f(tAlpha, 0.96f)
         GLES20.glUniform1f(tGlow, if (liveryIndex >= 30) 1.24f else 1.05f)
         GLES20.glUniform1f(tAnimMode, 0.0f)
         GLES20.glUniform1f(tScrollOffset, 0.0f)
 
-        // Left & right door tattoos
-        if (sideTex != 0) {
+        GLES20.glDepthMask(false)
+        GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
+        GLES20.glPolygonOffset(-2.0f, -2.0f)
+
+        if (sideTex != 0 && meshes.sideVertexCount > 0) {
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, sideTex)
-            for (sx in listOf(-1f, 1f)) {
-                Matrix.setIdentityM(scratchMatB, 0)
-                Matrix.translateM(scratchMatB, 0, sx * (halfW + 0.048f), sideY, -0.05f)
-                Matrix.rotateM(scratchMatB, 0, if (sx > 0f) 90f else -90f, 0f, 1f, 0f)
-                Matrix.scaleM(scratchMatB, 0, halfLen * 0.92f, 0.44f, 1f)
-                Matrix.multiplyMM(scratchMatA, 0, parentMat, 0, scratchMatB, 0)
-                Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, scratchMatA, 0)
-                GLES20.glUniformMatrix4fv(tMVP, 1, false, mvpMatrix, 0)
-                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
-            }
+            meshes.sideBuffer.position(0)
+            GLES20.glVertexAttribPointer(tPos, 3, GLES20.GL_FLOAT, false, 20, meshes.sideBuffer)
+            meshes.sideBuffer.position(3)
+            GLES20.glVertexAttribPointer(tUV, 2, GLES20.GL_FLOAT, false, 20, meshes.sideBuffer)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, meshes.sideVertexCount)
         }
-        // Hood & roof emblem tattoos
-        if (topTex != 0) {
+        if (topTex != 0 && meshes.topVertexCount > 0) {
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, topTex)
-            Matrix.setIdentityM(scratchMatB, 0)
-            Matrix.translateM(scratchMatB, 0, 0f, hoodY + 0.03f, halfLen * 0.48f)
-            Matrix.rotateM(scratchMatB, 0, -90f, 1f, 0f, 0f)
-            Matrix.scaleM(scratchMatB, 0, halfW * 1.18f, halfLen * 0.46f, 1f)
-            Matrix.multiplyMM(scratchMatA, 0, parentMat, 0, scratchMatB, 0)
-            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, scratchMatA, 0)
-            GLES20.glUniformMatrix4fv(tMVP, 1, false, mvpMatrix, 0)
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
-
-            Matrix.setIdentityM(scratchMatB, 0)
-            Matrix.translateM(scratchMatB, 0, 0f, roofY + 0.03f, -0.05f)
-            Matrix.rotateM(scratchMatB, 0, -90f, 1f, 0f, 0f)
-            Matrix.scaleM(scratchMatB, 0, halfW * 0.90f, 0.68f, 1f)
-            Matrix.multiplyMM(scratchMatA, 0, parentMat, 0, scratchMatB, 0)
-            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, scratchMatA, 0)
-            GLES20.glUniformMatrix4fv(tMVP, 1, false, mvpMatrix, 0)
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+            meshes.topBuffer.position(0)
+            GLES20.glVertexAttribPointer(tPos, 3, GLES20.GL_FLOAT, false, 20, meshes.topBuffer)
+            meshes.topBuffer.position(3)
+            GLES20.glVertexAttribPointer(tUV, 2, GLES20.GL_FLOAT, false, 20, meshes.topBuffer)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, meshes.topVertexCount)
         }
 
+        GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL)
+        GLES20.glDepthMask(true)
         GLES20.glDisableVertexAttribArray(tPos)
         GLES20.glDisableVertexAttribArray(tUV)
         GLES20.glUseProgram(litProgram)

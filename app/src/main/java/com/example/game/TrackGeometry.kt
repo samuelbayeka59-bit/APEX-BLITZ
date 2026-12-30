@@ -163,7 +163,7 @@ class TrackGeometry(val trackId: TrackId) {
             TrackId.SKY_BRIDGE -> 4.1f
             TrackId.STORM_COAST -> 4.1f
             TrackId.REDLINE_GORGE -> 4.1f
-            TrackId.SAKURA_PASS -> 3.9f
+            TrackId.SAKURA_PASS -> 4.2f
             TrackId.EMERALD_JUNGLE -> 4.0f
             TrackId.HIGHWAY_SIERRA -> 4.0f
             TrackId.ALPINE_SNOW -> 4.0f
@@ -198,7 +198,7 @@ class TrackGeometry(val trackId: TrackId) {
             TrackId.SKY_BRIDGE -> floatArrayOf(3.2f, 2.0f, 8.8f, 5.0f)
             TrackId.STORM_COAST -> floatArrayOf(10.0f, 6.8f, 7.2f, 4.4f)
             TrackId.REDLINE_GORGE -> floatArrayOf(13.5f, 9.0f, 9.8f, 6.4f)  // alpine rollercoaster switchbacks
-            TrackId.SAKURA_PASS -> floatArrayOf(15.5f, 10.5f, 9.5f, 6.2f)   // true winding serpentine mountain touge
+            TrackId.SAKURA_PASS -> floatArrayOf(11.5f, 7.2f, 9.0f, 5.8f)   // winding serpentine mountain touge without self-fold
             TrackId.EMERALD_JUNGLE -> floatArrayOf(8.5f, 6.2f, 7.0f, 4.5f)
             TrackId.HIGHWAY_SIERRA -> floatArrayOf(12.5f, 8.0f, 8.5f, 5.2f) // sweeping mountain highway climbs
             TrackId.ALPINE_SNOW -> floatArrayOf(9.5f, 6.5f, 8.5f, 5.2f)
@@ -245,7 +245,7 @@ class TrackGeometry(val trackId: TrackId) {
             TrackId.SKY_BRIDGE -> floatArrayOf(9f, -7f, 6f, -5f, 16f, 11f)
             TrackId.STORM_COAST -> floatArrayOf(-19f, 16f, -14f, 16f, 12f, 9f)
             TrackId.REDLINE_GORGE -> floatArrayOf(22f, -20f, 18f, -16f, 15f, 11f)
-            TrackId.SAKURA_PASS -> floatArrayOf(25f, -23f, 21f, -19f, 15f, 10f)
+            TrackId.SAKURA_PASS -> floatArrayOf(16f, -15f, 14f, -13f, 14f, 9.5f)
             TrackId.EMERALD_JUNGLE -> floatArrayOf(-16f, 14f, -12f, 13f, 11f, 8f)
             TrackId.HIGHWAY_SIERRA -> floatArrayOf(21f, -18f, 17f, -15f, 14f, 10f)
             TrackId.ALPINE_SNOW -> floatArrayOf(-17f, 15f, -14f, 12f, 14f, 10f)
@@ -302,8 +302,8 @@ class TrackGeometry(val trackId: TrackId) {
         for (spec in branchSpecs) {
             val eIdx = spec.entryIdx.coerceIn(2, count - 16)
             val xIdx = spec.exitIdx.coerceIn(eIdx + 10, count - 2)
-            branchJunctionBuffers.add((eIdx - 6).coerceAtLeast(0)..(eIdx + 9).coerceAtMost(count - 1))
-            branchJunctionBuffers.add((xIdx - 9).coerceAtLeast(0)..(xIdx + 6).coerceAtMost(count - 1))
+            branchJunctionBuffers.add((eIdx - 7).coerceAtLeast(0)..(eIdx + 11).coerceAtMost(count - 1))
+            branchJunctionBuffers.add((xIdx - 11).coerceAtLeast(0)..(xIdx + 7).coerceAtMost(count - 1))
         }
         val bridgeRanges = bridges.map { it.startIdx..it.endIdx }
         val jumpRanges = jumpGaps.map { (it.launchRampIdx - 3).coerceAtLeast(0)..(it.endIdx + 3).coerceAtMost(count - 1) }
@@ -703,17 +703,69 @@ class TrackGeometry(val trackId: TrackId) {
         val i4 = entryIdx + ((exitIdx - entryIdx) * 0.75f).toInt()
 
         val sideF = sideSign.toFloat()
-        val mouthOff = roadHalfWidth + branchHalfWidth * 0.62f
+        val mouthOff = roadHalfWidth + branchHalfWidth * 0.78f
+        val isUnderground = (kind == BranchKind.UNDERGROUND_TUNNEL)
+        val effVertDelta = if (isUnderground) minOf(verticalDelta, -14.8f) else verticalDelta
+        val minBaseOff = if (isUnderground) {
+            roadHalfWidth + branchHalfWidth + 24f
+        } else {
+            roadHalfWidth + branchHalfWidth + 16f
+        }
+        val effOff = maxOf(offsetMeters * (if (isUnderground) 0.92f else 0.80f), minBaseOff)
 
-        val effOff = (offsetMeters * 0.62f).coerceAtLeast(22f)
-        // Smooth departure & merge points aligned FLUSH with the opened main-road barrier mouth so drivers clearly see the ramp ahead!
-        val pStart = ePos + eRight * (sideF * (roadHalfWidth - 1.0f))
-        val pEntry = ePos + eRight * (sideF * mouthOff) + eFwd * 15f + Vec3(0f, verticalDelta * 0.06f, 0f)
-        val p2 = rawSamples[i2] + tempRight[i2] * (sideF * effOff * 0.86f) + Vec3(0f, verticalDelta * 0.56f, 0f)
-        val p3 = rawSamples[i3] + tempRight[i3] * (sideF * effOff) + Vec3(0f, verticalDelta, 0f)
-        val p4 = rawSamples[i4] + tempRight[i4] * (sideF * effOff * 0.84f) + Vec3(0f, verticalDelta * 0.56f, 0f)
-        val pExit = xPos + xRight * (sideF * mouthOff) - xFwd * 15f + Vec3(0f, verticalDelta * 0.06f, 0f)
-        val pEnd = xPos + xRight * (sideF * (roadHalfWidth - 1.0f))
+        fun pushOutOfMainRoad(pt: Vec3, fallbackDir: Vec3, minHorizClear: Float, maxVertOverlap: Float): Vec3 {
+            var x = pt.x
+            var z = pt.z
+            val y = pt.y
+            val minD2 = minHorizClear * minHorizClear
+            for (pass in 0 until 2) {
+                for (m in rawSamples) {
+                    if (abs(y - m.y) > maxVertOverlap) continue
+                    val dx = x - m.x
+                    val dz = z - m.z
+                    val d2 = dx * dx + dz * dz
+                    if (d2 < minD2) {
+                        val d = kotlin.math.sqrt(d2)
+                        if (d > 0.01f) {
+                            val push = (minHorizClear - d) + 0.5f
+                            x += (dx / d) * push
+                            z += (dz / d) * push
+                        } else {
+                            x += fallbackDir.x * minHorizClear
+                            z += fallbackDir.z * minHorizClear
+                        }
+                    }
+                }
+            }
+            return Vec3(x, y, z)
+        }
+
+        val midClear = roadHalfWidth + branchHalfWidth + (if (isUnderground) 14.0f else 6.5f)
+        val vertCheck = if (isUnderground) 15.5f else 9.0f
+
+        // Smooth departure & merge points aligned FLUSH outside the opened main-road barrier mouth so drivers never clip a wall!
+        val pStart = ePos + eRight * (sideF * (roadHalfWidth + 0.10f))
+        val pEntry = ePos + eRight * (sideF * mouthOff) + eFwd * 17f + Vec3(0f, effVertDelta * 0.06f, 0f)
+        val p2 = pushOutOfMainRoad(
+            rawSamples[i2] + tempRight[i2] * (sideF * effOff * 0.88f) + Vec3(0f, effVertDelta * 0.58f, 0f),
+            tempRight[i2] * sideF,
+            midClear,
+            vertCheck
+        )
+        val p3 = pushOutOfMainRoad(
+            rawSamples[i3] + tempRight[i3] * (sideF * effOff) + Vec3(0f, effVertDelta, 0f),
+            tempRight[i3] * sideF,
+            midClear,
+            vertCheck
+        )
+        val p4 = pushOutOfMainRoad(
+            rawSamples[i4] + tempRight[i4] * (sideF * effOff * 0.86f) + Vec3(0f, effVertDelta * 0.58f, 0f),
+            tempRight[i4] * sideF,
+            midClear,
+            vertCheck
+        )
+        val pExit = xPos + xRight * (sideF * mouthOff) - xFwd * 17f + Vec3(0f, effVertDelta * 0.06f, 0f)
+        val pEnd = xPos + xRight * (sideF * (roadHalfWidth + 0.10f))
 
         val ctrl = listOf(pStart, pEntry, p2, p3, p4, pExit, pEnd)
         val tangents = Array(ctrl.size) { k ->
@@ -748,6 +800,24 @@ class TrackGeometry(val trackId: TrackId) {
             }
         }
         pts.add(ctrl.last())
+
+        // Post-spline clearance sweep on interior samples so curved tunnel shells never slice into the main road!
+        val lastIdx = pts.lastIndex.coerceAtLeast(1)
+        val sampleClear = roadHalfWidth + branchHalfWidth + (if (isUnderground) 11.5f else 4.5f)
+        for (k in 8 until (pts.size - 8)) {
+            val frac = k.toFloat() / lastIdx
+            val edgeFade = (minOf(frac, 1f - frac) / 0.14f).coerceIn(0f, 1f)
+            if (edgeFade <= 0f) continue
+            val orig = pts[k]
+            val pushed = pushOutOfMainRoad(orig, tempRight[i3] * sideF, sampleClear, vertCheck)
+            if (pushed.x != orig.x || pushed.z != orig.z) {
+                pts[k] = Vec3(
+                    orig.x + (pushed.x - orig.x) * edgeFade,
+                    orig.y,
+                    orig.z + (pushed.z - orig.z) * edgeFade
+                )
+            }
+        }
 
         val bSamples = ArrayList<TrackSample>(pts.size)
         var acc = 0f
@@ -1411,10 +1481,24 @@ class TrackGeometry(val trackId: TrackId) {
             }
         }
 
-        // Glowing fork-entry and merge-exit portals for EVERY REAL BranchRoute!
+        // Glowing fork-entry and merge-exit portals for EVERY REAL BranchRoute — placed ONLY where both pillars clear main road!
         for (br in branchList) {
-            val bStart = br.samples[1]
-            val bEnd = br.samples[(br.samples.size - 2).coerceAtLeast(1)]
+            val minPortalClear = roadHalfWidth + br.roadHalfWidth + 3.0f
+            val minPortalClearSq = minPortalClear * minPortalClear
+            fun isClearOfMain(pos: Vec3): Boolean {
+                for (m in pts) {
+                    val dx = pos.x - m.pos.x
+                    val dz = pos.z - m.pos.z
+                    if (dx * dx + dz * dz < minPortalClearSq && abs(pos.y - m.pos.y) < 12f) return false
+                }
+                return true
+            }
+            val startIdx = (6..(br.samples.size / 2)).firstOrNull { isClearOfMain(br.samples[it].pos) }
+                ?: (br.samples.size / 4).coerceAtLeast(1)
+            val endIdx = ((br.samples.lastIndex - 6) downTo (br.samples.size / 2)).firstOrNull { isClearOfMain(br.samples[it].pos) }
+                ?: ((br.samples.size * 3) / 4).coerceAtMost(br.samples.lastIndex - 1)
+            val bStart = br.samples[startIdx]
+            val bEnd = br.samples[endIdx]
             val bAccent = when (br.kind) {
                 BranchKind.UNDERGROUND_TUNNEL -> floatArrayOf(0.86f, 0.92f, 0.98f) // crisp tunnel white-blue
                 BranchKind.ELEVATED_BYPASS -> floatArrayOf(0.95f, 0.74f, 0.22f)    // realistic highway amber
@@ -1548,26 +1632,34 @@ class TrackGeometry(val trackId: TrackId) {
         }
 
         // Continuous football-stadium-style LED perimeter advertising ribbons along BOTH sides of the track!
-        // Uses 2-sample chord spans to remain 100% continuous while staying well inside the GPU vertex budget.
-        for (i in 0 until pts.size step 2) {
+        // Uses 3-sample spans for longer, cleaner readable phrases while staying well inside the GPU vertex budget.
+        for (i in 0 until pts.size step 3) {
             val s = pts[i]
             val sMid = pts[(i + 1) % pts.size]
-            val nextS = pts[(i + 2) % pts.size]
-            if (s.inTunnel || sMid.inTunnel || s.shortcutSide != 0 || sMid.shortcutSide != 0) continue
-            if (jumpGapZones.any { i in (it.launchRampIdx - 1)..(it.endIdx + 1) || ((i + 1) % pts.size) in (it.launchRampIdx - 1)..(it.endIdx + 1) }) continue
-            val segLen = (nextS.pos - s.pos).length().coerceIn(8.0f, 38.0f)
+            val sEndMid = pts[(i + 2) % pts.size]
+            val nextS = pts[(i + 3) % pts.size]
+            if (s.inTunnel || sMid.inTunnel || sEndMid.inTunnel ||
+                s.shortcutSide != 0 || sMid.shortcutSide != 0 || sEndMid.shortcutSide != 0
+            ) continue
+            if (jumpGapZones.any {
+                    i in (it.launchRampIdx - 1)..(it.endIdx + 1) ||
+                        ((i + 1) % pts.size) in (it.launchRampIdx - 1)..(it.endIdx + 1) ||
+                        ((i + 2) % pts.size) in (it.launchRampIdx - 1)..(it.endIdx + 1)
+                }
+            ) continue
+            val segLen = (nextS.pos - s.pos).length().coerceIn(8.0f, 52.0f)
             val midPos = (s.pos + nextS.pos) * 0.5f
             val fwd = (nextS.pos - s.pos).normalized()
             val yaw = atan2(fwd.x, fwd.z)
             for (side in listOf(-1f, 1f)) {
-                if (s.ravineSide == side.toInt() || sMid.ravineSide == side.toInt()) continue
+                if (s.ravineSide == side.toInt() || sMid.ravineSide == side.toInt() || sEndMid.ravineSide == side.toInt()) continue
                 val lp = midPos + sMid.right * (side * (roadHalfWidth + 1.18f))
-                if (!clearOfBranches(lp, 2.8f)) continue
+                if (!clearOfBranches(lp, 3.2f)) continue
                 list.add(
                     SceneryProp(
                         pos = Vec3(lp.x, lp.y, lp.z),
                         yaw = yaw + (if (side < 0f) PI.toFloat() * 0.5f else -PI.toFloat() * 0.5f),
-                        width = segLen * 1.04f,
+                        width = segLen * 1.02f,
                         height = 2.65f,
                         depth = 0.30f,
                         colorRgb = floatArrayOf(0.28f, 0.34f, 0.42f),
