@@ -298,9 +298,11 @@ fun RaceScreen(
         }
     }
 
-    // Lightweight 30Hz HUD snapshot polling + haptics playback + online telemetry publishing every 260ms
+    // Lightweight 30Hz HUD snapshot polling + haptics playback + quota-friendly online telemetry every 950ms (~75% fewer Firebase writes/reads)
     LaunchedEffect(engine) {
         var teleTimer = 0L
+        var netTimer = 0L
+        var finalTelemetrySent = false
         while (true) {
             val snap = engine.snapshot()
             hud = snap
@@ -312,11 +314,15 @@ fun RaceScreen(
                 outcomeSaved = true
                 viewModel.submitRaceOutcome(snap.outcome)
             }
-            if (config.onlineRoomId != null && engine.raceStarted && teleTimer >= 260L) {
+            val p = engine.player
+            val onlineRoomId = config.onlineRoomId
+            val shouldSendTelemetry = onlineRoomId != null && engine.raceStarted &&
+                !finalTelemetrySent && (teleTimer >= 950L || (p.finished && !finalTelemetrySent))
+            if (shouldSendTelemetry) {
                 teleTimer = 0L
-                val p = engine.player
+                if (p.finished) finalTelemetrySent = true
                 viewModel.publishOnlineTelemetry(
-                    roomId = config.onlineRoomId,
+                    roomId = onlineRoomId,
                     memberUids = config.onlineMemberUids,
                     progress = (p.totalDistance / track.totalLength).toDouble(),
                     lap = p.lap,
@@ -328,11 +334,13 @@ fun RaceScreen(
                     finishTimeMs = p.finishTimeMs
                 )
             }
-            if (config.requiresInternet && !hud.finished && (teleTimer % 990L < 33L)) {
+            if (config.requiresInternet && !hud.finished && netTimer >= 990L) {
+                netTimer = 0L
                 viewModel.networkMonitor.checkCurrentlyOnline()
             }
             delay(33L)
             teleTimer += 33L
+            netTimer += 33L
         }
     }
 

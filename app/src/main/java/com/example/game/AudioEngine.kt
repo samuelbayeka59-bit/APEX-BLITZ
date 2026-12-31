@@ -866,6 +866,33 @@ class AudioEngine {
         playTone(210.0, 620.0, 260, 0.26f)
     }
 
+    /** Crackling high-voltage electric bolt sound when an enemy PLASMA_LANCE is chasing the player. */
+    fun playPlasmaPursuit(proximity01: Float) {
+        val gap = (420L - (proximity01.coerceIn(0f, 1f) * 240f).toLong()).coerceIn(150L, 420L)
+        if (!allowSfx("plasma_pursuit", gap)) return
+        thread(isDaemon = true) {
+            val durMs = 155
+            val count = (sampleRate * durMs) / 1000
+            val pcm = ShortArray(count)
+            var p1 = 0.0
+            var p2 = 0.0
+            val gain = scaledGain(0.18f + 0.18f * proximity01.coerceIn(0f, 1f))
+            for (i in 0 until count) {
+                val t = i.toDouble() / count
+                val crackle = if (Random.nextFloat() < 0.08f) Random.nextDouble(-1.0, 1.0) else 0.0
+                val f1 = 160.0 + 480.0 * sin(t * PI * 3.0) * sin(t * PI * 3.0)
+                val f2 = 980.0 + 620.0 * (1.0 - t)
+                p1 += 2.0 * PI * f1 / sampleRate
+                p2 += 2.0 * PI * f2 / sampleRate
+                val hum = sin(p1) * 0.45 + sin(p2) * 0.30
+                val env = (1.0 - t * 0.45) * (if (t < 0.06) t / 0.06 else 1.0)
+                val s = tanh((hum + crackle * 0.9) * 1.45) * env * gain
+                pcm[i] = (s * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
+            }
+            writePcm(pcm)
+        }
+    }
+
     fun playBarge() {
         if (!canPlaySfx()) return
         playNoiseSweep(170.0, 52.0, 290, 0.34f)

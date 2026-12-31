@@ -274,4 +274,29 @@ class TrackIntegrityAuditTest {
             checkBuffer("top", tattoos.topBuffer, tattoos.topVertexCount, checkWheelBay = false)
         }
     }
+
+    @Test
+    fun jumpRampElevationMatchesExactArcLengthAndGarageHidesDriver() {
+        val track = TrackGeometry(TrackId.SKY_BRIDGE)
+        assertTrue("SKY_BRIDGE must contain a jump gap", track.jumpGapZones.isNotEmpty())
+        val zone = track.jumpGapZones.first()
+        val rampMidIdx = (zone.launchRampIdx + zone.startIdx) / 2
+        val sampleS = track.samples[rampMidIdx].s
+        val span = (zone.startIdx - zone.launchRampIdx).coerceAtLeast(1).toFloat()
+        val tExpected = ((rampMidIdx - zone.launchRampIdx) / span).coerceIn(0f, 1f)
+        val expectedElev = tExpected * tExpected * zone.rampHeight
+        val actualElev = track.jumpRampElevationAtDistance(sampleS)
+        assertTrue(
+            "Jump ramp elevation mismatch at exact sample s=$sampleS: expected=$expectedElev actual=$actualElev",
+            abs(actualElev - expectedElev) <= 0.12f
+        )
+
+        val withDriver = MeshBuilder.buildCarMesh(com.example.data.BodyStyle.COUPE_GT, "#FF2244", "#DDDDDD", "#00EEFF", 0, includeWheels = false, includeDriver = true)
+        val noDriver = MeshBuilder.buildCarMesh(com.example.data.BodyStyle.COUPE_GT, "#FF2244", "#DDDDDD", "#00EEFF", 0, includeWheels = false, includeDriver = false)
+        assertTrue("Garage car mesh without driver must have fewer vertices", noDriver.vertexCount < withDriver.vertexCount)
+
+        assertTrue("Global leaderboard must contain ZERO bots", !com.example.data.GameRepository.INCLUDE_LEADERBOARD_BOTS)
+        val maxMult = RaceEngine.computeAiSpeedMultiplier(1.0f, 200f)
+        assertTrue("AI speed multiplier must stay fair <= 0.99f (got $maxMult)", maxMult <= 0.99f)
+    }
 }

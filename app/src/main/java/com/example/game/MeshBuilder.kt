@@ -493,7 +493,22 @@ object MeshBuilder {
 
             val inJumpGap = track.jumpGapAtIndex(i)
             if (inJumpGap != null) {
-                // Broken bridge air gap: glowing warning beacons on the sheared edge!
+                // Real sunken concrete/gravel floor below broken-bridge gap with climb-out ramp on far edge!
+                val dropDepth = 4.2f
+                val isLastGapSeg = (i == inJumpGap.endIdx - 1)
+                val dropA = dropDepth
+                val dropB = if (isLastGapSeg) 0f else dropDepth
+                val lowAL = a.pos - a.right * hw - a.up * dropA
+                val lowAR = a.pos + a.right * hw - a.up * dropA
+                val lowBL = b.pos - b.right * hw - b.up * dropB
+                val lowBR = b.pos + b.right * hw - b.up * dropB
+                val lowCol = if (isLastGapSeg) floatArrayOf(0.46f, 0.44f, 0.36f) else floatArrayOf(0.32f, 0.30f, 0.27f)
+                acc.quad(lowAL, lowAR, lowBR, lowBL, lowCol[0], lowCol[1], lowCol[2], 1f, emissive = -0.32f, customNormal = a.up)
+                // Low retaining curbs along the sunken recovery bed
+                val curbH = 1.6f
+                acc.quad(lowAL, lowBL, lowBL + b.up * curbH, lowAL + a.up * curbH, 0.28f, 0.30f, 0.34f, 1f, -1.04f, a.right)
+                acc.quad(lowAR, lowAR + a.up * curbH, lowBR + b.up * curbH, lowBR, 0.28f, 0.30f, 0.34f, 1f, -1.04f, a.right * -1f)
+                // Glowing warning beacons on the sheared upper bridge edges!
                 if (i == inJumpGap.startIdx || i == inJumpGap.endIdx - 1) {
                     val edgeP = if (i == inJumpGap.startIdx) a else b
                     val beaconCol = if (i == inJumpGap.startIdx) floatArrayOf(1.0f, 0.34f, 0.12f) else floatArrayOf(0.10f, 0.94f, 0.62f)
@@ -1043,8 +1058,8 @@ object MeshBuilder {
                 val a = pts[i]
                 val b = pts[i + 1]
                 val shade = if (i % 2 == 0) 1.0f else 0.90f
-                val drawLeftWall = a.shortcutSide != -1 && b.shortcutSide != -1
-                val drawRightWall = a.shortcutSide != 1 && b.shortcutSide != 1
+                val drawLeftWall = !(a.shortcutSide == -1 && b.shortcutSide == -1)
+                val drawRightWall = !(a.shortcutSide == 1 && b.shortcutSide == 1)
 
                 if (isBoxTunnel) {
                     // Double-walled solid tiled concrete highway tunnel (matches clean urban masonry tunnels!)
@@ -1209,9 +1224,9 @@ object MeshBuilder {
                     val bBL = b.pos - b.right * rW
                     val bBR = b.pos + b.right * rW
                     // Outer concrete cut-wall always solid unless touching main road; inner wall open at road merge mouth & clear of main road
-                    val openInnerMouth = (isEntryRamp && k < 5) || (isExitRamp && k > bPts.size - 7)
+                    val openInnerMouth = (isEntryRamp && k < 3) || (isExitRamp && k > bPts.size - 5)
                     fun rampWallClearsMain(p: Vec3): Boolean {
-                        val minR = hw + 1.8f
+                        val minR = hw + 0.35f
                         val minR2 = minR * minR
                         for (m in pts) {
                             if (kotlin.math.abs(p.y - m.pos.y) > 8.0f) continue
@@ -2219,10 +2234,10 @@ object MeshBuilder {
         val frontArchBulge = if (isF1) 0.72f else if (isSuv) 1.01f else 1.03f
         val waistPinch = if (isF1) 0.83f else if (isSuv) 0.98f else 0.87f
         val bodyRings = listOf(
-            // Rear bumper / tapered diffuser tail
-            carRing(-hl, hw * 0.78f, baseY + 0.15f, baseY + bodyH * 0.52f, topY - 0.07f, topY - 0.05f, 0.90f, 0.02f),
-            carRing(-hl * 0.92f, hw * 0.90f, baseY + 0.07f, baseY + bodyH * 0.53f, topY - 0.02f, topY + 0.01f, 0.89f, 0.03f),
-            carRing(-hl * 0.82f, hw * 1.00f, baseY + 0.03f, baseY + bodyH * 0.53f, topY + 0.02f, topY + 0.05f, 0.89f, 0.04f),
+            // Smooth rounded rear bumper & wide diffuser tail (no pointed wedge!)
+            carRing(-hl, hw * 0.90f, baseY + 0.12f, baseY + bodyH * 0.56f, topY - 0.04f, topY - 0.02f, 0.94f, 0.03f),
+            carRing(-hl * 0.93f, hw * 0.96f, baseY + 0.06f, baseY + bodyH * 0.55f, topY, topY + 0.02f, 0.92f, 0.035f),
+            carRing(-hl * 0.82f, hw * 1.01f, baseY + 0.03f, baseY + bodyH * 0.54f, topY + 0.03f, topY + 0.055f, 0.90f, 0.04f),
             // Muscular wide rear haunches over rear wheel arch
             carRing(-wl.wheelZ - 0.36f, hw * rearArchBulge, baseY, baseY + bodyH * 0.56f, topY + 0.05f, topY + 0.08f, 0.88f, 0.05f),
             carRing(-wl.wheelZ, hw * (rearArchBulge * 1.025f), baseY, baseY + bodyH * 0.56f, topY + 0.06f, topY + 0.09f, 0.87f, 0.06f),
@@ -2234,11 +2249,11 @@ object MeshBuilder {
             // Sculpted front fenders over front wheel arch
             carRing(wl.wheelZ - 0.32f, hw * frontArchBulge, baseY, baseY + bodyH * 0.50f, topY, topY + 0.03f, 0.87f, 0.03f),
             carRing(wl.wheelZ, hw * (frontArchBulge * 1.015f), baseY, baseY + bodyH * 0.49f, topY - 0.02f, topY, 0.87f, 0.03f),
-            carRing(wl.wheelZ + 0.34f, hw * frontArchBulge, baseY, baseY + bodyH * 0.44f, topY - 0.08f, topY - 0.07f, 0.87f, 0.02f),
-            // Low aggressive aerodynamic hood & tapered splitter nose
-            carRing(hl * 0.78f, hw * 0.88f, baseY, baseY + bodyH * 0.36f, topY - 0.16f, topY - 0.17f, 0.86f, 0.02f),
-            carRing(hl * 0.93f, hw * 0.76f, baseY, baseY + bodyH * 0.25f, baseY + bodyH * 0.48f, baseY + bodyH * 0.44f, 0.84f, 0.01f),
-            carRing(hl, hw * 0.62f, baseY + 0.02f, baseY + bodyH * 0.14f, baseY + bodyH * 0.28f, baseY + bodyH * 0.24f, 0.82f, 0.0f)
+            carRing(wl.wheelZ + 0.34f, hw * frontArchBulge, baseY, baseY + bodyH * 0.46f, topY - 0.06f, topY - 0.04f, 0.89f, 0.03f),
+            // Smooth rounded aerodynamic hood & curved front bumper
+            carRing(hl * 0.78f, hw * 0.94f, baseY, baseY + bodyH * 0.42f, topY - 0.11f, topY - 0.10f, 0.90f, 0.035f),
+            carRing(hl * 0.92f, hw * 0.88f, baseY + 0.01f, baseY + bodyH * 0.34f, baseY + bodyH * 0.62f, baseY + bodyH * 0.60f, 0.91f, 0.025f),
+            carRing(hl, hw * 0.80f, baseY + 0.03f, baseY + bodyH * 0.24f, baseY + bodyH * 0.46f, baseY + bodyH * 0.44f, 0.89f, 0.015f)
         )
 
         val sleekCabinH = if (isSuv || isHatch) cabinH * 0.96f else cabinH * 0.88f
@@ -2442,6 +2457,23 @@ object MeshBuilder {
                 vAtJStart = 1f, vAtJEnd = 0f,
                 normalOffset = 0.014f,
                 outwardHint = Vec3(0f, 1f, 0.15f)
+            )
+        }
+
+        // Rear deck / trunk vinyl patch visible straight from the rear chase camera!
+        val trunkStart = (-prof.hl * 0.96f)
+        val trunkEnd = (prof.cabRearZ - 0.06f).coerceAtLeast(trunkStart + 0.22f)
+        if (trunkEnd > trunkStart + 0.18f) {
+            appendCurvedPatch(
+                out = topFloats,
+                rings = prof.bodyRings,
+                zStart = trunkStart, zEnd = trunkEnd,
+                jStart = 6.95f, jEnd = 9.05f,
+                zSegs = 4, jSegs = 4,
+                uAtStart = 0f, uAtEnd = 1f,
+                vAtJStart = 1f, vAtJEnd = 0f,
+                normalOffset = 0.014f,
+                outwardHint = Vec3(0f, 1f, -0.15f)
             )
         }
 
@@ -2711,7 +2743,8 @@ object MeshBuilder {
         rimHex: String,
         underglowHex: String,
         liveryIndex: Int,
-        includeWheels: Boolean = false
+        includeWheels: Boolean = false,
+        includeDriver: Boolean = true
     ): GlMesh {
         val acc = MeshAccumulator()
         val p = hexToRgb(paintHex, floatArrayOf(0.80f, 0.14f, 0.18f))
@@ -2765,28 +2798,31 @@ object MeshBuilder {
         val roofY = prof.roofY
 
         // Detailed 3D racing driver inside cockpit (bucket seat, shoulders, arms reaching steering wheel, helmet & visor)
-        val seatY = topY + 0.06f
-        val drvX = if (isF1) 0f else -cabW * 0.24f
-        val drvZ = -0.10f
-        val seatCol = floatArrayOf(0.07f, 0.08f, 0.11f)
-        val suitCol = floatArrayOf(0.16f, 0.19f, 0.26f)
-        val helmetCol = floatArrayOf(0.95f, 0.96f, 0.99f)
-        val wheelCol = floatArrayOf(0.10f, 0.11f, 0.14f)
-        if (!isF1) {
-            acc.box(-cabW * 0.24f, seatY + 0.26f, drvZ - 0.19f, 0.22f, 0.28f, 0.09f, seatCol[0], seatCol[1], seatCol[2], 1f, 0f)
-            acc.box(cabW * 0.24f, seatY + 0.26f, drvZ - 0.19f, 0.22f, 0.28f, 0.09f, seatCol[0], seatCol[1], seatCol[2], 1f, 0f)
+        // Omitted inside the 3D Garage turntable showcase per design!
+        if (includeDriver) {
+            val seatY = topY + 0.06f
+            val drvX = if (isF1) 0f else -cabW * 0.24f
+            val drvZ = -0.10f
+            val seatCol = floatArrayOf(0.07f, 0.08f, 0.11f)
+            val suitCol = floatArrayOf(0.16f, 0.19f, 0.26f)
+            val helmetCol = floatArrayOf(0.95f, 0.96f, 0.99f)
+            val wheelCol = floatArrayOf(0.10f, 0.11f, 0.14f)
+            if (!isF1) {
+                acc.box(-cabW * 0.24f, seatY + 0.26f, drvZ - 0.19f, 0.22f, 0.28f, 0.09f, seatCol[0], seatCol[1], seatCol[2], 1f, 0f)
+                acc.box(cabW * 0.24f, seatY + 0.26f, drvZ - 0.19f, 0.22f, 0.28f, 0.09f, seatCol[0], seatCol[1], seatCol[2], 1f, 0f)
+            }
+            // Torso + shoulders + racing suit stripe
+            acc.box(drvX, seatY + 0.15f, drvZ, 0.36f, 0.24f, 0.22f, suitCol[0], suitCol[1], suitCol[2], 1f, 0f)
+            acc.box(drvX, seatY + 0.22f, drvZ + 0.02f, 0.42f, 0.09f, 0.16f, accent[0], accent[1], accent[2], 1f, -0.35f)
+            // Racing arms & gloved hands gripping the steering wheel
+            acc.box(drvX - 0.17f, seatY + 0.18f, drvZ + 0.16f, 0.09f, 0.09f, 0.28f, suitCol[0], suitCol[1], suitCol[2], 1f, 0f)
+            acc.box(drvX + 0.17f, seatY + 0.18f, drvZ + 0.16f, 0.09f, 0.09f, 0.28f, suitCol[0], suitCol[1], suitCol[2], 1f, 0f)
+            acc.cylinderZ(drvX, seatY + 0.19f, drvZ + 0.31f, 0.14f, 0.14f, 0.045f, 12, wheelCol[0], wheelCol[1], wheelCol[2], 1f, -0.25f)
+            acc.box(drvX, seatY + 0.22f, drvZ + 0.32f, 0.05f, 0.04f, 0.05f, accent[0], accent[1], accent[2], 1f, 0.75f)
+            // Full-face racing helmet + tinted aerodynamic visor
+            acc.sphere(drvX, seatY + 0.35f, drvZ + 0.02f, 0.145f, 10, 8, helmetCol[0], helmetCol[1], helmetCol[2], 1f, 0.28f)
+            acc.box(drvX, seatY + 0.36f, drvZ + 0.145f, 0.185f, 0.07f, 0.055f, accent[0], accent[1], accent[2], 1f, 0.85f)
         }
-        // Torso + shoulders + racing suit stripe
-        acc.box(drvX, seatY + 0.15f, drvZ, 0.36f, 0.24f, 0.22f, suitCol[0], suitCol[1], suitCol[2], 1f, 0f)
-        acc.box(drvX, seatY + 0.22f, drvZ + 0.02f, 0.42f, 0.09f, 0.16f, accent[0], accent[1], accent[2], 1f, -0.35f)
-        // Racing arms & gloved hands gripping the steering wheel
-        acc.box(drvX - 0.17f, seatY + 0.18f, drvZ + 0.16f, 0.09f, 0.09f, 0.28f, suitCol[0], suitCol[1], suitCol[2], 1f, 0f)
-        acc.box(drvX + 0.17f, seatY + 0.18f, drvZ + 0.16f, 0.09f, 0.09f, 0.28f, suitCol[0], suitCol[1], suitCol[2], 1f, 0f)
-        acc.cylinderZ(drvX, seatY + 0.19f, drvZ + 0.31f, 0.14f, 0.14f, 0.045f, 12, wheelCol[0], wheelCol[1], wheelCol[2], 1f, -0.25f)
-        acc.box(drvX, seatY + 0.22f, drvZ + 0.32f, 0.05f, 0.04f, 0.05f, accent[0], accent[1], accent[2], 1f, 0.75f)
-        // Full-face racing helmet + tinted aerodynamic visor
-        acc.sphere(drvX, seatY + 0.35f, drvZ + 0.02f, 0.145f, 10, 8, helmetCol[0], helmetCol[1], helmetCol[2], 1f, 0.28f)
-        acc.box(drvX, seatY + 0.36f, drvZ + 0.145f, 0.185f, 0.07f, 0.055f, accent[0], accent[1], accent[2], 1f, 0.85f)
 
         val glassRings = listOf(
             carRing(cabRearZ, cabW * 0.72f, topY - 0.02f, topY + 0.03f, topY + 0.06f, topY + 0.07f, 0.88f, 0.02f),

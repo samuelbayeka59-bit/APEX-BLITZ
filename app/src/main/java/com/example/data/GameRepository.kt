@@ -1181,7 +1181,7 @@ class GameRepository(
         userId: String,
         hostName: String,
         roomName: String,
-        trackId: TrackId,
+        trackId: TrackId?,
         laps: Int,
         maxPlayers: Int,
         car: OwnedCar
@@ -1205,7 +1205,7 @@ class GameRepository(
                     "roomName" to safeRoomName,
                     "hostUid" to uid,
                     "hostName" to safeHost,
-                    "trackId" to trackId.name,
+                    "trackId" to (trackId?.name ?: "PENDING"),
                     "laps" to laps.coerceIn(1, 5).toLong(),
                     "maxPlayers" to maxPlayers.coerceIn(2, 10).toLong(),
                     "status" to "waiting",
@@ -1328,18 +1328,28 @@ class GameRepository(
         }
     }
 
-    suspend fun startOnlineRoom(userId: String, roomId: String): Result<Unit> {
+    suspend fun startOnlineRoom(
+        userId: String,
+        roomId: String,
+        assignedTrackId: TrackId? = null,
+        roomName: String? = null
+    ): Result<Unit> {
         val path = "games/$gameSlug/onlineRooms/$roomId"
         return try {
             val uid = requireUserId()
             check(uid == userId)
-            roomsCol().document(roomId).update(
-                mapOf(
-                    "status" to "racing",
-                    "startedAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val updates = mutableMapOf<String, Any>(
+                "status" to "racing",
+                "startedAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (assignedTrackId != null) {
+                updates["trackId"] = assignedTrackId.name
+            }
+            if (!roomName.isNullOrBlank()) {
+                updates["roomName"] = roomName.trim().take(40)
+            }
+            roomsCol().document(roomId).update(updates).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1449,8 +1459,8 @@ class GameRepository(
     }
 
     companion object {
-        /** Toggle to include realistic competitive bot entries alongside real players in the global leaderboard. */
-        const val INCLUDE_LEADERBOARD_BOTS = true
+        /** Toggle to include competitive bot entries alongside real players in the global leaderboard. */
+        const val INCLUDE_LEADERBOARD_BOTS = false
 
         private val seededLeaderboardBots: List<LeaderboardEntry> = listOf(
             LeaderboardEntry(id = "bot_lb_01", userId = "bot_lb_01", displayName = "Kaito_Drift", fans = 48650L, wins = 112L, level = 38L, carName = "SOLARIS X-900"),
@@ -1552,12 +1562,12 @@ class GameRepository(
                 if (joinRes.isSuccess) return Result.success(candidate.id)
             }
 
-            val safeRoomName = "Match 10J • ${preferredTrack.label}".take(40)
+            val safeRoomName = "Match 10J • En attente"
             createOnlineRoom(
                 userId = userId,
                 hostName = displayName,
                 roomName = safeRoomName,
-                trackId = preferredTrack,
+                trackId = null, // Assigned atomically when room hits 10 players and starts!
                 laps = 2,
                 maxPlayers = 10,
                 car = car

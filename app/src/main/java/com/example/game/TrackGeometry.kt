@@ -1028,14 +1028,41 @@ class TrackGeometry(val trackId: TrackId) {
     fun launchRampAtIndex(idx: Int): JumpGapZone? =
         jumpGapZones.firstOrNull { idx in it.launchRampIdx until it.startIdx }
 
-    /** Returns road surface elevation bump (in meters) produced by a stunt launch ramp. */
+    /** Binary-searches the exact sample index covering arc-length distance [distM]. */
+    fun sampleIndexAtDistance(distM: Float): Int {
+        if (samples.isEmpty()) return 0
+        var d = distM % totalLength
+        if (d < 0f) d += totalLength
+        var low = 0
+        var high = samples.size - 1
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            if (samples[mid].s <= d) low = mid + 1 else high = mid - 1
+        }
+        return high.coerceIn(0, samples.lastIndex)
+    }
+
+    /** Returns the JumpGapZone if arc-length distance [distM] falls inside the broken-bridge air gap. */
+    fun jumpGapAtDistance(distM: Float): JumpGapZone? =
+        if (jumpGapZones.isEmpty() || samples.isEmpty()) null else jumpGapAtIndex(sampleIndexAtDistance(distM))
+
+    /** Returns the JumpGapZone if arc-length distance [distM] is on the upward launch ramp before a gap. */
+    fun launchRampAtDistance(distM: Float): JumpGapZone? =
+        if (jumpGapZones.isEmpty() || samples.isEmpty()) null else launchRampAtIndex(sampleIndexAtDistance(distM))
+
+    /** Returns road surface elevation bump (in meters) produced by a stunt launch ramp (exact arc-length synced with MeshBuilder). */
     fun jumpRampElevationAtDistance(distM: Float): Float {
         if (jumpGapZones.isEmpty() || samples.isEmpty()) return 0f
-        val norm = ((distM % totalLength) + totalLength) % totalLength
-        val idxF = (norm / totalLength) * samples.size
-        val idx = idxF.toInt().coerceIn(0, samples.lastIndex)
+        val d = ((distM % totalLength) + totalLength) % totalLength
+        val idx0 = sampleIndexAtDistance(d)
+        val idx1 = (idx0 + 1) % samples.size
+        val s0 = samples[idx0].s
+        val s1 = if (idx1 == 0) totalLength else samples[idx1].s
+        val segLen = (s1 - s0).coerceAtLeast(1e-4f)
+        val frac = ((d - s0) / segLen).coerceIn(0f, 1f)
+        val idxF = idx0 + frac
         for (z in jumpGapZones) {
-            if (idx in z.launchRampIdx until z.startIdx) {
+            if (idx0 in z.launchRampIdx until z.startIdx) {
                 val span = (z.startIdx - z.launchRampIdx).coerceAtLeast(1).toFloat()
                 val t = ((idxF - z.launchRampIdx) / span).coerceIn(0f, 1f)
                 return t * t * z.rampHeight

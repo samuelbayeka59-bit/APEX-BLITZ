@@ -127,6 +127,9 @@ class RacerEntity(
     var aiAttackCooldown: Float = 1.8f + Random.nextFloat() * 2.5f
     var aiNitroCooldown: Float = 5.0f + Random.nextFloat() * 4.0f
     var aiWantsBranchId: Int = -1
+    var aiMistakeTimer: Float = 0f
+    var aiMistakeSeverity: Float = 0f
+    var aiMistakeCooldown: Float = 6f + Random.nextFloat() * 8f
     val aiSlots = ArrayList<PowerUpSlot>()
 }
 
@@ -138,7 +141,9 @@ class ProjectileEntity(
     var dirSign: Float,
     var speedMs: Float,
     var life: Float,
-    var targetId: String? = null
+    var targetId: String? = null,
+    var hasRetargeted: Boolean = false,
+    var activeBranchId: Int = -1
 )
 
 class MineEntity(
@@ -483,12 +488,13 @@ class RaceEngine(
                     if (careerDef != null) {
                         val modelMaxMs = 31f + (model.baseSpeed * 0.33f)
                         val modelAccel = 4.2f + (model.baseAccel * 0.048f)
-                        val elimBoost = if (config.isElimination) 0.03f else 0f
-                        val sectorMult = 0.90f + sectorProgress * 0.14f + (if (isBossEvent && i == aiCount - 1) 0.04f else 0f) + elimBoost
-                        val rankSpread = 0.92f + (i.toFloat() / aiCount.coerceAtLeast(1)) * 0.12f
-                        aiMaxSpeed = (modelMaxMs * sectorMult * rankSpread).coerceIn(31f, 66f)
-                        aiAccel = (modelAccel * sectorMult * rankSpread).coerceIn(4.2f, 10.8f)
-                        aiSkillVal = (0.91f + sectorProgress * 0.09f + (i * 0.004f)).coerceIn(0.90f, 1.00f)
+                        val elimBoost = if (config.isElimination) 0.02f else 0f
+                        // Fair competitive ceiling so Class B can win with clean racing & luck, and Class A is clearly winnable!
+                        val sectorMult = 0.86f + sectorProgress * 0.12f + (if (isBossEvent && i == aiCount - 1) 0.02f else 0f) + elimBoost
+                        val rankSpread = 0.88f + (i.toFloat() / aiCount.coerceAtLeast(1)) * 0.10f
+                        aiMaxSpeed = (modelMaxMs * sectorMult * rankSpread).coerceIn(30f, 61f)
+                        aiAccel = (modelAccel * sectorMult * rankSpread).coerceIn(4.0f, 9.8f)
+                        aiSkillVal = (0.86f + sectorProgress * 0.11f + (i * 0.003f)).coerceIn(0.84f, 0.99f)
                         aiPersonalityVal = when {
                             config.isElimination -> AiPersonality.AGRESSIF
                             isBossEvent && i == aiCount - 1 -> AiPersonality.AGRESSIF
@@ -497,9 +503,9 @@ class RaceEngine(
                             else -> AiPersonality.TECHNIQUE
                         }
                     } else {
-                        aiMaxSpeed = player.maxSpeedMs * (0.93f + i * 0.012f).coerceAtMost(1.05f)
-                        aiAccel = player.accelRate * (0.95f + i * 0.011f).coerceAtMost(1.06f)
-                        aiSkillVal = (0.92f + i * 0.010f).coerceIn(0.91f, 1.00f)
+                        aiMaxSpeed = player.maxSpeedMs * (0.90f + i * 0.009f).coerceAtMost(0.99f)
+                        aiAccel = player.accelRate * (0.91f + i * 0.009f).coerceAtMost(1.00f)
+                        aiSkillVal = (0.88f + i * 0.009f).coerceIn(0.87f, 0.99f)
                         aiPersonalityVal = when {
                             config.isElimination -> AiPersonality.AGRESSIF
                             i % 2 == 0 -> AiPersonality.AGRESSIF
@@ -595,6 +601,24 @@ class RaceEngine(
         val yb1 = bankedHeightAt(sb1, latMeters)
         val yb2 = bankedHeightAt(sb2, latMeters)
         val baseSurface = maxOf(yc, (yf1 + yb1) * 0.5f, (yf2 + yb2) * 0.5f) + 0.08f
+        if (track.jumpGapZones.isNotEmpty()) {
+            val idx0 = track.sampleIndexAtDistance(sDist)
+            val gapZone = track.jumpGapAtIndex(idx0)
+            if (gapZone != null) {
+                // Match real sunken concrete recovery bed drawn in MeshBuilder (-4.2m, climbing back up on final segment!)
+                val dropDepth = 4.2f
+                return if (idx0 == gapZone.endIdx - 1) {
+                    val s0 = track.samples[idx0].s
+                    val nextIdx = (idx0 + 1) % track.samples.size
+                    val s1 = if (nextIdx == 0) track.totalLength else track.samples[nextIdx].s
+                    val normD = ((sDist % track.totalLength) + track.totalLength) % track.totalLength
+                    val frac = ((normD - s0) / (s1 - s0).coerceAtLeast(1e-4f)).coerceIn(0f, 1f)
+                    baseSurface - dropDepth * (1f - frac)
+                } else {
+                    baseSurface - dropDepth
+                }
+            }
+        }
         return baseSurface + track.jumpRampElevationAtDistance(sDist)
     }
 
@@ -849,9 +873,18 @@ class RaceEngine(
             }
 
             if (r.isRemoteOnline) {
-                r.totalDistance += (r.remoteTargetDist - r.totalDistance) * (dt * 8f).coerceAtMost(1f)
-                r.lateral += (r.remoteTargetLateral - r.lateral) * (dt * 8f).coerceAtMost(1f)
-                r.speedMs += (r.remoteTargetSpeed - r.speedMs) * (dt * 8f).coerceAtMost(1f)
+                if (!r.finished && r.remoteTargetSpeed > 0.2f) {
+                    r.remoteTargetDist += r.remoteTargetSpeed * dt
+                }
+                val distDiff = r.remoteTargetDist - r.totalDistance
+                // Snap cleanly only on huge desync; otherwise glide smoothly between 950ms updates
+                if (abs(distDiff) > 45f) {
+                    r.totalDistance = r.remoteTargetDist
+                } else {
+                    r.totalDistance += distDiff * (dt * 5.2f).coerceAtMost(1f)
+                }
+                r.lateral += (r.remoteTargetLateral - r.lateral) * (dt * 5.2f).coerceAtMost(1f)
+                r.speedMs += (r.remoteTargetSpeed - r.speedMs) * (dt * 5.2f).coerceAtMost(1f)
                 placeOnTrackWorld(r)
                 r.wheelSpinRad += (r.speedMs * dt) / 0.37f
                 r.lap = (1 + (r.totalDistance / track.totalLength).toInt()).coerceIn(1, config.laps)
@@ -945,8 +978,8 @@ class RaceEngine(
                     useJoystickControls -> joystickSteerValue.coerceIn(-1f, 1f)
                     else -> (if (steerRightHeld) 1f else 0f) - (if (steerLeftHeld) 1f else 0f)
                 }
-                // Crisp manual steering wheel response (returns cleanly to 0 when released!)
-                val steerResp = if (abs(targetSteer) > 0.05f) 9.5f else 11.5f
+                // Smooth, slightly softened manual steering wheel response (returns cleanly to 0 when released!)
+                val steerResp = if (abs(targetSteer) > 0.05f) 7.6f else 9.8f
                 r.steeringInput += (targetSteer - r.steeringInput) * (dt * steerResp).coerceAtMost(1f)
                 if (abs(targetSteer) < 0.01f && abs(r.steeringInput) < 0.01f) r.steeringInput = 0f
 
@@ -1018,11 +1051,19 @@ class RaceEngine(
                     other.id != r.id && other.wreckTimer <= 0f &&
                         abs(other.totalDistance - r.totalDistance) < 20f
                 }
-                val packPush = if (nearRival) (0.98f + 0.04f * sin(elapsedMs * 0.0018f + r.id.hashCode() * 0.37f)) else 1.0f
-                targetMax *= rubberMult * cornerMult * packPush
+                val packPush = if (nearRival) (0.98f + 0.03f * sin(elapsedMs * 0.0018f + r.id.hashCode() * 0.37f)) else 1.0f
+                // Realistic human-like driving mistake deceleration (overshoot / wall brush)
+                var mistakeMult = 1.0f
+                if (r.aiMistakeTimer > 0f) {
+                    r.aiMistakeTimer = (r.aiMistakeTimer - dt).coerceAtLeast(0f)
+                    mistakeMult = (1.0f - r.aiMistakeSeverity).coerceIn(0.68f, 0.94f)
+                } else {
+                    r.aiMistakeCooldown = (r.aiMistakeCooldown - dt).coerceAtLeast(0f)
+                }
+                targetMax *= rubberMult * cornerMult * packPush * mistakeMult
                 // AI aggressively uses collected Nitro on clean stretches to overtake ANYONE or break away from pursuers!
                 r.aiNitroCooldown = (r.aiNitroCooldown - dt).coerceAtLeast(0f)
-                val leaderDist = racers.filter { !it.finished && it.wreckTimer <= 0f }.maxOfOrNull { it.totalDistance } ?: r.totalDistance
+                val leaderDist = racers.maxOfOrNull { if (!it.finished && it.wreckTimer <= 0f) it.totalDistance else Float.NEGATIVE_INFINITY } ?: r.totalDistance
                 val chaserClose = racers.any { other ->
                     other.id != r.id && !other.finished && other.wreckTimer <= 0f &&
                         (r.totalDistance - other.totalDistance) in 2f..60f
@@ -1030,7 +1071,7 @@ class RaceEngine(
                 val elimPanic = config.isElimination && racers.count { !it.eliminated && !it.finished && it.totalDistance < r.totalDistance } <= 2
                 if (elimPanic && !r.finished) {
                     // Panic surge when close to being exploded in Elimination mode!
-                    targetMax *= 1.03f
+                    targetMax *= 1.02f
                 }
                 if (r.aiNitroCooldown <= 0f && r.nitroTimer <= 0f && curveAbs < 0.20f && (elimPanic || r.totalDistance < leaderDist - 4f || chaserClose)) {
                     val nitroIdx = r.aiSlots.indexOfFirst { it.type == PowerUpType.HYPER_SURGE }
@@ -1094,8 +1135,8 @@ class RaceEngine(
             } else {
                 r.steeringInput
             }
-            val maxSteerAngle = 0.44f
-            val speedDamp = 1f + (r.speedMs / 62f)
+            val maxSteerAngle = 0.39f
+            val speedDamp = 1f + (r.speedMs / 58f)
             val effMaxSteer = (maxSteerAngle / speedDamp) * (r.gripFactor / 2.6f).coerceIn(0.85f, 1.25f)
             r.steerAngleRad = effectiveSteerInput * effMaxSteer
 
@@ -1247,10 +1288,9 @@ class RaceEngine(
                     r.landingBounce = (r.landingBounce - dt * 3.6f).coerceAtLeast(0f)
                 }
 
-                // Stunt / broken-bridge jump physics
-                val sampleCount = track.samples.size.coerceAtLeast(1)
-                val prevIdx = ((modDist(prevTrackS) / track.totalLength) * sampleCount).toInt().coerceIn(0, sampleCount - 1)
-                val curIdx = ((modDist(proj.s) / track.totalLength) * sampleCount).toInt().coerceIn(0, sampleCount - 1)
+                // Stunt / broken-bridge jump physics (exact arc-length binary search synced with MeshBuilder!)
+                val prevIdx = track.sampleIndexAtDistance(prevTrackS)
+                val curIdx = track.sampleIndexAtDistance(proj.s)
                 if (r.airborne) {
                     r.airOffsetY += r.airVelY * dt
                     r.airVelY -= 21.0f * dt
@@ -1262,18 +1302,18 @@ class RaceEngine(
                         r.airOffsetY = 0f
                         r.airPitchDeg = 0f
                         if (gapOnLand != null && r.wreckTimer <= 0f) {
-                            // Short jump — dropped into the broken bridge gap!
-                            r.integrity = 0f
-                            r.wreckTimer = 1.95f
-                            r.wreckSpinSeed = if (Random.nextBoolean()) 1f else -1f
-                            r.lastTrackS = ((gapOnLand.launchRampIdx.toFloat() / sampleCount) * track.totalLength)
-                            val p = Vec3(r.worldX, groundY, r.worldZ)
-                            spawnFireExplosion(p, scale = 1.25f)
+                            // Short jump — physically drops onto real sunken lower ground & slows down so player climbs back up!
+                            r.landingBounce = 1.0f
+                            r.speedMs *= 0.42f
+                            r.velX *= 0.42f
+                            r.velZ *= 0.42f
+                            r.worldY = groundY
+                            spawnSparkBurst(Vec3(r.worldX, groundY + 0.3f, r.worldZ), 10)
                             if (r.isPlayer) {
-                                shakeIntensity = 1.0f
-                                impactFlash = 0.90f
-                                audio.playTakedown()
-                                addFanBonus("CHUTE PONT !", 0)
+                                shakeIntensity = maxOf(shakeIntensity, 0.78f)
+                                impactFlash = 0.42f
+                                audio.playImpact(heavy = true)
+                                addFanBonus("ATTERRISSAGE COURT", 0)
                             }
                         } else {
                             r.landingBounce = 1.0f
@@ -1285,27 +1325,34 @@ class RaceEngine(
                             }
                         }
                     } else {
-                        r.worldY = groundY + r.airOffsetY
+                        val curGapAir = track.jumpGapAtIndex(curIdx)
+                        val deckAirBase = if (curGapAir != null) groundY + 4.2f else groundY
+                        r.worldY = maxOf(groundY, deckAirBase + r.airOffsetY)
                     }
                 } else {
-                    val launchZone = track.launchRampAtIndex(prevIdx)
                     val curGap = track.jumpGapAtIndex(curIdx)
-                    if (launchZone != null && curGap != null) {
+                    val crossedRampIntoGap = curGap != null && (prevIdx in curGap.launchRampIdx until curGap.startIdx || track.launchRampAtIndex(prevIdx) != null)
+                    if (crossedRampIntoGap) {
                         r.airborne = true
-                        r.airOffsetY = launchZone.rampHeight
+                        r.airOffsetY = curGap.rampHeight + 0.2f
                         r.airVelY = (r.speedMs * 0.34f).coerceIn(6.5f, 22.5f)
                         r.airPitchDeg = (-r.airVelY * 1.35f).coerceIn(-18f, 22f)
-                        r.activeJumpGapEndS = (launchZone.endIdx.toFloat() / sampleCount) * track.totalLength
-                        r.worldY = groundY + r.airOffsetY
+                        r.activeJumpGapEndS = track.samples.getOrNull(curGap.endIdx)?.s ?: proj.s
+                        r.worldY = groundY + 4.2f + r.airOffsetY
                         if (r.isPlayer) {
                             addFanBonus("ENVOL !", 80)
                         }
                     } else if (curGap != null && r.wreckTimer <= 0f) {
-                        r.airborne = true
-                        r.airOffsetY = 0.15f
-                        r.airVelY = 0f
-                        r.airPitchDeg = 6f
-                        r.worldY = groundY + r.airOffsetY
+                        // On real sunken recovery bed inside broken bridge — cap speed gently as player climbs back up!
+                        val maxClimbSpeed = (r.maxSpeedMs * 0.48f).coerceAtLeast(14f)
+                        if (r.speedMs > maxClimbSpeed) {
+                            val damp = 1f - (dt * 2.4f).coerceAtMost(0.5f)
+                            r.speedMs *= damp
+                            r.velX *= damp
+                            r.velZ *= damp
+                        }
+                        r.worldY = groundY
+                        r.airPitchDeg = if (curIdx == curGap.endIdx - 1) -12f else 0f
                     } else {
                         r.worldY = groundY
                         r.airPitchDeg = 0f
@@ -1319,7 +1366,7 @@ class RaceEngine(
                 val inShortcutOpening = proj.sample.shortcutSide != 0 && proj.sample.shortcutSide == sideInt
                 val inRavineOpening = proj.sample.ravineSide != 0 && proj.sample.ravineSide == sideInt
 
-                // Check entry into ANY physically separate BranchRoute mouth (ramp-matched window + lateral/vertical continuity eliminates teleporting onto bridges!)
+                // Strict BranchRoute mouth entry (1.6m height guard on elevated bridges + heading check eliminates edge-hugging teleports!)
                 if (inShortcutOpening && abs(proj.lateralMeters) > effHalfW - 1.55f) {
                     val matchBranch = track.branches.firstOrNull { br ->
                         val dsEntry = abs(proj.s - br.entryS)
@@ -1329,16 +1376,22 @@ class RaceEngine(
                     }
                     if (matchBranch != null) {
                         val bp = track.projectOntoBranch(matchBranch, r.worldX, r.worldZ)
+                        val brSample = track.sampleBranchAtDistance(matchBranch, bp.s)
+                        val carFwdX = sin(r.headingRad)
+                        val carFwdZ = cos(r.headingRad)
+                        val brHorizLen = sqrt(brSample.forward.x * brSample.forward.x + brSample.forward.z * brSample.forward.z).coerceAtLeast(1e-4f)
+                        val headingDot = carFwdX * (brSample.forward.x / brHorizLen) + carFwdZ * (brSample.forward.z / brHorizLen)
                         val entryWindow = (matchBranch.totalLength * 0.10f).coerceIn(68f, 140f)
                         val targetY = computeBranchSurfaceY(matchBranch, bp.s, bp.lateralMeters.coerceIn(-matchBranch.roadHalfWidth + 1.15f, matchBranch.roadHalfWidth - 1.15f))
-                        val bankTol = maxOf(2.8f, effHalfW * abs(sin(proj.sample.bank)) + 1.8f)
-                        if (bp.s < minOf(entryWindow + 12f, matchBranch.totalLength * 0.14f) && abs(r.worldY - targetY) <= bankTol) {
+                        val heightTol = if (matchBranch.kind == BranchKind.ELEVATED_BYPASS) 1.6f else maxOf(2.8f, effHalfW * abs(sin(proj.sample.bank)) + 1.8f)
+                        val headingOk = if (matchBranch.kind == BranchKind.ELEVATED_BYPASS) headingDot > 0.72f else headingDot > 0.0f
+                        if (bp.s < minOf(entryWindow + 12f, matchBranch.totalLength * 0.14f) && abs(r.worldY - targetY) <= heightTol && headingOk) {
                             r.activeBranchId = matchBranch.id
                             r.branchS = bp.s
                             val branchMainS = branchMainProgressS(matchBranch, bp.s, r.worldX, r.worldZ)
                             r.totalDistance = syncTotalDistToTrackS(r.totalDistance, branchMainS)
                             r.lastTrackS = branchMainS
-                            r.worldY = r.worldY + (targetY - r.worldY) * 0.5f
+                            r.worldY = r.worldY + (targetY - r.worldY) * 0.35f
                             if (r.isPlayer) {
                                 val label = when (matchBranch.kind) {
                                     BranchKind.UNDERGROUND_TUNNEL -> "SOUS-SOL !"
@@ -1765,9 +1818,26 @@ class RaceEngine(
         }
     }
 
+    /** True when two racers have direct line-of-sight unobstructed by tunnel or underground-branch concrete walls. */
+    internal fun sameTunnelVisibility(a: RacerEntity, b: RacerEntity): Boolean {
+        val aBranch = a.activeBranchId
+        val bBranch = b.activeBranchId
+        if (aBranch == bBranch) {
+            if (aBranch > 0) return true
+            val sa = track.sampleAtDistance(a.lastTrackS).inTunnel
+            val sb = track.sampleAtDistance(b.lastTrackS).inTunnel
+            return if (sa == sb) true else abs(a.totalDistance - b.totalDistance) < 22f
+        }
+        // Different branch/main tubes: block shots through walls except right at shared portal mouth
+        val brId = if (aBranch > 0) aBranch else bBranch
+        val br = track.branches.firstOrNull { it.id == brId } ?: return false
+        val brS = if (aBranch > 0) a.branchS else b.branchS
+        return (brS < 22f || brS > br.totalLength - 22f) && abs(a.worldY - b.worldY) < 2.2f
+    }
+
     /**
      * Strict collinear targeting: forward taps ONLY lock targets straight ahead of the car's nose
-     * and in the same narrow lane corridor (dot >= 0.86); rear button ONLY targets straight behind!
+     * and in the same narrow lane corridor (dot >= 0.86) without crossing tunnel walls!
      */
     fun findStrictlyAlignedTarget(
         attacker: RacerEntity,
@@ -1780,7 +1850,8 @@ class RaceEngine(
         val fwdZ = cos(attacker.headingRad) * dirSign
         return racers
             .filter {
-                it.id != attacker.id && !it.finished && it.wreckTimer <= 0f && !(it.isPlayer && isPlayerLockedOffline)
+                it.id != attacker.id && !it.finished && it.wreckTimer <= 0f && !(it.isPlayer && isPlayerLockedOffline) &&
+                    sameTunnelVisibility(attacker, it)
             }
             .filter { cand ->
                 val dx = cand.worldX - attacker.worldX
@@ -1855,12 +1926,20 @@ class RaceEngine(
                 }
             }
             PowerUpType.PLASMA_LANCE -> {
+                // Aggressive long-range homing plasma bolt (dodgeable speed, auto-acquires any visible rival!)
                 val target = findStrictlyAlignedTarget(
                     attacker = attacker,
                     forward = isForward,
-                    maxDist = if (isForward) 165f else 110f,
-                    maxLatDiff = 0.46f
-                )
+                    maxDist = if (isForward) 240f else 150f,
+                    maxLatDiff = 0.85f
+                ) ?: racers
+                    .filter {
+                        it.id != attacker.id && !it.finished && it.wreckTimer <= 0f &&
+                            !(it.isPlayer && isPlayerLockedOffline) &&
+                            sameTunnelVisibility(attacker, it) &&
+                            (if (isForward) it.totalDistance > attacker.totalDistance + 3f else it.totalDistance < attacker.totalDistance - 3f)
+                    }
+                    .minByOrNull { abs(it.totalDistance - attacker.totalDistance) }
                 projectiles.add(
                     ProjectileEntity(
                         ownerId = attacker.id,
@@ -1868,9 +1947,10 @@ class RaceEngine(
                         totalDist = attacker.totalDistance + dir * 4.5f,
                         lateral = attacker.lateral,
                         dirSign = dir,
-                        speedMs = attacker.speedMs + 66f,
-                        life = 5.2f,
-                        targetId = target?.id
+                        speedMs = attacker.speedMs + 36f,
+                        life = 8.5f,
+                        targetId = target?.id,
+                        activeBranchId = attacker.activeBranchId
                     )
                 )
                 if (attacker.isPlayer) {
@@ -1886,7 +1966,7 @@ class RaceEngine(
                 shockwaveColor = floatArrayOf(0.70f, 0.35f, 1.0f)
                 var hits = 0
                 for (r in racers) {
-                    if (r.id == attacker.id || r.wreckTimer > 0f || (r.isPlayer && isPlayerLockedOffline)) continue
+                    if (r.id == attacker.id || r.wreckTimer > 0f || (r.isPlayer && isPlayerLockedOffline) || !sameTunnelVisibility(attacker, r)) continue
                     if (abs(r.totalDistance - attacker.totalDistance) < 34f) {
                         val rPos = Vec3(r.worldX, r.worldY + 1.15f, r.worldZ)
                         arcBeams.add(ArcBeamEntity(atkPos.x, atkPos.y, atkPos.z, rPos.x, rPos.y, rPos.z, 0.76f, 0.38f, 1.0f, 0.45f, 0.45f))
@@ -2046,7 +2126,7 @@ class RaceEngine(
                 shockwaveColor = floatArrayOf(0.49f, 0.30f, 1.0f)
                 var pulled = 0
                 for (r in racers) {
-                    if (r.id == attacker.id || r.wreckTimer > 0f || r.phaseTimer > 0f || (r.isPlayer && isPlayerLockedOffline)) continue
+                    if (r.id == attacker.id || r.wreckTimer > 0f || r.phaseTimer > 0f || (r.isPlayer && isPlayerLockedOffline) || !sameTunnelVisibility(attacker, r)) continue
                     if (abs(r.totalDistance - attacker.totalDistance) < 52f * scale) {
                         val rPos = Vec3(r.worldX, r.worldY + 1.15f, r.worldZ)
                         arcBeams.add(ArcBeamEntity(atkPos.x, atkPos.y, atkPos.z, rPos.x, rPos.y, rPos.z, 0.49f, 0.30f, 1.0f, 0.60f, 0.60f))
@@ -2094,7 +2174,7 @@ class RaceEngine(
                     maxDist = 175f * scale,
                     maxLatDiff = 0.58f
                 ) ?: racers
-                    .filter { it.id != attacker.id && !it.finished && it.wreckTimer <= 0f && it.phaseTimer <= 0f && !(it.isPlayer && isPlayerLockedOffline) }
+                    .filter { it.id != attacker.id && !it.finished && it.wreckTimer <= 0f && it.phaseTimer <= 0f && !(it.isPlayer && isPlayerLockedOffline) && sameTunnelVisibility(attacker, it) }
                     .filter { if (isForward) it.totalDistance > attacker.totalDistance else it.totalDistance < attacker.totalDistance }
                     .minByOrNull { abs(it.totalDistance - attacker.totalDistance) }
                 if (target != null && abs(target.totalDistance - attacker.totalDistance) < 185f) {
@@ -2129,7 +2209,7 @@ class RaceEngine(
                     maxDist = 175f * scale,
                     maxLatDiff = 0.60f
                 ) ?: racers
-                    .filter { it.id != attacker.id && !it.finished && it.wreckTimer <= 0f && it.phaseTimer <= 0f && !(it.isPlayer && isPlayerLockedOffline) }
+                    .filter { it.id != attacker.id && !it.finished && it.wreckTimer <= 0f && it.phaseTimer <= 0f && !(it.isPlayer && isPlayerLockedOffline) && sameTunnelVisibility(attacker, it) }
                     .minByOrNull { abs(it.totalDistance - attacker.totalDistance) }
                 if (target != null && abs(target.totalDistance - attacker.totalDistance) < 185f) {
                     val tPos = Vec3(target.worldX, target.worldY + 1.15f, target.worldZ)
@@ -2158,7 +2238,7 @@ class RaceEngine(
             PowerUpType.VOLT_STORM -> {
                 // Chain lightning hitting up to 3 nearby rivals, spinning them & draining nitro!
                 val victims = racers
-                    .filter { it.id != attacker.id && !it.finished && it.wreckTimer <= 0f && it.phaseTimer <= 0f && !(it.isPlayer && isPlayerLockedOffline) }
+                    .filter { it.id != attacker.id && !it.finished && it.wreckTimer <= 0f && it.phaseTimer <= 0f && !(it.isPlayer && isPlayerLockedOffline) && sameTunnelVisibility(attacker, it) }
                     .filter { abs(it.totalDistance - attacker.totalDistance) < 120f * scale }
                     .sortedBy { abs(it.totalDistance - attacker.totalDistance) }
                     .take(3)
@@ -2407,17 +2487,21 @@ class RaceEngine(
             }
             val battlePush = sideRival != null && r.aiPersonality != AiPersonality.PRUDENT
             r.aiTargetLane = when {
-                battlePush -> (sideRival!!.lateral + (if (sideRival.lateral >= r.lateral) -0.15f else 0.15f)).coerceIn(-0.82f, 0.82f)
+                battlePush -> (sideRival.lateral + (if (sideRival.lateral >= r.lateral) -0.15f else 0.15f)).coerceIn(-0.82f, 0.82f)
                 closeChaser != null && r.aiPersonality == AiPersonality.AGRESSIF -> (closeChaser.lateral + (Random.nextFloat() - 0.5f) * 0.14f).coerceIn(-0.80f, 0.80f)
                 draftTarget != null -> draftTarget.lateral.coerceIn(-0.78f, 0.78f)
                 r.aiPersonality == AiPersonality.TECHNIQUE -> (-lookSample.curvature * 1.35f).coerceIn(-0.74f, 0.74f)
                 r.aiPersonality == AiPersonality.PRUDENT -> (Random.nextFloat() - 0.5f) * 0.75f
                 else -> (Random.nextFloat() - 0.5f) * 1.24f
             }
-            // Rare organic racing errors (6% on curves, 2.5% on straights) so rivals stay razor sharp yet beatable!
-            val mistakeChance = if (abs(lookSample.curvature) > 0.18f) 0.06f else 0.025f
-            if (Random.nextFloat() < mistakeChance) {
-                r.aiTargetLane = (r.aiTargetLane + (Random.nextFloat() - 0.5f) * 0.34f).coerceIn(-0.82f, 0.82f)
+            // Organic human driving errors (corner overshoot / slight wall brush + deceleration) so clean racing stays rewarding!
+            val mistakeChance = if (abs(lookSample.curvature) > 0.16f) 0.14f else 0.04f
+            if (r.aiMistakeTimer <= 0f && r.aiMistakeCooldown <= 0f && Random.nextFloat() < mistakeChance) {
+                r.aiMistakeTimer = 1.15f + Random.nextFloat() * 1.45f
+                r.aiMistakeSeverity = 0.12f + Random.nextFloat() * 0.16f
+                r.aiMistakeCooldown = 7.5f + Random.nextFloat() * 9.0f
+                val driftWide = if (lookSample.curvature >= 0f) -0.58f else 0.58f
+                r.aiTargetLane = (r.aiTargetLane + driftWide).coerceIn(-0.92f, 0.92f)
             }
         }
         // Keep AI strictly inside left or right carriageway when inside or approaching a double-road median!
@@ -2512,6 +2596,8 @@ class RaceEngine(
             for (j in i + 1 until racers.size) {
                 val b = racers[j]
                 if (b.wreckTimer > 0f || b.phaseTimer > 0f) continue
+                // Fast bounding-box pre-filter keeps 30-car grid collisions silky smooth
+                if (abs(a.worldX - b.worldX) > 7.5f || abs(a.worldZ - b.worldZ) > 7.5f) continue
                 val bfx = sin(b.headingRad); val bfz = cos(b.headingRad)
 
                 var hitNx = 0f
@@ -2600,18 +2686,51 @@ class RaceEngine(
 
     private fun updateProjectiles(dt: Float) {
         val it = projectiles.iterator()
+        var closestChasingPlayer = Float.MAX_VALUE
         while (it.hasNext()) {
             val pr = it.next()
             pr.life -= dt
             pr.totalDist += pr.speedMs * pr.dirSign * dt
-            if (pr.targetId != null) {
-                val target = racers.firstOrNull { r -> r.id == pr.targetId }
-                if (target != null) pr.lateral += (target.lateral - pr.lateral) * (dt * 7.8f).coerceAtMost(1f)
+            val prSample = track.sampleAtDistance(pr.totalDist)
+            // Find or re-acquire valid target (respecting tunnel walls!)
+            var target = pr.targetId?.let { tid -> racers.firstOrNull { r -> r.id == tid && !r.finished && r.wreckTimer <= 0f } }
+            if (target == null && !pr.hasRetargeted) {
+                val reacquired = racers
+                    .filter {
+                        it.id != pr.ownerId && !it.finished && it.wreckTimer <= 0f &&
+                            it.activeBranchId == pr.activeBranchId &&
+                            (if (pr.dirSign > 0f) it.totalDistance > pr.totalDist - 8f else it.totalDistance < pr.totalDist + 8f)
+                    }
+                    .minByOrNull { abs(it.totalDistance - pr.totalDist) }
+                if (reacquired != null) {
+                    target = reacquired
+                    pr.targetId = reacquired.id
+                    pr.hasRetargeted = true
+                }
+            }
+            if (target != null) {
+                // Slightly softer tracking rate (4.8f) makes incoming bolts genuinely dodgeable with crisp steering!
+                pr.lateral += (target.lateral - pr.lateral) * (dt * 4.8f).coerceAtMost(1f)
+                if (target.isPlayer && pr.ownerId != player.id && pr.type == PowerUpType.PLASMA_LANCE) {
+                    val distToPlayer = abs(target.totalDistance - pr.totalDist)
+                    if (distToPlayer < 140f) closestChasingPlayer = minOf(closestChasingPlayer, distToPlayer)
+                }
+            }
+            // Detonate bolt harmlessly against tunnel/branch wall if it runs far outside lane bounds
+            if (abs(pr.lateral) > 1.06f) {
+                val wp = prSample.pos + prSample.right * (pr.lateral.coerceIn(-1f, 1f) * track.roadHalfWidth) + prSample.up * 1.1f
+                spawnSparkBurst(wp, 10)
+                it.remove()
+                continue
             }
             var hit = false
             for (r in racers) {
                 if (r.id == pr.ownerId || r.wreckTimer > 0f || r.phaseTimer > 0f) continue
-                if (abs(r.totalDistance - pr.totalDist) < 6.4f && abs(r.lateral - pr.lateral) < 0.34f) {
+                if (r.activeBranchId != pr.activeBranchId) continue
+                val rInTunnel = if (r.activeBranchId > 0) true else track.sampleAtDistance(r.lastTrackS).inTunnel
+                val prInTunnel = if (pr.activeBranchId > 0) true else prSample.inTunnel
+                if (rInTunnel != prInTunnel && abs(r.totalDistance - pr.totalDist) > 18f) continue
+                if (abs(r.totalDistance - pr.totalDist) < 6.2f && abs(r.lateral - pr.lateral) < 0.34f) {
                     val dmg = if (pr.type == PowerUpType.PLASMA_LANCE) 34f else 18f
                     if (isShielded(r)) {
                         deflectByShield(r)
@@ -2628,6 +2747,10 @@ class RaceEngine(
                 }
             }
             if (hit || pr.life <= 0f) it.remove()
+        }
+        if (closestChasingPlayer < 140f && raceStarted && !player.finished) {
+            val prox = (1f - closestChasingPlayer / 140f).coerceIn(0f, 1f)
+            audio.playPlasmaPursuit(prox)
         }
     }
 
@@ -3065,9 +3188,9 @@ class RaceEngine(
          * - NEVER exceeds 1.00f so rivals never magically double speed to teleport past a maxed player.
          */
         internal fun computeAiSpeedMultiplier(aiSkill: Float, gapBehindPlayer: Float): Float {
-            val cappedSkill = aiSkill.coerceIn(0.74f, 1.00f)
+            val cappedSkill = aiSkill.coerceIn(0.74f, 0.99f)
             return when {
-                gapBehindPlayer > 60f -> (cappedSkill + 0.03f).coerceAtMost(1.00f)
+                gapBehindPlayer > 65f -> (cappedSkill + 0.02f).coerceAtMost(0.99f)
                 else -> cappedSkill
             }
         }

@@ -448,8 +448,8 @@ class V1013UpgradeTest {
             )
         }
 
-        // 3) Global leaderboard bots flag enabled
-        assertTrue(com.example.data.GameRepository.INCLUDE_LEADERBOARD_BOTS)
+        // 3) Global leaderboard bots flag disabled (real players only)
+        assertFalse(com.example.data.GameRepository.INCLUDE_LEADERBOARD_BOTS)
 
         // 4) Rearview mirror aspect ratio keeps image natural (not ultra-wide stretched)
         assertTrue(com.example.game.Race3DRenderer.MIRROR_HEIGHT_RATIO >= 0.35f)

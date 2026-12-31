@@ -873,7 +873,9 @@ class AppViewModel(
         _matchmakingActive.value = false
         viewModelScope.launch {
             _isBusy.value = true
-            repository.startOnlineRoom(currentUserId, room.id)
+            val assigned = if (room.trackId == "PENDING") TrackId.entries.random() else null
+            val assignedName = assigned?.let { "Match 10J • ${it.label}".take(40) }
+            repository.startOnlineRoom(currentUserId, room.id, assignedTrackId = assigned, roomName = assignedName)
                 .onFailure { _statusMessage.value = "Démarrage impossible." }
             _isBusy.value = false
         }
@@ -967,11 +969,25 @@ class AppViewModel(
                     return@launch
                 }
                 if (realSeats.size >= 10 && room != null) {
-                    if (room.hostUid == currentUserId) {
-                        repository.startOnlineRoom(currentUserId, room.id)
+                    val launchRoom = if (room.trackId == "PENDING") {
+                        val picked = preferredTrack ?: TrackId.entries.random()
+                        val updatedName = "Match 10J • ${picked.label}".take(40)
+                        if (room.hostUid == currentUserId) {
+                            repository.startOnlineRoom(currentUserId, room.id, assignedTrackId = picked, roomName = updatedName)
+                            room.copy(trackId = picked.name, roomName = updatedName, status = "racing")
+                        } else {
+                            // Brief wait so non-host receives the host's authoritative assigned trackId
+                            kotlinx.coroutines.delay(900L)
+                            (activeRoomState.value as? UiState.Success)?.data ?: room.copy(trackId = picked.name, roomName = updatedName)
+                        }
+                    } else {
+                        if (room.hostUid == currentUserId) {
+                            repository.startOnlineRoom(currentUserId, room.id)
+                        }
+                        room
                     }
                     _matchmakingActive.value = false
-                    launchOnlineRace(room, preAssignedRivals = realSeats.filter { it.id != currentUserId })
+                    launchOnlineRace(launchRoom, preAssignedRivals = realSeats.filter { it.id != currentUserId })
                     return@launch
                 }
                 kotlinx.coroutines.delay(1000L)
@@ -1007,10 +1023,23 @@ class AppViewModel(
             val rivals = _matchmakingSeats.value.filter { it.id != currentUserId }
             _matchmakingActive.value = false
             if (finalRoom != null) {
-                if (finalRoom.hostUid == currentUserId && finalRoom.status == "waiting") {
-                    repository.startOnlineRoom(currentUserId, finalRoom.id)
+                val resolvedRoom = if (finalRoom.trackId == "PENDING") {
+                    val picked = preferredTrack ?: TrackId.entries.random()
+                    val updatedName = "Match 10J • ${picked.label}".take(40)
+                    if (finalRoom.hostUid == currentUserId && finalRoom.status == "waiting") {
+                        repository.startOnlineRoom(currentUserId, finalRoom.id, assignedTrackId = picked, roomName = updatedName)
+                        finalRoom.copy(trackId = picked.name, roomName = updatedName, status = "racing")
+                    } else {
+                        kotlinx.coroutines.delay(700L)
+                        (activeRoomState.value as? UiState.Success)?.data ?: finalRoom.copy(trackId = picked.name, roomName = updatedName)
+                    }
+                } else {
+                    if (finalRoom.hostUid == currentUserId && finalRoom.status == "waiting") {
+                        repository.startOnlineRoom(currentUserId, finalRoom.id)
+                    }
+                    finalRoom
                 }
-                launchOnlineRace(finalRoom, preAssignedRivals = rivals)
+                launchOnlineRace(resolvedRoom, preAssignedRivals = rivals)
             }
         }
     }

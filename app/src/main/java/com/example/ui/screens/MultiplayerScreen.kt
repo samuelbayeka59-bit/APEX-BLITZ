@@ -878,7 +878,8 @@ private fun ActiveRoomStagingView(
             accentGlow = if (isFriendly) NitroAmber else NeonCyan
         ) {
             Text(room.roomName.uppercase(), style = MaterialTheme.typography.headlineMedium, color = TextPrimary)
-            Text("${track.label} • ${room.laps} tours", style = MaterialTheme.typography.bodyMedium, color = NeonCyan)
+            val trackLabel = if (room.trackId == "PENDING") "Circuit attribué à 10 pilotes" else track.label
+            Text("$trackLabel • ${room.laps} tours", style = MaterialTheme.typography.bodyMedium, color = NeonCyan)
             Spacer(Modifier.height(6.dp))
             Text(
                 if (isFriendly) "Uniquement vos amis invités"
@@ -1019,7 +1020,8 @@ private fun RoomLobbyCard(room: OnlineRoom, onJoin: () -> Unit) {
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(room.roomName, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                Text("${track.label} • ${room.laps}${s.careerLapsShort} • ${room.memberUids.size}/${room.maxPlayers}", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                val trackLabel = if (room.trackId == "PENDING") "Circuit à 10J" else track.label
+                Text("$trackLabel • ${room.laps}${s.careerLapsShort} • ${room.memberUids.size}/${room.maxPlayers}", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
                 Text("${s.mpHostBadge} : ${room.hostName}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
             }
             NeonActionButton(

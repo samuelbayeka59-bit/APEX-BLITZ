@@ -41,6 +41,10 @@ service cloud.firestore {
       ];
     }
 
+    function isValidRoomTrackId(trackId, status) {
+      return isValidTrackId(trackId) || (trackId == 'PENDING' && status == 'waiting');
+    }
+
     function isValidCarModelId(carId) {
       return carId is string && carId.size() >= 3 && carId.size() <= 32 && carId.matches('^[a-z0-9_]+$');
     }
@@ -112,7 +116,7 @@ service cloud.firestore {
       return data.roomName is string && data.roomName.size() >= 2 && data.roomName.size() <= 40 &&
              data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
              data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 32 &&
-             isValidTrackId(data.trackId) &&
+             isValidRoomTrackId(data.trackId, data.status) &&
              data.laps is int && data.laps >= 1 && data.laps <= 5 &&
              data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 10 &&
              data.status in ['waiting', 'racing', 'finished'] &&
@@ -509,11 +513,13 @@ service cloud.firestore {
                             !(request.auth.uid in incoming().memberUids) &&
                             existing().memberUids.hasAll(incoming().memberUids) &&
                             incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])) ||
-                           // Action 3: Host starts race
+                           // Action 3: Host starts race (optionally assigning final trackId & roomName from PENDING)
                            (existing().status == 'waiting' &&
                             request.auth.uid == existing().hostUid &&
                             incoming().status == 'racing' &&
-                            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'startedAt', 'updatedAt'])) ||
+                            isValidTrackId(incoming().trackId) &&
+                            (incoming().trackId == existing().trackId || existing().trackId == 'PENDING') &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'trackId', 'roomName', 'startedAt', 'updatedAt'])) ||
                            // Action 4: Member finishes race first and declares outcome
                            (existing().status == 'racing' &&
                             request.auth.uid in existing().memberUids &&
