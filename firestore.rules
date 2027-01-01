@@ -44,7 +44,7 @@ service cloud.firestore {
         'NEON_BAY', 'CANYON_RUN', 'MIDNIGHT_DOCKS', 'REDLINE_GORGE',
         'METRO_TUNNEL', 'SKY_BRIDGE', 'SOLAR_DESERT', 'STORM_COAST',
         'SAKURA_PASS', 'EMERALD_JUNGLE', 'HIGHWAY_SIERRA', 'ALPINE_SNOW',
-        'REDWOOD_FOREST', 'CONTAINER_PORT', 'SUNSET_SUBURBS'
+        'REDWOOD_FOREST', 'CONTAINER_PORT', 'SUNSET_SUBURBS', 'CORAL_BEACH'
       ];
     }
 
@@ -177,14 +177,49 @@ service cloud.firestore {
              (!('expiresAtMs' in data) || (data.expiresAtMs is int && data.expiresAtMs >= 0));
     }
 
-    function isValidRaceClaim(data) {
+    function isValidPurchaseProductId(productId) {
+      return productId in [
+        'welcome_first_purchase',
+        'pack_pilote', 'pack_combat', 'pack_apex',
+        'pack_legende', 'pack_behemoth', 'pack_f1x',
+        'pack_titan', 'pack_hyperion'
+      ];
+    }
+
+    function isValidPurchaseRequest(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
-             data.claimId is string && data.claimId.size() >= 4 && data.claimId.size() <= 80 &&
+             data.requestId is string && data.requestId.size() >= 6 && data.requestId.size() <= 80 &&
+             data.platform == 'google_play' &&
+             data.packageName == 'com.aistudio.apexblitz.rvkpqm' &&
+             isValidPurchaseProductId(data.productId) &&
+             data.purchaseToken is string && data.purchaseToken.size() >= 10 && data.purchaseToken.size() <= 512 &&
+             data.status == 'pending';
+    }
+
+    function isValidAdRewardRequest(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.requestId is string && data.requestId.size() >= 6 && data.requestId.size() <= 80 &&
+             data.adUnitType in ['double_race_reward', 'texture_hd', 'texture_ultra'] &&
+             data.nonce is string && data.nonce.size() >= 8 && data.nonce.size() <= 128 &&
+             data.status == 'pending' &&
+             (!('raceSubmissionId' in data) || (data.raceSubmissionId is string && data.raceSubmissionId.size() >= 6 && data.raceSubmissionId.size() <= 80));
+    }
+
+    function isValidRaceSubmission(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.submissionId is string && data.submissionId.size() >= 6 && data.submissionId.size() <= 80 &&
              isValidTrackId(data.trackId) &&
+             data.laps is int && data.laps >= 1 && data.laps <= 5 &&
              data.position is int && data.position >= 1 && data.position <= 30 &&
-             data.creditsAwarded is int && data.creditsAwarded >= 0 && data.creditsAwarded <= 8000 &&
-             data.fansAwarded is int && data.fansAwarded >= 0 && data.fansAwarded <= 5000 &&
-             data.xpAwarded is int && data.xpAwarded >= 0 && data.xpAwarded <= 3000;
+             data.raceTimeMs is int && data.raceTimeMs >= 10000 && data.raceTimeMs <= 3600000 &&
+             data.takedowns is int && data.takedowns >= 0 && data.takedowns <= 40 &&
+             data.driftScore is int && data.driftScore >= 0 && data.driftScore <= 500000 &&
+             data.clientNonce is string && data.clientNonce.size() >= 8 && data.clientNonce.size() <= 128 &&
+             data.status == 'pending' &&
+             (!('eventId' in data) || (data.eventId is string && data.eventId.size() >= 1 && data.eventId.size() <= 40 && data.eventId.matches('^[a-zA-Z0-9_\\-]+$'))) &&
+             (!('isFriendlyRace' in data) || data.isFriendlyRace is bool) &&
+             (!('isOnlineRace' in data) || data.isOnlineRace is bool) &&
+             (!('forfeitedOffline' in data) || data.forfeitedOffline is bool);
     }
 
     function isValidFriendEntry(data) {
@@ -252,24 +287,31 @@ service cloud.firestore {
         allow write: if false;
       }
 
-      // Player Profiles (Strict Owner Isolation + Anti-Cheat Server-Validated Economy Bounds)
+      // Player Profiles (Strict Owner Isolation + Server-Authoritative Economy)
       match /players/{userId} {
         allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
         allow list: if isSignedIn() && request.auth.uid == userId;
 
+        // Starter profile only: zero self-minted credits/fans/xp/wins/racesPlayed
         allow create: if isSignedIn() &&
                          isValidId(userId) &&
                          request.auth.uid == userId &&
                          isValidPlayerProfile(incoming()) &&
                          incoming().userId == request.auth.uid &&
-                         incoming().credits <= 2500 &&
-                         incoming().fans <= 2500 &&
-                         incoming().xp <= 2000 &&
+                         incoming().credits <= 250 &&
+                         incoming().fans == 0 &&
+                         incoming().xp == 0 &&
+                         incoming().level == 1 &&
+                         incoming().wins == 0 &&
+                         incoming().racesPlayed == 0 &&
                          incoming().keys().hasAll(['userId', 'nexusId', 'gamePlayerId', 'displayName', 'credits', 'fans', 'xp', 'level', 'wins', 'racesPlayed', 'selectedCarId', 'createdAt', 'updatedAt']) &&
                          incoming().keys().hasOnly(['userId', 'nexusId', 'gamePlayerId', 'displayName', 'credits', 'fans', 'xp', 'level', 'wins', 'racesPlayed', 'selectedCarId', 'unlockedPowerUps', 'powerUpLevels', 'lastRewardAt', 'createdAt', 'updatedAt']) &&
                          isRecentTimestamp(incoming().createdAt) &&
                          isRecentTimestamp(incoming().updatedAt);
 
+        // STRICT: Client can NEVER increase credits, fans, xp, level, wins, or racesPlayed!
+        // Credits may only DECREASE from the client (Garage purchases/upgrades);
+        // Google Play Billing, AdMob SSV, and race-end rewards are granted strictly by the backend Admin SDK.
         allow update: if isSignedIn() &&
                          isValidId(userId) &&
                          isValidPlayerProfile(incoming()) &&
@@ -279,23 +321,15 @@ service cloud.firestore {
                          incoming().gamePlayerId == existing().gamePlayerId &&
                          incoming().createdAt == existing().createdAt &&
                          isRecentTimestamp(incoming().updatedAt) &&
-                         // Anti-cheat economy bounds: max single-transaction gain & race reward cooldown
-                         (incoming().credits <= existing().credits + 8000) &&
-                         (incoming().fans <= existing().fans + 5000) &&
-                         (incoming().xp <= existing().xp + 3000) &&
-                         (incoming().wins >= existing().wins && incoming().wins <= existing().wins + 1) &&
-                         (incoming().racesPlayed >= existing().racesPlayed && incoming().racesPlayed <= existing().racesPlayed + 1) &&
-                         (
-                           incoming().racesPlayed == existing().racesPlayed ||
-                           (
-                             'lastRewardAt' in incoming() &&
-                             isRecentTimestamp(incoming().lastRewardAt) &&
-                             (!('lastRewardAt' in existing()) || request.time >= existing().lastRewardAt + duration.value(20, 's'))
-                           )
-                         ) &&
+                         incoming().credits <= existing().credits &&
+                         incoming().fans == existing().fans &&
+                         incoming().xp == existing().xp &&
+                         incoming().level == existing().level &&
+                         incoming().wins == existing().wins &&
+                         incoming().racesPlayed == existing().racesPlayed &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
-                           'displayName', 'credits', 'fans', 'xp', 'level', 'wins', 'racesPlayed',
-                           'selectedCarId', 'unlockedPowerUps', 'powerUpLevels', 'lastRewardAt', 'updatedAt'
+                           'displayName', 'credits', 'selectedCarId',
+                           'unlockedPowerUps', 'powerUpLevels', 'updatedAt'
                          ]);
 
         allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
@@ -331,54 +365,96 @@ service cloud.firestore {
           allow delete: if isSignedIn() && isValidId(userId) && isValidId(carId) && request.auth.uid == userId;
         }
 
-        // Career Event Results
+        // Career Event Results (STRICT SERVER-ONLY WRITE after verifying raceSubmissions)
         match /careerResults/{eventId} {
           allow get: if isSignedIn() && isValidId(userId) && isValidId(eventId) && request.auth.uid == userId;
           allow list: if isSignedIn() && request.auth.uid == userId;
-
-          allow create: if isSignedIn() &&
-                           isValidId(userId) &&
-                           isValidId(eventId) &&
-                           request.auth.uid == userId &&
-                           isValidCareerResult(incoming()) &&
-                           incoming().userId == request.auth.uid &&
-                           incoming().eventId == eventId &&
-                           incoming().keys().hasAll(['userId', 'eventId', 'bestPosition', 'bestTimeMs', 'stars', 'createdAt', 'updatedAt']) &&
-                           incoming().keys().hasOnly(['userId', 'eventId', 'bestPosition', 'bestTimeMs', 'stars', 'createdAt', 'updatedAt']) &&
-                           isRecentTimestamp(incoming().createdAt) &&
-                           isRecentTimestamp(incoming().updatedAt);
-
-          allow update: if isSignedIn() &&
-                           isValidId(userId) &&
-                           isValidId(eventId) &&
-                           isValidCareerResult(incoming()) &&
-                           request.auth.uid == userId &&
-                           incoming().userId == existing().userId &&
-                           incoming().eventId == existing().eventId &&
-                           incoming().createdAt == existing().createdAt &&
-                           isRecentTimestamp(incoming().updatedAt) &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['bestPosition', 'bestTimeMs', 'stars', 'updatedAt']);
-
-          allow delete: if isSignedIn() && isValidId(userId) && isValidId(eventId) && request.auth.uid == userId;
+          allow create, update, delete: if false;
         }
 
-        // Immutable Race Reward Claims (audit log preventing replay/duplicate minting)
+        // Immutable Race Reward Claims (STRICT SERVER-ONLY WRITE after race verification)
         match /raceClaims/{claimId} {
           allow get: if isSignedIn() && isValidId(userId) && isValidId(claimId) && request.auth.uid == userId;
+          allow list: if isSignedIn() && request.auth.uid == userId;
+          allow create, update, delete: if false;
+        }
+
+        // Immutable End-of-Race Submissions (client submits telemetry; server verifies BEFORE awarding rewards)
+        match /raceSubmissions/{submissionId} {
+          allow get: if isSignedIn() && isValidId(userId) && isValidId(submissionId) && request.auth.uid == userId;
           allow list: if isSignedIn() && request.auth.uid == userId;
 
           allow create: if isSignedIn() &&
                            isValidId(userId) &&
-                           isValidId(claimId) &&
+                           isValidId(submissionId) &&
                            request.auth.uid == userId &&
-                           isValidRaceClaim(incoming()) &&
+                           isValidRaceSubmission(incoming()) &&
                            incoming().userId == request.auth.uid &&
-                           incoming().claimId == claimId &&
-                           incoming().keys().hasAll(['userId', 'claimId', 'trackId', 'position', 'creditsAwarded', 'fansAwarded', 'xpAwarded', 'createdAt']) &&
-                           incoming().keys().hasOnly(['userId', 'claimId', 'trackId', 'position', 'creditsAwarded', 'fansAwarded', 'xpAwarded', 'createdAt']) &&
+                           incoming().submissionId == submissionId &&
+                           incoming().keys().hasAll(['userId', 'submissionId', 'trackId', 'laps', 'position', 'raceTimeMs', 'takedowns', 'driftScore', 'clientNonce', 'status', 'createdAt']) &&
+                           incoming().keys().hasOnly(['userId', 'submissionId', 'trackId', 'laps', 'position', 'raceTimeMs', 'takedowns', 'driftScore', 'clientNonce', 'status', 'eventId', 'isFriendlyRace', 'isOnlineRace', 'forfeitedOffline', 'createdAt']) &&
                            isRecentTimestamp(incoming().createdAt);
 
           allow update, delete: if false;
+        }
+
+        // Google Play Billing Purchase Verification Queue (client submits token; server verifies with Google Play API / RTDN)
+        match /purchaseRequests/{requestId} {
+          allow get: if isSignedIn() && isValidId(userId) && isValidId(requestId) && request.auth.uid == userId;
+          allow list: if isSignedIn() && request.auth.uid == userId;
+
+          allow create: if isSignedIn() &&
+                           isValidId(userId) &&
+                           isValidId(requestId) &&
+                           request.auth.uid == userId &&
+                           isValidPurchaseRequest(incoming()) &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().requestId == requestId &&
+                           incoming().keys().hasAll(['userId', 'requestId', 'platform', 'packageName', 'productId', 'purchaseToken', 'status', 'createdAt']) &&
+                           incoming().keys().hasOnly(['userId', 'requestId', 'platform', 'packageName', 'productId', 'purchaseToken', 'status', 'createdAt']) &&
+                           isRecentTimestamp(incoming().createdAt);
+
+          allow update, delete: if false;
+        }
+
+        // Google Play Verified Purchases (STRICT SERVER-ONLY WRITE)
+        match /verifiedPurchases/{purchaseToken} {
+          allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+          allow list: if isSignedIn() && request.auth.uid == userId;
+          allow create, update, delete: if false;
+        }
+
+        // AdMob SSV Reward Verification Queue (client logs nonce; AdMob SSV ECDSA callback verifies on server)
+        match /adRewardRequests/{requestId} {
+          allow get: if isSignedIn() && isValidId(userId) && isValidId(requestId) && request.auth.uid == userId;
+          allow list: if isSignedIn() && request.auth.uid == userId;
+
+          allow create: if isSignedIn() &&
+                           isValidId(userId) &&
+                           isValidId(requestId) &&
+                           request.auth.uid == userId &&
+                           isValidAdRewardRequest(incoming()) &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().requestId == requestId &&
+                           incoming().keys().hasAll(['userId', 'requestId', 'adUnitType', 'nonce', 'status', 'createdAt']) &&
+                           incoming().keys().hasOnly(['userId', 'requestId', 'adUnitType', 'nonce', 'status', 'raceSubmissionId', 'createdAt']) &&
+                           isRecentTimestamp(incoming().createdAt);
+
+          allow update, delete: if false;
+        }
+
+        // AdMob Verified Rewards (STRICT SERVER-ONLY WRITE via ECDSA-verified SSV callback)
+        match /adRewards/{rewardId} {
+          allow get: if isSignedIn() && isValidId(userId) && isValidId(rewardId) && request.auth.uid == userId;
+          allow list: if isSignedIn() && request.auth.uid == userId;
+          allow create, update, delete: if false;
+        }
+
+        // Immutable Credit Audit Ledger (STRICT SERVER-ONLY WRITE)
+        match /creditLedger/{txId} {
+          allow get: if isSignedIn() && isValidId(userId) && isValidId(txId) && request.auth.uid == userId;
+          allow list: if isSignedIn() && request.auth.uid == userId;
+          allow create, update, delete: if false;
         }
 
         // Mutual Friends Subcollection (requires valid friendCode owned by targetUid when adding self to another user's list)
@@ -596,7 +672,7 @@ service cloud.firestore {
         }
       }
 
-      // Public Leaderboard (No PII)
+      // Public Leaderboard (No PII; fans/wins/level updated STRICTLY by server after race verification)
       match /leaderboard/{userId} {
         allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || (resource != null && existing().visibility == 'public'));
         allow list: if isSignedIn() && existing().visibility == 'public';
@@ -606,6 +682,9 @@ service cloud.firestore {
                          request.auth.uid == userId &&
                          isValidLeaderboardEntry(incoming()) &&
                          incoming().userId == request.auth.uid &&
+                         incoming().fans == 0 &&
+                         incoming().wins == 0 &&
+                         incoming().level == 1 &&
                          incoming().keys().hasAll(['userId', 'displayName', 'fans', 'wins', 'level', 'carName', 'visibility', 'createdAt', 'updatedAt']) &&
                          incoming().keys().hasOnly(['userId', 'displayName', 'fans', 'wins', 'level', 'carName', 'visibility', 'createdAt', 'updatedAt']) &&
                          isRecentTimestamp(incoming().createdAt) &&
@@ -617,8 +696,11 @@ service cloud.firestore {
                          request.auth.uid == userId &&
                          incoming().userId == existing().userId &&
                          incoming().createdAt == existing().createdAt &&
+                         incoming().fans == existing().fans &&
+                         incoming().wins == existing().wins &&
+                         incoming().level == existing().level &&
                          isRecentTimestamp(incoming().updatedAt) &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'fans', 'wins', 'level', 'carName', 'visibility', 'updatedAt']);
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'carName', 'visibility', 'updatedAt']);
 
         allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
       }

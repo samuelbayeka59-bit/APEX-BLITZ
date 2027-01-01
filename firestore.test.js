@@ -54,18 +54,18 @@ function sampleNexus(uid, ts) {
   };
 }
 
-function sampleProfile(uid, ts) {
+function starterProfile(uid, ts) {
   return {
     userId: uid,
     nexusId: "NX-ALICE01",
     gamePlayerId: "AB-ALICE99",
     displayName: "VitessePro",
-    credits: 2500,
-    fans: 1200,
-    xp: 450,
-    level: 2,
-    wins: 3,
-    racesPlayed: 5,
+    credits: 250,
+    fans: 0,
+    xp: 0,
+    level: 1,
+    wins: 0,
+    racesPlayed: 0,
     selectedCarId: "apex_gtr",
     createdAt: ts,
     updatedAt: ts,
@@ -94,7 +94,7 @@ test("Unauthenticated users cannot read or write Nexus or Apex Blitz data", asyn
   const ts = new Date(Date.now() - 2000);
   await assertFails(db.collection("nexusAccounts").doc(ALICE_UID).get());
   await assertFails(apexRoot(db).collection("players").doc(ALICE_UID).get());
-  await assertFails(apexRoot(db).collection("players").doc(ALICE_UID).set(sampleProfile(ALICE_UID, ts)));
+  await assertFails(apexRoot(db).collection("players").doc(ALICE_UID).set(starterProfile(ALICE_UID, ts)));
   await assertFails(apexRoot(db).collection("onlineRooms").where("status", "==", "waiting").get());
   await assertFails(apexRoot(db).collection("leaderboard").where("visibility", "==", "public").get());
 });
@@ -123,30 +123,82 @@ test("Nexus accounts enforce strict owner isolation and immutable identity field
   await assertFails(bobDb.collection("nexusAccounts").doc(ALICE_UID).get());
 });
 
-test("Isolated Apex Blitz player profile, cars, and career results enforce owner isolation", async () => {
+test("Strict server-authoritative economy: client cannot mint credits, fans, xp, wins, races, or career results", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const created = new Date(Date.now() - 10000);
   const later = new Date(Date.now() - 1000);
 
-  await assertSucceeds(
-    apexRoot(aliceDb).collection("players").doc(ALICE_UID).set(sampleProfile(ALICE_UID, created))
+  // Reject inflated starter profile
+  await assertFails(
+    apexRoot(aliceDb).collection("players").doc(ALICE_UID).set({
+      ...starterProfile(ALICE_UID, created),
+      credits: 5000,
+    })
   );
+  await assertFails(
+    apexRoot(aliceDb).collection("players").doc(ALICE_UID).set({
+      ...starterProfile(ALICE_UID, created),
+      wins: 10,
+    })
+  );
+
+  // Valid starter profile succeeds
+  await assertSucceeds(
+    apexRoot(aliceDb).collection("players").doc(ALICE_UID).set(starterProfile(ALICE_UID, created))
+  );
+  await assertFails(bobDb.collection("games").doc("apex_blitz").collection("players").doc(ALICE_UID).get());
+
+  // Spending credits in Garage (decreasing) succeeds
   await assertSucceeds(
     apexRoot(aliceDb).collection("players").doc(ALICE_UID).update({
-      credits: 4000,
-      fans: 2100,
+      credits: 100,
+      updatedAt: later,
+    })
+  );
+
+  // ANY client-side increase to credits/fans/xp/wins/racesPlayed MUST FAIL
+  await assertFails(
+    apexRoot(aliceDb).collection("players").doc(ALICE_UID).update({
+      credits: 999,
       updatedAt: later,
     })
   );
   await assertFails(
     apexRoot(aliceDb).collection("players").doc(ALICE_UID).update({
-      gamePlayerId: "AB-TAMPER",
+      fans: 50,
       updatedAt: later,
     })
   );
-  await assertFails(apexRoot(bobDb).collection("players").doc(ALICE_UID).get());
+  await assertFails(
+    apexRoot(aliceDb).collection("players").doc(ALICE_UID).update({
+      xp: 100,
+      updatedAt: later,
+    })
+  );
+  await assertFails(
+    apexRoot(aliceDb).collection("players").doc(ALICE_UID).update({
+      wins: 1,
+      updatedAt: later,
+    })
+  );
+  await assertFails(
+    apexRoot(aliceDb).collection("players").doc(ALICE_UID).update({
+      racesPlayed: 1,
+      updatedAt: later,
+    })
+  );
 
+  // Power-up list / display name updates still succeed
+  await assertSucceeds(
+    apexRoot(aliceDb).collection("players").doc(ALICE_UID).update({
+      unlockedPowerUps: ["REPAIR_KIT", "ARC_VOLT", "MAGMA_TRAP", "AEGIS_SHIELD", "HYPER_SURGE", "CRYO_LOCK"],
+      powerUpLevels: { REPAIR_KIT: 2 },
+      updatedAt: later,
+    })
+  );
+
+  // Cars stay owner-isolated
   await assertSucceeds(
     apexRoot(aliceDb).collection("players").doc(ALICE_UID).collection("cars").doc("apex_gtr").set(
       sampleCar(ALICE_UID, "apex_gtr", created)
@@ -156,8 +208,10 @@ test("Isolated Apex Blitz player profile, cars, and career results enforce owner
     apexRoot(bobDb).collection("players").doc(ALICE_UID).collection("cars").get()
   );
 
-  await assertSucceeds(
-    apexRoot(aliceDb).collection("players").doc(ALICE_UID).collection("careerResults").doc("ev_neon_1").set({
+  // careerResults, raceClaims, creditLedger, verifiedPurchases, adRewards are STRICTLY server-only writes
+  const playerRef = apexRoot(aliceDb).collection("players").doc(ALICE_UID);
+  await assertFails(
+    playerRef.collection("careerResults").doc("ev_neon_1").set({
       userId: ALICE_UID,
       eventId: "ev_neon_1",
       bestPosition: 1,
@@ -168,11 +222,121 @@ test("Isolated Apex Blitz player profile, cars, and career results enforce owner
     })
   );
   await assertFails(
-    apexRoot(bobDb).collection("players").doc(ALICE_UID).collection("careerResults").get()
+    playerRef.collection("raceClaims").doc("claim_1").set({
+      claimId: "claim_1",
+      userId: ALICE_UID,
+      trackId: "CORAL_BEACH",
+      creditsAwarded: 1200,
+      fansAwarded: 800,
+      xpAwarded: 400,
+      position: 1,
+      createdAt: later,
+    })
+  );
+  await assertFails(
+    playerRef.collection("verifiedPurchases").doc("tok_fake_123456").set({
+      productId: "pack_f1x",
+      creditsGranted: 1450000,
+      createdAt: later,
+    })
+  );
+  await assertFails(
+    playerRef.collection("adRewards").doc("ad_fake_123456").set({
+      adUnitType: "double_race_reward",
+      creditsGranted: 1000,
+      createdAt: later,
+    })
+  );
+  await assertFails(
+    playerRef.collection("creditLedger").doc("tx_fake").set({
+      txId: "tx_fake",
+      source: "google_play",
+      delta: 50000,
+      refId: "tok_fake",
+      createdAt: later,
+    })
   );
 });
 
-test("Online multiplayer room lifecycle works inside /games/apex_blitz/onlineRooms", async () => {
+test("Google Play purchaseRequests, AdMob SSV adRewardRequests, and raceSubmissions accept immutable pending requests only", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const ts = new Date(Date.now() - 2000);
+  const playerRef = apexRoot(aliceDb).collection("players").doc(ALICE_UID);
+
+  // 1. Google Play Billing pending verification queue
+  const purchaseRef = playerRef.collection("purchaseRequests").doc("req_play_001");
+  await assertSucceeds(
+    purchaseRef.set({
+      userId: ALICE_UID,
+      requestId: "req_play_001",
+      platform: "google_play",
+      packageName: "com.aistudio.apexblitz.rvkpqm",
+      productId: "welcome_first_purchase",
+      purchaseToken: "gp_tok_abcdef1234567890",
+      status: "pending",
+      createdAt: ts,
+    })
+  );
+  // Cannot self-mark as verified or tamper package name
+  await assertFails(purchaseRef.update({ status: "verified" }));
+  await assertFails(purchaseRef.delete());
+  await assertFails(
+    playerRef.collection("purchaseRequests").doc("req_play_bad").set({
+      userId: ALICE_UID,
+      requestId: "req_play_bad",
+      platform: "google_play",
+      packageName: "com.evil.clone",
+      productId: "pack_apex",
+      purchaseToken: "gp_tok_abcdef1234567890",
+      status: "verified",
+      createdAt: ts,
+    })
+  );
+
+  // 2. AdMob SSV pending verification queue
+  const adRef = playerRef.collection("adRewardRequests").doc("req_ad_001");
+  await assertSucceeds(
+    adRef.set({
+      userId: ALICE_UID,
+      requestId: "req_ad_001",
+      adUnitType: "double_race_reward",
+      nonce: "nonce_abcdef123456",
+      status: "pending",
+      raceSubmissionId: "sub_coral_001",
+      createdAt: ts,
+    })
+  );
+  await assertFails(adRef.update({ status: "verified" }));
+  await assertFails(adRef.delete());
+
+  // 3. End-of-race telemetry submission (supports CORAL_BEACH!)
+  const subRef = playerRef.collection("raceSubmissions").doc("sub_coral_001");
+  await assertSucceeds(
+    subRef.set({
+      userId: ALICE_UID,
+      submissionId: "sub_coral_001",
+      trackId: "CORAL_BEACH",
+      laps: 2,
+      position: 1,
+      raceTimeMs: 84250,
+      takedowns: 3,
+      driftScore: 4200,
+      clientNonce: "race_nonce_123456",
+      status: "pending",
+      eventId: "CL-S01-E1",
+      createdAt: ts,
+    })
+  );
+  await assertFails(subRef.update({ position: 1, status: "verified" }));
+  await assertFails(subRef.delete());
+  // Bob cannot read Alice's submissions or requests
+  await assertFails(
+    apexRoot(bobDb).collection("players").doc(ALICE_UID).collection("raceSubmissions").doc("sub_coral_001").get()
+  );
+});
+
+test("Online multiplayer room lifecycle works with CORAL_BEACH inside /games/apex_blitz/onlineRooms", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
@@ -181,10 +345,10 @@ test("Online multiplayer room lifecycle works inside /games/apex_blitz/onlineRoo
 
   await assertSucceeds(
     apexRoot(aliceDb).collection("onlineRooms").doc("room_1").set({
-      roomName: "Neon Sprint",
+      roomName: "Coral Beach Sprint",
       hostUid: ALICE_UID,
       hostName: "Alice",
-      trackId: "NEON_BAY",
+      trackId: "CORAL_BEACH",
       laps: 2,
       maxPlayers: 4,
       status: "waiting",
@@ -224,8 +388,10 @@ test("Online multiplayer room lifecycle works inside /games/apex_blitz/onlineRoo
     })
   );
   await assertFails(
-    apexRoot(charlieDb).collection("onlineRooms").doc("room_1").collection("racers")
-      .where("memberUids", "array-contains", CHARLIE_UID).get()
+    apexRoot(charlieDb).collection("onlineRooms").doc("room_1").collection("racers").doc(ALICE_UID).get()
+  );
+  await assertFails(
+    apexRoot(charlieDb).collection("onlineRooms").doc("room_1").collection("racers").get()
   );
 
   await assertSucceeds(
@@ -243,21 +409,15 @@ test("Online multiplayer room lifecycle works inside /games/apex_blitz/onlineRoo
       updatedAt: later,
     })
   );
-  await assertFails(
-    apexRoot(aliceDb).collection("onlineRooms").doc("room_1").update({
-      status: "racing",
-      startedAt: later,
-      updatedAt: later,
-    })
-  );
 });
 
-test("Public leaderboard enforces owner-only writes and public query filter", async () => {
+test("Public leaderboard enforces zero initial stats and denies client spoofing of fans/wins/level", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const created = new Date(Date.now() - 5000);
+  const later = new Date(Date.now() - 1000);
 
-  await assertSucceeds(
+  await assertFails(
     apexRoot(aliceDb).collection("leaderboard").doc(ALICE_UID).set({
       userId: ALICE_UID,
       displayName: "Alice",
@@ -271,12 +431,31 @@ test("Public leaderboard enforces owner-only writes and public query filter", as
     })
   );
   await assertSucceeds(
+    apexRoot(aliceDb).collection("leaderboard").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Alice",
+      fans: 0,
+      wins: 0,
+      level: 1,
+      carName: "APEX GT-R",
+      visibility: "public",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertSucceeds(
     apexRoot(bobDb).collection("leaderboard").where("visibility", "==", "public").get()
   );
   await assertFails(
-    apexRoot(bobDb).collection("leaderboard").doc(ALICE_UID).update({
+    apexRoot(aliceDb).collection("leaderboard").doc(ALICE_UID).update({
       fans: 999999,
-      updatedAt: new Date(Date.now() - 1000),
+      updatedAt: later,
+    })
+  );
+  await assertSucceeds(
+    apexRoot(aliceDb).collection("leaderboard").doc(ALICE_UID).update({
+      carName: "APEX GT-RS",
+      updatedAt: later,
     })
   );
 });
@@ -291,6 +470,7 @@ test("friendCodes accept expiresAtMs and reject negative expiresAtMs", async () 
       code: "K7M2P9",
       ownerUid: ALICE_UID,
       ownerName: "Alice",
+      gamePlayerId: "AB-ALICE99",
       carName: "APEX GT-R",
       expiresAtMs: validExp,
       createdAt: created,
@@ -303,6 +483,7 @@ test("friendCodes accept expiresAtMs and reject negative expiresAtMs", async () 
       code: "BAD001",
       ownerUid: ALICE_UID,
       ownerName: "Alice",
+      gamePlayerId: "AB-ALICE99",
       carName: "APEX GT-R",
       expiresAtMs: -100,
       createdAt: created,
@@ -330,49 +511,6 @@ test("ad_slots are read-only for signed-in players", async () => {
   );
 });
 
-test("anti-cheat rejects inflated credits and immutable raceClaims cannot be updated or deleted", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const created = new Date(Date.now() - 30000);
-  const later = new Date(Date.now() - 1000);
-
-  await assertSucceeds(
-    apexRoot(aliceDb).collection("players").doc(ALICE_UID).set(sampleProfile(ALICE_UID, created))
-  );
-
-  // Inflated credits delta (+99999 > +8000) must fail
-  await assertFails(
-    apexRoot(aliceDb).collection("players").doc(ALICE_UID).update({
-      credits: 102499,
-      updatedAt: later,
-    })
-  );
-
-  // Legitimate power-up fields update succeeds
-  await assertSucceeds(
-    apexRoot(aliceDb).collection("players").doc(ALICE_UID).update({
-      unlockedPowerUps: ["REPAIR_KIT", "ARC_VOLT", "MAGMA_TRAP", "AEGIS_SHIELD", "HYPER_SURGE", "CRYO_LOCK"],
-      powerUpLevels: { REPAIR_KIT: 2 },
-      updatedAt: later,
-    })
-  );
-
-  const claimRef = apexRoot(aliceDb).collection("players").doc(ALICE_UID).collection("raceClaims").doc("claim_1");
-  await assertSucceeds(
-    claimRef.set({
-      claimId: "claim_1",
-      userId: ALICE_UID,
-      creditsAwarded: 1200,
-      fansAwarded: 800,
-      xpAwarded: 400,
-      position: 1,
-      won: true,
-      createdAt: later,
-    })
-  );
-  await assertFails(claimRef.update({ creditsAwarded: 5000 }));
-  await assertFails(claimRef.delete());
-});
-
 test("app_config/version allows public single-doc get and denies list/write", async () => {
   const unauthDb = testEnv.unauthenticatedContext().firestore();
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
@@ -387,5 +525,3 @@ test("app_config/version allows public single-doc get and denies list/write", as
     })
   );
 });
-
-

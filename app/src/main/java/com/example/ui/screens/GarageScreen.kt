@@ -152,6 +152,11 @@ fun GarageScreen(
             turntableCar = { previewHolder.value }
         )
     }
+    val adFlow = viewModel.adMobManager?.state
+    val adTierState = if (adFlow != null) adFlow.collectAsStateWithLifecycle().value.selectedTextureTier else null
+    LaunchedEffect(renderer, adTierState) {
+        renderer.qualityTier = adTierState?.ordinal ?: 0
+    }
 
     val stats = GameCatalog.effectiveStats(spec, previewCar)
     val perfRating = (stats.average() * 9.8).roundToInt().coerceIn(220, 999)
@@ -289,14 +294,33 @@ fun GarageScreen(
                         )
                     }
                     HeaderStatPill(s.credits.uppercase(), "${profile.credits} CR", NitroAmber)
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Brush.horizontalGradient(listOf(NitroAmber.copy(alpha = 0.28f), PlasmaMagenta.copy(alpha = 0.24f))))
+                            .border(1.2.dp, NitroAmber, RoundedCornerShape(8.dp))
+                            .clickable { viewModel.openCreditShop() }
+                            .padding(horizontal = 8.dp)
+                            .testTag("garage_packs_pro_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "PACKS PRO",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Black),
+                            color = NitroAmber,
+                            maxLines = 1
+                        )
+                    }
                     IconButton(
-                        onClick = { viewModel.openCreditShop() },
-                        modifier = Modifier.testTag("garage_credit_shop_button")
+                        onClick = { openPanel = if (openPanel == GaragePanel.SHOP) GaragePanel.NONE else GaragePanel.SHOP },
+                        modifier = Modifier.testTag("garage_powerup_shop_button")
                     ) {
                         Icon(
                             imageVector = Icons.Filled.ShoppingCart,
-                            contentDescription = "Boutique de Crédits",
-                            tint = NitroAmber
+                            contentDescription = "Boutique Pouvoirs",
+                            tint = NeonCyan
                         )
                     }
                 }
@@ -453,11 +477,11 @@ fun GarageScreen(
                 NeonNativeAdCard(
                     compact = true,
                     title = "Sponsor Garage",
-                    subtitle = "Apex Blitz • Partenaire",
+                    subtitle = "Partenaire",
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 54.dp, end = 4.dp)
-                        .width(210.dp)
+                        .padding(top = 56.dp, end = 2.dp)
+                        .width(188.dp)
                 )
             }
 
@@ -840,7 +864,7 @@ private fun ColorSwatchRow(
 }
 
 @Composable
-private fun PowerUpShopDrawer(
+internal fun PowerUpShopDrawer(
     profile: PlayerProfile,
     onUnlock: (PowerUpType) -> Unit,
     onUpgrade: (PowerUpType) -> Unit,

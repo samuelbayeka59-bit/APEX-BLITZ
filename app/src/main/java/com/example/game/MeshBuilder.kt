@@ -347,6 +347,7 @@ object MeshBuilder {
             TrackId.CONTAINER_PORT -> floatArrayOf(0.24f, 0.25f, 0.27f)   // weathered industrial port concrete
             TrackId.MIDNIGHT_DOCKS -> floatArrayOf(0.14f, 0.15f, 0.19f)   // wet night harbor dockyard tarmac
             TrackId.METRO_TUNNEL -> floatArrayOf(0.16f, 0.18f, 0.22f)     // subterranean reinforced concrete road
+            TrackId.CORAL_BEACH -> floatArrayOf(0.28f, 0.29f, 0.31f)      // sun-warmed coastal promenade tarmac
         }
         val asphaltB = floatArrayOf(
             (asphaltA[0] + 0.025f).coerceAtMost(1f),
@@ -366,6 +367,7 @@ object MeshBuilder {
             TrackId.EMERALD_JUNGLE -> floatArrayOf(0.16f, 0.28f, 0.15f)  // deep mossy jungle floor
             TrackId.REDWOOD_FOREST -> floatArrayOf(0.19f, 0.28f, 0.16f)  // mossy pine needle forest floor
             TrackId.CONTAINER_PORT -> floatArrayOf(0.32f, 0.34f, 0.37f)  // industrial port concrete yard
+            TrackId.CORAL_BEACH -> floatArrayOf(0.92f, 0.80f, 0.56f)     // warm golden tropical beach sand
             else -> floatArrayOf(0.20f, 0.24f, 0.28f)
         }
         // Carve clean open corridors in the main-road embankment around ALL branch ramps & main tunnel mouths
@@ -431,6 +433,7 @@ object MeshBuilder {
             TrackId.STORM_COAST -> floatArrayOf(0.36f, 0.40f, 0.46f)      // weathered coastal sea-wall
             TrackId.METRO_TUNNEL -> floatArrayOf(0.24f, 0.27f, 0.33f)     // dark subway concrete plinth
             TrackId.NEON_BAY -> floatArrayOf(0.22f, 0.24f, 0.30f)         // sleek midnight urban barrier base
+            TrackId.CORAL_BEACH -> floatArrayOf(0.86f, 0.72f, 0.48f)      // weathered timber boardwalk & sandstone curb
         }
         val steelPost = when (track.trackId) {
             TrackId.SAKURA_PASS -> floatArrayOf(0.78f, 0.16f, 0.16f)      // signature vermilion torii-red mountain rail
@@ -448,6 +451,7 @@ object MeshBuilder {
             TrackId.STORM_COAST -> floatArrayOf(0.72f, 0.78f, 0.84f)      // storm-reflective brushed steel rail
             TrackId.METRO_TUNNEL -> floatArrayOf(0.16f, 0.78f, 0.94f)     // luminous cyan subway guide rail
             TrackId.NEON_BAY -> floatArrayOf(0.28f, 0.86f, 0.96f)         // electric cyan urban expressway rail
+            TrackId.CORAL_BEACH -> floatArrayOf(0.94f, 0.96f, 0.98f)      // crisp white coastal boardwalk rail
         }
         val railEmissive = when (track.trackId) {
             TrackId.NEON_BAY, TrackId.METRO_TUNNEL -> 0.55f
@@ -469,6 +473,7 @@ object MeshBuilder {
             TrackId.REDWOOD_FOREST -> floatArrayOf(0.90f, 0.70f, 0.34f)
             TrackId.CONTAINER_PORT -> floatArrayOf(0.96f, 0.82f, 0.14f)
             TrackId.SUNSET_SUBURBS -> floatArrayOf(0.92f, 0.92f, 0.94f)
+            TrackId.CORAL_BEACH -> floatArrayOf(0.08f, 0.84f, 0.94f)      // bright turquoise exit lane stripe
         }
         val edgeCol = when (track.trackId) {
             TrackId.ALPINE_SNOW -> floatArrayOf(0.95f, 0.48f, 0.18f)
@@ -549,7 +554,50 @@ object MeshBuilder {
                 continue
             }
             // Procedural wet asphalt shader tag (-0.38f wet rain, -0.28f damp night city)
-            acc.quad(aL, aR, bR, bL, col[0], col[1], col[2], 1f, emissive = if (isWet) -0.42f else -0.30f, customNormal = a.up)
+            val segFrac = i.toFloat() / count.coerceAtLeast(1)
+            val isCoralBeachSand = CoralBeachWaterSpec.isBeachProgress(track.trackId, segFrac) && !a.onBridge
+            if (isCoralBeachSand) {
+                val drySandR = if (i % 2 == 0) 0.91f else 0.88f
+                val drySandG = if (i % 2 == 0) 0.79f else 0.76f
+                val drySandB = if (i % 2 == 0) 0.56f else 0.53f
+                val wetSandX = hw * CoralBeachWaterSpec.WATER_EDGE_NORM
+                val aWetEdge = aDeckPos + a.right * wetSandX
+                val bWetEdge = bDeckPos + b.right * wetSandX
+                // Golden dry sand racing surface (left -> shoreline edge)
+                acc.quad(aL, aWetEdge, bWetEdge, bL, drySandR, drySandG, drySandB, 1f, emissive = -0.22f, customNormal = a.up)
+                // Damp darker golden sand transition band right before the turquoise surf
+                val foamW = 1.15f
+                val aFoam = aDeckPos + a.right * (wetSandX + foamW)
+                val bFoam = bDeckPos + b.right * (wetSandX + foamW)
+                acc.quad(aWetEdge, aFoam, bFoam, bWetEdge, 0.94f, 0.98f, 1.0f, 0.95f, emissive = 0.18f, customNormal = a.up)
+                // Translucent shallow turquoise water covering the right shoreline lane + stretching into the lagoon
+                val lagoonOuterX = hw + 38f
+                val aLagoon = aDeckPos + a.right * lagoonOuterX - a.up * 0.08f
+                val bLagoon = bDeckPos + b.right * lagoonOuterX - b.up * 0.08f
+                acc.quad(aFoam + a.up * 0.02f, aLagoon, bLagoon, bFoam + b.up * 0.02f, 0.06f, 0.72f, 0.84f, 0.88f, emissive = -0.18f, customNormal = a.up)
+                // Bright turquoise/white exit corridor guide stripe steering drivers smoothly off the water edge!
+                if (i % 2 == 0) {
+                    val exC = hw * CoralBeachWaterSpec.EXIT_LANE_CENTER_NORM
+                    val ew = 0.34f
+                    acc.quad(
+                        aDeckPos + a.right * (exC - ew) + a.up * 0.04f,
+                        aDeckPos + a.right * (exC + ew) + a.up * 0.04f,
+                        bDeckPos + b.right * (exC + ew) + b.up * 0.04f,
+                        bDeckPos + b.right * (exC - ew) + b.up * 0.04f,
+                        0.08f, 0.92f, 0.96f, 1f, emissive = 0.42f, customNormal = a.up
+                    )
+                }
+                // Warm wooden beach boardwalk plank trim on the inland (-left) edge
+                acc.quad(
+                    aL - a.right * 2.8f + a.up * 0.08f,
+                    aL + a.up * 0.08f,
+                    bL + b.up * 0.08f,
+                    bL - b.right * 2.8f + b.up * 0.08f,
+                    0.62f, 0.44f, 0.26f, 1f, emissive = -0.35f, customNormal = a.up
+                )
+            } else {
+                acc.quad(aL, aR, bR, bL, col[0], col[1], col[2], 1f, emissive = if (isWet) -0.42f else -0.30f, customNormal = a.up)
+            }
             // Glowing emerald landing chevron right after a broken-bridge gap!
             if (track.jumpGapZones.any { i == it.endIdx }) {
                 acc.quad(aL + a.up * 0.05f, aR + a.up * 0.05f, bR + b.up * 0.05f, bL + b.up * 0.05f, 0.12f, 0.92f, 0.64f, 1f, emissive = 0.65f, customNormal = a.up)
@@ -793,32 +841,7 @@ object MeshBuilder {
                 }
             }
 
-            // City speed bumps (dos d'âne) with high-contrast yellow/black hazard ribs matching physics hop zones!
-            val isCityBumpRoad = track.trackId == TrackId.NEON_BAY ||
-                track.trackId == TrackId.SUNSET_SUBURBS ||
-                track.trackId == TrackId.MIDNIGHT_DOCKS ||
-                track.trackId == TrackId.CONTAINER_PORT ||
-                track.trackId == TrackId.METRO_TUNNEL ||
-                track.trackId == TrackId.SKY_BRIDGE
-            if (isCityBumpRoad && !a.onBridge && !a.inTunnel) {
-                val bumpPhase = a.s % 140f
-                if (bumpPhase in 40f..44.5f) {
-                    val stripes = 8
-                    val sw = (hw * 1.92f) / stripes
-                    for (si in 0 until stripes) {
-                        val sx = -hw * 0.96f + (si + 0.5f) * sw
-                        val col = if (si % 2 == 0) floatArrayOf(0.98f, 0.78f, 0.12f) else floatArrayOf(0.10f, 0.11f, 0.14f)
-                        addOrientedBox(
-                            acc,
-                            a.pos + a.right * sx + a.up * 0.14f,
-                            a.right, a.forward,
-                            sw * 0.94f, 0.24f, 2.8f,
-                            col,
-                            if (si % 2 == 0) 0.35f else 0f
-                        )
-                    }
-                }
-            }
+            // Real 3D curved speed bumps (dos d'âne) are emitted smoothly after the main loop via CitySpeedBumpSpec.
 
             // Realistic highway steel streetlamp poles arcing over the road every 4 segments
             if (!a.inTunnel && !a.onBridge && i % 4 == 0) {
@@ -1014,6 +1037,72 @@ object MeshBuilder {
                         addOrientedBox(acc, a.pos + a.right * (guideSide * (bhw - 0.14f)) + a.up * 1.45f, a.right, a.forward, 0.28f, 0.72f, 1.45f, floatArrayOf(1.0f, 0.80f, 0.12f), 0.95f)
                     }
                 }
+            }
+        }
+
+        // Real 3D curved consecutive speed bumps (dos d'âne): smooth sinusoidal arched humps across the full road!
+        if (CitySpeedBumpSpec.isCityBumpTrack(track.trackId)) {
+            val slices = 4
+            val stripes = 6
+            val totalW = hw * 1.94f
+            val stripeW = totalW / stripes
+            val yellowCol = floatArrayOf(1.0f, 0.80f, 0.08f)
+            val darkCol = floatArrayOf(0.09f, 0.10f, 0.13f)
+            var zoneStart = 0f
+            while (zoneStart < track.totalLength) {
+                for (offset in CitySpeedBumpSpec.BUMP_OFFSETS_M) {
+                    val sStart = zoneStart + offset
+                    if (sStart + CitySpeedBumpSpec.BUMP_LENGTH_M >= track.totalLength) continue
+                    val midSample = track.sampleAtDistance(sStart + CitySpeedBumpSpec.BUMP_LENGTH_M * 0.5f)
+                    if (midSample.onBridge || midSample.inTunnel) continue
+                    val rampClear = track.jumpGapZones.none { gap ->
+                        val gStart = track.samples[gap.launchRampIdx].s - 6f
+                        val gEnd = track.samples[gap.endIdx].s + 6f
+                        sStart + CitySpeedBumpSpec.BUMP_LENGTH_M >= gStart && sStart <= gEnd
+                    }
+                    if (!rampClear) continue
+                    val segLen = CitySpeedBumpSpec.BUMP_LENGTH_M / slices
+                    for (k in 0 until slices) {
+                        val u0 = k.toFloat() / slices
+                        val u1 = (k + 1).toFloat() / slices
+                        val h0 = sin(u0 * PI.toFloat()) * CitySpeedBumpSpec.PEAK_HEIGHT_M
+                        val h1 = sin(u1 * PI.toFloat()) * CitySpeedBumpSpec.PEAK_HEIGHT_M
+                        val sp0 = track.sampleAtDistance(sStart + u0 * CitySpeedBumpSpec.BUMP_LENGTH_M)
+                        val sp1 = track.sampleAtDistance(sStart + u1 * CitySpeedBumpSpec.BUMP_LENGTH_M)
+                        val slopeAng = kotlin.math.atan2(h1 - h0, segLen)
+                        val n = (sp0.up * cos(slopeAng) - sp0.forward * sin(slopeAng)).normalized()
+                        for (si in 0 until stripes) {
+                            val x0 = -hw * 0.97f + si * stripeW
+                            val x1 = x0 + stripeW
+                            val col = if (si % 2 == 0) yellowCol else darkCol
+                            val em = if (si % 2 == 0) CitySpeedBumpSpec.EMISSIVE_YELLOW else CitySpeedBumpSpec.EMISSIVE_BLACK
+                            val p0L = sp0.pos + sp0.right * x0 + sp0.up * h0
+                            val p0R = sp0.pos + sp0.right * x1 + sp0.up * h0
+                            val p1R = sp1.pos + sp1.right * x1 + sp1.up * h1
+                            val p1L = sp1.pos + sp1.right * x0 + sp1.up * h1
+                            acc.quad(p0L, p0R, p1R, p1L, col[0], col[1], col[2], 1f, em, n)
+                            // Solid outer side skirts so curved arch looks completely grounded from low angles
+                            if (si == 0) {
+                                acc.quad(
+                                    sp0.pos + sp0.right * x0,
+                                    p0L,
+                                    p1L,
+                                    sp1.pos + sp1.right * x0,
+                                    darkCol[0], darkCol[1], darkCol[2], 1f, 0f, sp0.right * -1f
+                                )
+                            } else if (si == stripes - 1) {
+                                acc.quad(
+                                    p0R,
+                                    sp0.pos + sp0.right * x1,
+                                    sp1.pos + sp1.right * x1,
+                                    p1R,
+                                    darkCol[0], darkCol[1], darkCol[2], 1f, 0f, sp0.right
+                                )
+                            }
+                        }
+                    }
+                }
+                zoneStart += CitySpeedBumpSpec.PERIOD_M
             }
         }
 
@@ -1499,7 +1588,8 @@ object MeshBuilder {
             track.trackId == TrackId.STORM_COAST ||
             track.trackId == TrackId.MIDNIGHT_DOCKS ||
             track.trackId == TrackId.CONTAINER_PORT ||
-            track.trackId == TrackId.EMERALD_JUNGLE
+            track.trackId == TrackId.EMERALD_JUNGLE ||
+            track.trackId == TrackId.CORAL_BEACH
         val floorY = track.waterLevelY
         val floorCol = if (isOceanTrack) {
             when (track.trackId) {
@@ -1507,6 +1597,7 @@ object MeshBuilder {
                 TrackId.STORM_COAST -> floatArrayOf(0.06f, 0.14f, 0.22f)
                 TrackId.EMERALD_JUNGLE -> floatArrayOf(0.09f, 0.24f, 0.18f)
                 TrackId.CONTAINER_PORT -> floatArrayOf(0.08f, 0.18f, 0.28f)
+                TrackId.CORAL_BEACH -> floatArrayOf(0.06f, 0.56f, 0.72f)
                 else -> floatArrayOf(0.06f, 0.13f, 0.24f)
             }
         } else {
@@ -1638,23 +1729,66 @@ object MeshBuilder {
                     addOrientedBox(acc, base + Vec3(0f, prop.height + 1.8f, 0f), right, forward, prop.width * 0.45f, 1.8f, prop.depth * 0.45f, floatArrayOf(0.28f, 0.30f, 0.34f), -1.04f)
                 }
                 8 -> {
-                    // Large, bold glowing golden corner chevron guidance board (>>>) clearly readable down the alley!
-                    val h = prop.height * 1.48f
-                    val w = prop.width * 1.45f
+                    // Bright horizontal glowing curve chevron arrows (<<< / >>>) pointing strictly LEFT or RIGHT into the turn!
+                    // Uses lightweight emissive quads for razor-sharp glowing chevrons with minimal GPU vertex overhead.
+                    val h = prop.height * 1.42f
+                    val w = prop.width * 1.48f
                     val d = prop.depth
-                    val panelY = h * 0.60f
-                    val goldGlow = floatArrayOf(1.0f, 0.84f, 0.14f)
-                    addOrientedBox(acc, base + Vec3(0f, panelY, 0f), right, forward, w, h * 0.82f, d, floatArrayOf(0.08f, 0.10f, 0.14f), 0f)
-                    for (sx in listOf(-1f, 1f)) {
-                        val barC = base + right * (sx * w * 0.08f) + Vec3(0f, panelY + h * 0.14f, 0f)
-                        val diagDir = (right * sx * 0.65f + Vec3(0f, -0.76f, 0f)).normalized()
-                        val fwdOff = forward * (d * 0.56f)
-                        addOrientedBox(acc, barC + fwdOff, diagDir, forward, h * 0.54f, 0.36f, 0.12f, goldGlow, 1.35f)
-                        addOrientedBox(acc, barC - fwdOff, diagDir, forward, h * 0.54f, 0.36f, 0.12f, goldGlow, 1.35f)
+                    val panelY = h * 0.62f
+                    val panelH = h * 0.80f
+                    val glowCol = prop.accentRgb
+                    val arrowSign = if (prop.turnDir < 0) -1f else 1f
+                    val arrowDir = right * arrowSign
+                    val upDir = Vec3(0f, 1f, 0f)
+                    val fwdFront = forward * (d * 0.56f)
+                    val fwdBack = forward * (-d * 0.56f)
+
+                    // Dark high-contrast backing panel
+                    addOrientedBox(acc, base + upDir * panelY, right, forward, w, panelH, d, floatArrayOf(0.05f, 0.07f, 0.11f), 0f)
+
+                    // Glowing horizontal top & bottom border strips (front & back)
+                    val hwPanel = w * 0.49f
+                    val hhPanel = panelH * 0.48f
+                    val stripH = 0.14f
+                    for (ySign in listOf(-1f, 1f)) {
+                        val yc = panelY + ySign * hhPanel
+                        acc.quad(
+                            base - right * hwPanel + upDir * (yc - stripH * 0.5f) + fwdFront,
+                            base + right * hwPanel + upDir * (yc - stripH * 0.5f) + fwdFront,
+                            base + right * hwPanel + upDir * (yc + stripH * 0.5f) + fwdFront,
+                            base - right * hwPanel + upDir * (yc + stripH * 0.5f) + fwdFront,
+                            glowCol[0], glowCol[1], glowCol[2], 1f, 1.25f, forward
+                        )
+                        acc.quad(
+                            base + right * hwPanel + upDir * (yc - stripH * 0.5f) + fwdBack,
+                            base - right * hwPanel + upDir * (yc - stripH * 0.5f) + fwdBack,
+                            base - right * hwPanel + upDir * (yc + stripH * 0.5f) + fwdBack,
+                            base + right * hwPanel + upDir * (yc + stripH * 0.5f) + fwdBack,
+                            glowCol[0], glowCol[1], glowCol[2], 1f, 1.0f, forward * -1f
+                        )
                     }
-                    // Twin galvanized support posts
-                    addOrientedBox(acc, base - right * (w * 0.34f) + Vec3(0f, 0.44f, 0f), right, forward, 0.22f, 1.15f, 0.22f, floatArrayOf(0.45f, 0.48f, 0.52f), 0f)
-                    addOrientedBox(acc, base + right * (w * 0.34f) + Vec3(0f, 0.44f, 0f), right, forward, 0.22f, 1.15f, 0.22f, floatArrayOf(0.45f, 0.48f, 0.52f), 0f)
+
+                    // 2 crisp nested horizontal chevron arrows pointing horizontally into the curve (<<< or >>>)
+                    val wingLen = w * 0.22f
+                    val wingH = panelH * 0.36f
+                    val barHalf = 0.21f
+                    for (slotOffset in listOf(-0.18f, 0.22f)) {
+                        val tip = base + arrowDir * (slotOffset * w + wingLen * 0.45f) + upDir * panelY
+                        val topTail = tip - arrowDir * wingLen + upDir * wingH
+                        val botTail = tip - arrowDir * wingLen - upDir * wingH
+                        val topIn = tip - arrowDir * (barHalf * 1.45f)
+                        val botIn = topIn
+                        // Front glowing chevron (facing approaching driver)
+                        acc.quad(topTail + fwdFront, topTail + arrowDir * barHalf + fwdFront, tip + arrowDir * barHalf + fwdFront, topIn + fwdFront, glowCol[0], glowCol[1], glowCol[2], 1f, 1.60f, forward)
+                        acc.quad(botTail + fwdFront, botIn + fwdFront, tip + arrowDir * barHalf + fwdFront, botTail + arrowDir * barHalf + fwdFront, glowCol[0], glowCol[1], glowCol[2], 1f, 1.60f, forward)
+                        // Back glowing chevron (rearview mirror)
+                        acc.quad(topTail + arrowDir * barHalf + fwdBack, topTail + fwdBack, topIn + fwdBack, tip + arrowDir * barHalf + fwdBack, glowCol[0], glowCol[1], glowCol[2], 1f, 1.15f, forward * -1f)
+                        acc.quad(botIn + fwdBack, botTail + fwdBack, botTail + arrowDir * barHalf + fwdBack, tip + arrowDir * barHalf + fwdBack, glowCol[0], glowCol[1], glowCol[2], 1f, 1.15f, forward * -1f)
+                    }
+
+                    // Twin galvanized steel support posts
+                    addOrientedBox(acc, base - right * (w * 0.34f) + upDir * (panelY * 0.36f), right, forward, 0.22f, panelY * 0.85f, 0.22f, floatArrayOf(0.45f, 0.48f, 0.52f), 0f)
+                    addOrientedBox(acc, base + right * (w * 0.34f) + upDir * (panelY * 0.36f), right, forward, 0.22f, panelY * 0.85f, 0.22f, floatArrayOf(0.45f, 0.48f, 0.52f), 0f)
                 }
                 9 -> {
                     val h = prop.height
@@ -1945,6 +2079,44 @@ object MeshBuilder {
                     addOrientedBox(acc, base + Vec3(0f, cy, 0f), right, forward, prop.width, prop.height, prop.depth * 0.52f, prop.colorRgb, -0.99f)
                     addOrientedBox(acc, base + Vec3(0f, legH + prop.height + 0.08f, 0f), right, forward, prop.width, 0.14f, prop.depth * 0.85f, prop.accentRgb, 0.92f)
                     addOrientedBox(acc, base + Vec3(0f, legH - 0.06f, 0f), right, forward, prop.width, 0.12f, prop.depth * 0.80f, prop.accentRgb, 0.80f)
+                }
+                32 -> {
+                    // Realistic colorful beach umbrella + white lounge chair on golden sand
+                    val poleH = prop.height * 0.82f
+                    acc.cylinderY(base.x, base.y, base.z, 0.09f, 0.08f, poleH, 5, 0.78f, 0.78f, 0.82f, 1f, -0.35f)
+                    val topY = base.y + poleH
+                    val canopyR = prop.width * 0.48f
+                    acc.cylinderY(base.x, topY - 0.72f, base.z, canopyR, 0.18f, 0.92f, 8, prop.colorRgb[0], prop.colorRgb[1], prop.colorRgb[2], 1f, 0.05f)
+                    // Striped cream inner trim ring
+                    acc.cylinderY(base.x, topY - 0.76f, base.z, canopyR * 1.02f, canopyR * 0.90f, 0.16f, 8, prop.accentRgb[0], prop.accentRgb[1], prop.accentRgb[2], 1f, 0.08f)
+                    // Lounger chair beside umbrella
+                    addOrientedBox(acc, base + right * 1.45f + Vec3(0f, 0.36f, 0f), right, forward, 1.0f, 0.28f, 2.3f, prop.accentRgb, -0.25f)
+                }
+                33 -> {
+                    // Iconic coastal Lifeguard Watchtower on wooden stilts with cyan pitched roof
+                    val stiltH = prop.height * 0.44f
+                    val cw = prop.width * 0.62f
+                    val cd = prop.depth * 0.62f
+                    val wood = floatArrayOf(0.84f, 0.72f, 0.56f)
+                    for (sx in listOf(-1f, 1f)) {
+                        for (sz in listOf(-1f, 1f)) {
+                            addOrientedBox(acc, base + right * (sx * cw * 0.44f) + forward * (sz * cd * 0.44f) + Vec3(0f, stiltH * 0.5f, 0f), right, forward, 0.36f, stiltH, 0.36f, wood, -0.45f)
+                        }
+                    }
+                    // Deck platform
+                    addOrientedBox(acc, base + Vec3(0f, stiltH + 0.18f, 0f), right, forward, prop.width * 0.94f, 0.36f, prop.depth * 0.94f, wood, -0.35f)
+                    // White cabin body
+                    val cabH = prop.height * 0.36f
+                    addOrientedBox(acc, base + Vec3(0f, stiltH + 0.36f + cabH * 0.5f, 0f), right, forward, cw, cabH, cd, prop.colorRgb, -0.15f)
+                    // Panoramic blue glass observation band
+                    addOrientedBox(acc, base + Vec3(0f, stiltH + 0.36f + cabH * 0.62f, 0f), right, forward, cw * 1.02f, cabH * 0.32f, cd * 1.02f, floatArrayOf(0.18f, 0.58f, 0.78f), 0.15f)
+                    // Turquoise sloped roof
+                    addFrustum(acc, base + Vec3(0f, stiltH + 0.36f + cabH, 0f), right, forward, cw * 0.66f, cd * 0.66f, cw * 0.14f, cd * 0.24f, prop.height * 0.20f, prop.accentRgb, -0.10f)
+                }
+                34 -> {
+                    // Coastal granite/coral boulder peeking out of turquoise water with white sea-foam skirt
+                    acc.cylinderY(base.x, base.y + 0.6f, base.z, prop.width * 0.56f, prop.width * 0.44f, 0.22f, 7, prop.accentRgb[0], prop.accentRgb[1], prop.accentRgb[2], 1f, 0.22f)
+                    acc.smoothEllipsoid(base.x, base.y + prop.height * 0.45f, base.z, prop.width * 0.44f, prop.height * 0.52f, prop.depth * 0.44f, 6, 4, prop.colorRgb[0], prop.colorRgb[1], prop.colorRgb[2], 0f, -1.25f)
                 }
                 else -> {
                     addOrientedBox(acc, base + Vec3(0f, prop.height * 0.5f, 0f), right, forward, prop.width, prop.height, prop.depth, prop.colorRgb, -1.04f)
@@ -3415,16 +3587,25 @@ object MeshBuilder {
         return acc.build()
     }
 
-    /** 3D magma fire trap mesh for dropped traps on the road */
+    /** Large blazing red-orange fireball orb mesh for dropped MAGMA_TRAP hazards */
     fun buildSpikedMineMesh(): GlMesh {
         val acc = MeshAccumulator()
-        acc.cylinderY(0f, 0.12f, 0f, 0.72f, 0.58f, 0.42f, 10, 0.18f, 0.11f, 0.08f, 1f, 0.1f)
-        acc.sphere(0f, 0.56f, 0f, 0.44f, 10, 6, 1f, 0.42f, 0.04f, 1f, 1f)
-        for (i in 0 until 6) {
-            val a = (i.toFloat() / 6f) * 2f * PI.toFloat()
-            acc.box(cos(a) * 0.74f, 0.36f, sin(a) * 0.74f, 0.22f, 0.36f, 0.22f, 1f, 0.65f, 0.08f, 1f, 1f)
+        // White-yellow superheated core
+        acc.sphere(0f, 0f, 0f, 0.52f, 10, 7, 1f, 0.96f, 0.52f, 1f, emissive = 1.0f)
+        // Bright molten orange-red main fireball body
+        acc.sphere(0f, 0f, 0f, 0.88f, 12, 8, 1f, 0.36f, 0.04f, 0.94f, emissive = 1.0f)
+        // Fiery crimson outer corona flare tongues (8 alternating blazing spikes)
+        for (i in 0 until 8) {
+            val a = (i.toFloat() / 8f) * 2f * PI.toFloat()
+            val yOff = if (i % 2 == 0) 0.28f else -0.22f
+            val tx = cos(a) * 0.96f
+            val tz = sin(a) * 0.96f
+            acc.sphere(tx, yOff, tz, 0.32f, 7, 5, 1f, 0.56f, 0.06f, 0.92f, emissive = 1.0f)
+            acc.box(cos(a) * 1.18f, yOff * 1.35f, sin(a) * 1.18f, 0.24f, 0.42f, 0.24f, 1f, 0.16f, 0.03f, 0.90f, emissive = 1.0f)
         }
-        acc.cylinderY(0f, 0.85f, 0f, 0.30f, 0.04f, 0.65f, 8, 1f, 0.92f, 0.25f, 1f, 1f)
+        // Upward flame crown peaks
+        acc.cylinderY(0f, 0.92f, 0f, 0.48f, 0.06f, 0.95f, 8, 1f, 0.72f, 0.12f, 0.92f, emissive = 1.0f)
+        acc.cylinderY(0f, -0.78f, 0f, 0.06f, 0.42f, 0.65f, 8, 1f, 0.22f, 0.02f, 0.88f, emissive = 1.0f)
         return acc.build()
     }
 

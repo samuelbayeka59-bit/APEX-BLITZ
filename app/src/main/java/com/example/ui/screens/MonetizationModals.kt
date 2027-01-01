@@ -29,7 +29,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -476,23 +478,23 @@ fun NeonNativeAdCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = if (compact) 8.dp else 10.dp),
+                .padding(horizontal = if (compact) 8.dp else 12.dp, vertical = if (compact) 4.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(if (compact) 34.dp else 40.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(if (compact) 26.dp else 40.dp)
+                    .clip(RoundedCornerShape(if (compact) 7.dp else 10.dp))
                     .background(CarbonElevated)
-                    .border(1.dp, PlasmaMagenta.copy(alpha = 0.55f), RoundedCornerShape(10.dp)),
+                    .border(1.dp, PlasmaMagenta.copy(alpha = 0.55f), RoundedCornerShape(if (compact) 7.dp else 10.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Campaign,
                     contentDescription = "Annonce sponsorisée",
                     tint = NeonCyan,
-                    modifier = Modifier.size(if (compact) 18.dp else 22.dp)
+                    modifier = Modifier.size(if (compact) 15.dp else 22.dp)
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -546,8 +548,8 @@ fun AdBannerBar(
     Surface(
         modifier = modifier
             .then(
-                if (compactInRace) Modifier.widthIn(min = 190.dp, max = 250.dp).height(34.dp)
-                else Modifier.fillMaxWidth().height(40.dp)
+                if (compactInRace) Modifier.widthIn(min = 180.dp, max = 240.dp).height(28.dp)
+                else Modifier.fillMaxWidth().height(30.dp)
             )
             .border(
                 width = 0.8.dp,
@@ -592,7 +594,7 @@ fun AdBannerBar(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// CREDIT SHOP OVERLAY ("Bientôt disponible")
+// PREMIUM HORIZONTAL PACKS PRO STORE (72h Welcome Offer + Upright Portrait Cards)
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
@@ -613,32 +615,46 @@ fun CreditShopOverlay(
         }
     }
 
-    val allOffers = remember {
-        listOf(CreditShopCatalog.WELCOME_OFFER) + CreditShopCatalog.STANDARD_PACKS
+    val welcomeOffer = CreditShopCatalog.WELCOME_OFFER
+    val packs = CreditShopCatalog.STANDARD_PACKS
+
+    fun notifyComingSoon(offer: CreditPackOffer) {
+        comingSoonNotice = "Paiement Google Play vérifié par serveur bientôt disponible — ${offer.title} (${offer.priceDisplay})"
+        scope.launch {
+            delay(3000L)
+            if (comingSoonNotice?.contains(offer.title) == true) {
+                comingSoonNotice = null
+            }
+        }
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBg.copy(alpha = 0.92f))
+            .background(ObsidianBg.copy(alpha = 0.94f))
             .clickable(enabled = true, onClick = {})
             .testTag("credit_shop_overlay"),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .fillMaxHeight(0.88f)
-                .widthIn(max = 760.dp)
+                .fillMaxWidth(0.95f)
+                .fillMaxHeight(0.90f)
+                .widthIn(max = 880.dp)
                 .border(
                     1.5.dp,
-                    Brush.horizontalGradient(listOf(NeonCyan, PlasmaMagenta)),
+                    Brush.horizontalGradient(listOf(NitroAmber, PlasmaMagenta, NeonCyan)),
                     RoundedCornerShape(22.dp)
                 ),
             shape = RoundedCornerShape(22.dp),
             color = CarbonSurface
         ) {
-            Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -649,24 +665,33 @@ fun CreditShopOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.ShoppingCart,
-                            contentDescription = null,
-                            tint = NeonCyan,
-                            modifier = Modifier.size(24.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Brush.linearGradient(listOf(NitroAmber.copy(alpha = 0.30f), PlasmaMagenta.copy(alpha = 0.25f))))
+                                .border(1.dp, NitroAmber, RoundedCornerShape(10.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AutoAwesome,
+                                contentDescription = null,
+                                tint = NitroAmber,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                         Column {
                             Text(
-                                text = "BOUTIQUE DE CRÉDITS",
+                                text = "PACKS PRO & OFFRES SPÉCIALES",
                                 color = TextPrimary,
-                                fontSize = 18.sp,
+                                fontSize = 17.sp,
                                 fontWeight = FontWeight.Black,
-                                letterSpacing = 1.sp
+                                letterSpacing = 0.8.sp
                             )
                             Text(
-                                text = "Solde actuel : %,d CR".format(currentCredits).replace(',', ' '),
+                                text = "Solde : %,d CR • Validation serveur Google Play".format(currentCredits).replace(',', ' '),
                                 color = NitroAmber,
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -678,9 +703,101 @@ fun CreditShopOverlay(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Fermer la boutique",
+                            contentDescription = "Fermer Packs Pro",
                             tint = TextPrimary
                         )
+                    }
+                }
+
+                // Prominent 72-Hour Welcome Special Offer Banner
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            1.6.dp,
+                            Brush.horizontalGradient(listOf(NitroAmber, Color(0xFFFF6D00), PlasmaMagenta)),
+                            RoundedCornerShape(16.dp)
+                        )
+                        .clickable { notifyComingSoon(welcomeOffer) }
+                        .testTag("credit_pack_${welcomeOffer.id}"),
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFF1F162A)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(NitroAmber.copy(alpha = 0.16f), Color.Transparent, PlasmaMagenta.copy(alpha = 0.14f))
+                                )
+                            )
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CreditStackArtwork(
+                            tierLevel = 5,
+                            accent = NitroAmber,
+                            modifier = Modifier.size(width = 72.dp, height = 52.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(NitroAmber)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "OFFRE 72H",
+                                        color = ObsidianBg,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
+                                Text(
+                                    text = welcomeOffer.title,
+                                    color = TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Black,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    text = welcomeOffer.creditsFormatted,
+                                    color = NitroAmber,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                                Text(
+                                    text = "Expire dans ${CreditShopCatalog.formatCountdown(remainingMs)}",
+                                    color = Color(0xFFFFAB40),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Surface(
+                            color = NitroAmber.copy(alpha = 0.22f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.border(1.3.dp, NitroAmber, RoundedCornerShape(10.dp))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(welcomeOffer.priceDisplay, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                                Text("Bientôt", color = NitroAmber, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
 
@@ -693,57 +810,37 @@ fun CreditShopOverlay(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 8.dp)
                                 .border(1.dp, NitroAmber.copy(alpha = 0.7f), RoundedCornerShape(10.dp)),
                             shape = RoundedCornerShape(10.dp),
                             color = NitroAmber.copy(alpha = 0.14f)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Schedule,
-                                    contentDescription = null,
-                                    tint = NitroAmber,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = msg,
-                                    color = TextPrimary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Icon(Icons.Outlined.Schedule, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(16.dp))
+                                Text(msg, color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                             }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 8.dp)
+                // Horizontal scrollable upright portrait rectangular premium cards!
+                LazyRow(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .testTag("credit_packs_horizontal_row"),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    items(allOffers, key = { it.id }) { offer ->
-                        CreditPackRowCard(
+                    itemsIndexed(packs, key = { _, it -> it.id }) { idx, offer ->
+                        PremiumUprightPackCard(
                             offer = offer,
-                            countdownText = if (offer.isWelcomeOffer) {
-                                CreditShopCatalog.formatCountdown(remainingMs)
-                            } else {
-                                null
-                            },
-                            onClick = {
-                                comingSoonNotice = "Bientôt disponible — ${offer.title} (${offer.priceDisplay})"
-                                scope.launch {
-                                    delay(2600L)
-                                    if (comingSoonNotice?.contains(offer.title) == true) {
-                                        comingSoonNotice = null
-                                    }
-                                }
-                            }
+                            tierLevel = (idx + 1).coerceIn(1, 8),
+                            onClick = { notifyComingSoon(offer) }
                         )
                     }
                 }
@@ -753,120 +850,200 @@ fun CreditShopOverlay(
 }
 
 @Composable
-private fun CreditPackRowCard(
+private fun PremiumUprightPackCard(
     offer: CreditPackOffer,
-    countdownText: String?,
+    tierLevel: Int,
     onClick: () -> Unit
 ) {
     val accent = Color(offer.accentHex)
     Surface(
         modifier = Modifier
-            .fillMaxWidth()
+            .width(154.dp)
+            .fillMaxHeight()
             .border(
-                width = if (offer.isWelcomeOffer || offer.badge != null) 1.4.dp else 1.dp,
-                color = accent.copy(alpha = if (offer.isWelcomeOffer) 0.9f else 0.6f),
-                shape = RoundedCornerShape(14.dp)
+                width = if (offer.badge != null) 1.8.dp else 1.2.dp,
+                brush = Brush.verticalGradient(
+                    listOf(accent, accent.copy(alpha = 0.35f), accent.copy(alpha = 0.85f))
+                ),
+                shape = RoundedCornerShape(18.dp)
             )
             .clickable(onClick = onClick)
             .testTag("credit_pack_${offer.id}"),
-        shape = RoundedCornerShape(14.dp),
-        color = if (offer.isWelcomeOffer) Color(0xFF1A1628) else CarbonElevated
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFF10192B)
     ) {
-        Row(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(accent.copy(alpha = 0.18f), Color(0xFF0D1422), accent.copy(alpha = 0.12f))
+                    )
+                )
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.18f))
-                    .border(1.dp, accent, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.MonetizationOn,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(24.dp)
+            // Top: Pack name + optional badge
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                if (offer.badge != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(accent)
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = offer.badge,
+                            color = ObsidianBg,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Black,
+                            maxLines = 1
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.height(14.dp))
+                }
+                Text(
+                    text = offer.title,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Black,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+            // Center: Escalating layered credit/coin stack illustration
+            CreditStackArtwork(
+                tierLevel = tierLevel,
+                accent = accent,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(vertical = 4.dp)
+            )
+
+            // Lower: Bold credit total + Bottom: Price button
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = offer.creditsFormatted,
+                    color = accent,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(accent.copy(alpha = 0.22f))
+                        .border(1.2.dp, accent, RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = offer.title,
-                        color = TextPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Black,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    offer.badge?.let { badgeText ->
-                        Box(
-                            modifier = Modifier
-                                .background(accent.copy(alpha = 0.22f), RoundedCornerShape(5.dp))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = badgeText,
-                                color = accent,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Black
-                            )
-                        }
-                    }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = offer.creditsFormatted,
-                        color = accent,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    countdownText?.let {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "Expire dans $it",
-                            color = NitroAmber,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
+                            text = offer.priceDisplay,
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Black,
+                            lineHeight = 14.sp
+                        )
+                        Text(
+                            text = "Bientôt",
+                            color = accent,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 9.sp
                         )
                     }
                 }
             }
+        }
+    }
+}
 
-            Surface(
-                color = accent.copy(alpha = 0.20f),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.border(1.dp, accent, RoundedCornerShape(10.dp))
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = offer.priceDisplay,
-                        color = TextPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Black
-                    )
-                    Text(
-                        text = "Bientôt",
-                        color = accent,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+@Composable
+private fun CreditStackArtwork(
+    tierLevel: Int,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.5f
+        val cy = h * 0.52f
+
+        // Radial glow aura
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(accent.copy(alpha = 0.42f), Color(0xFFFFD54F).copy(alpha = 0.16f), Color.Transparent),
+                center = Offset(cx, cy),
+                radius = minOf(w, h) * 0.56f
+            ),
+            center = Offset(cx, cy),
+            radius = minOf(w, h) * 0.56f
+        )
+
+        val coinGold = Color(0xFFFFD54F)
+        val coinRim = Color(0xFFFF9800)
+        val coinHighlight = Color(0xFFFFF8E1)
+
+        // Number of stacked coin columns escalates visually with pack value (1..8)
+        val columns = when {
+            tierLevel <= 1 -> listOf(0f to 2)
+            tierLevel == 2 -> listOf(-0.18f to 2, 0.18f to 3)
+            tierLevel == 3 -> listOf(-0.26f to 2, 0f to 4, 0.26f to 3)
+            tierLevel == 4 -> listOf(-0.30f to 3, -0.08f to 5, 0.14f to 4, 0.32f to 2)
+            tierLevel == 5 -> listOf(-0.32f to 3, -0.11f to 5, 0.11f to 6, 0.32f to 4)
+            else -> listOf(-0.36f to 4, -0.18f to 6, 0f to 7, 0.18f to 6, 0.36f to 4)
+        }
+
+        val coinW = w * 0.28f
+        val coinH = h * 0.14f
+        val stepY = (coinH * 0.62f).coerceAtLeast(4f)
+        val baseY = h * 0.78f
+
+        columns.forEach { (xFrac, count) ->
+            val colX = cx + xFrac * w
+            for (i in 0 until count) {
+                val y = baseY - i * stepY
+                // Side edge depth
+                drawOval(
+                    color = coinRim,
+                    topLeft = Offset(colX - coinW * 0.5f, y - coinH * 0.38f + 3f),
+                    size = Size(coinW, coinH)
+                )
+                // Gold face
+                drawOval(
+                    color = coinGold,
+                    topLeft = Offset(colX - coinW * 0.5f, y - coinH * 0.5f),
+                    size = Size(coinW, coinH)
+                )
+                // Specular glint
+                drawOval(
+                    color = coinHighlight.copy(alpha = 0.72f),
+                    topLeft = Offset(colX - coinW * 0.32f, y - coinH * 0.36f),
+                    size = Size(coinW * 0.38f, coinH * 0.35f)
+                )
             }
+        }
+
+        // Sparkle stars around higher tiers
+        val sparkCount = (tierLevel + 1).coerceIn(2, 7)
+        for (i in 0 until sparkCount) {
+            val angle = (i.toFloat() / sparkCount) * 2f * kotlin.math.PI.toFloat() + 0.4f
+            val rx = cx + cos(angle) * (w * 0.36f)
+            val ry = cy + sin(angle) * (h * 0.34f)
+            drawCircle(color = coinHighlight.copy(alpha = 0.90f), radius = 2.6f, center = Offset(rx, ry))
+            drawCircle(color = accent.copy(alpha = 0.55f), radius = 5.2f, center = Offset(rx, ry))
         }
     }
 }
@@ -894,31 +1071,31 @@ fun SeasonalEventBanner(
         color = ObsidianBg.copy(alpha = 0.84f)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
                 imageVector = Icons.Outlined.AutoAwesome,
                 contentDescription = null,
                 tint = accent,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(16.dp)
             )
             Column(modifier = Modifier.weight(1f, fill = false)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
                         text = event.badge,
                         color = accent,
-                        fontSize = 9.sp,
+                        fontSize = 8.sp,
                         fontWeight = FontWeight.Black
                     )
                     Text(
                         text = event.title,
                         color = TextPrimary,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Black,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -927,7 +1104,7 @@ fun SeasonalEventBanner(
                 Text(
                     text = event.subtitle,
                     color = TextSecondary,
-                    fontSize = 10.sp,
+                    fontSize = 9.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -997,7 +1174,9 @@ fun PreRaceLoadingOverlay(
             "Conseils : En mode sans pouvoir, seuls les 3 premiers passent à la manche suivante.",
             "Conseils : Utilisez le nitro sur les lignes droites et anticipez les chevrons dorés."
         )
-        tips[(trackName.hashCode().ushr(1) + modeLabel.hashCode().ushr(1)) % tips.size]
+        val h1 = trackName.hashCode().toLong() and 0x7FFFFFFFL
+        val h2 = modeLabel.hashCode().toLong() and 0x7FFFFFFFL
+        tips[((h1 + h2) % tips.size.toLong()).toInt()]
     }
 
     Box(

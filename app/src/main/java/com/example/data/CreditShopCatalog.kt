@@ -79,6 +79,24 @@ object CreditShopCatalog {
             credits = 1_450_000L,
             creditsFormatted = "1 450 000 CR",
             accentHex = 0xFFFF1744L
+        ),
+        CreditPackOffer(
+            id = "pack_titan",
+            title = "PACK TITAN",
+            priceDisplay = "69,99 $",
+            credits = 2_150_000L,
+            creditsFormatted = "2 150 000 CR",
+            badge = "PRO",
+            accentHex = 0xFF00E676L
+        ),
+        CreditPackOffer(
+            id = "pack_hyperion",
+            title = "PACK HYPERION",
+            priceDisplay = "99,99 $",
+            credits = 3_400_000L,
+            creditsFormatted = "3 400 000 CR",
+            badge = "ULTRAMAX",
+            accentHex = 0xFFFFD600L
         )
     )
 

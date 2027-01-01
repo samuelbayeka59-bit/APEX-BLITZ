@@ -182,62 +182,138 @@ class AudioEngine {
         val kickPunch: Float
     )
 
-    private fun menuScore(menuTrack: MenuMusicTrack = currentMenuTrack): TrackScore = when (menuTrack) {
-        MenuMusicTrack.HOME -> TrackScore(
-            bpm = 142.0,
-            bassNotes = doubleArrayOf(
-                73.42, 73.42, 87.31, 73.42, 58.27, 58.27, 73.42, 58.27,
-                65.41, 65.41, 82.41, 65.41, 55.00, 65.41, 73.42, 82.41
+    /** Distinct full musical arrangement per menu screen (genre, BPM, drums, bass, chords, arp, timbre). */
+    internal data class MenuSongArrangement(
+        val bpm: Double,
+        val genre: String,
+        val kickSteps: IntArray,
+        val snareSteps: IntArray,
+        val openHatSteps: IntArray,
+        val chordRoots: DoubleArray,      // 4 bars
+        val thirdRatios: DoubleArray,     // 4 bars (1.1892 minor, 1.2599 major)
+        val bassPattern: DoubleArray,     // 16 steps
+        val arpPattern: DoubleArray,      // 16 steps
+        val leadMelody: DoubleArray,      // 32 steps (2 full bars per phrase, 0 = rest)
+        val synthVoice: Int,              // 0=warm house sine/tri, 1=epic brass saw, 2=chill FM bell, 3=cyber rave sq/saw
+        val bright: Float
+    )
+
+    internal fun menuArrangement(menuTrack: MenuMusicTrack = currentMenuTrack): MenuSongArrangement = when (menuTrack) {
+        // HOME: Energetic Euro-House Anthem — 128 BPM, F#m -> D -> A -> E
+        MenuMusicTrack.HOME -> MenuSongArrangement(
+            bpm = 128.0,
+            genre = "ANTHEM_HOUSE",
+            kickSteps = intArrayOf(0, 4, 8, 12),
+            snareSteps = intArrayOf(4, 12),
+            openHatSteps = intArrayOf(2, 6, 10, 14),
+            chordRoots = doubleArrayOf(185.00, 146.83, 220.00, 164.81),
+            thirdRatios = doubleArrayOf(1.1892, 1.2599, 1.2599, 1.2599),
+            bassPattern = doubleArrayOf(
+                92.50, 0.0, 185.00, 92.50, 73.42, 0.0, 146.83, 73.42,
+                110.00, 0.0, 220.00, 110.00, 82.41, 0.0, 164.81, 123.47
             ),
-            leadNotes = doubleArrayOf(
-                587.33, 0.0, 698.46, 659.25, 523.25, 0.0, 587.33, 440.0,
-                659.25, 0.0, 783.99, 698.46, 659.25, 587.33, 523.25, 440.0
+            arpPattern = doubleArrayOf(
+                369.99, 440.00, 554.37, 440.00, 293.66, 369.99, 440.00, 369.99,
+                440.00, 554.37, 659.25, 554.37, 329.63, 415.30, 493.88, 415.30
             ),
-            padRoots = doubleArrayOf(146.83, 116.54, 130.81, 110.0),
-            bright = 1.0f,
-            kickPunch = 1.15f
+            leadMelody = doubleArrayOf(
+                554.37, 0.0, 659.25, 0.0, 739.99, 0.0, 659.25, 554.37,
+                587.33, 0.0, 554.37, 0.0, 440.00, 0.0, 0.0, 0.0,
+                659.25, 0.0, 739.99, 0.0, 880.00, 0.0, 739.99, 659.25,
+                659.25, 0.0, 554.37, 0.0, 493.88, 0.0, 0.0, 0.0
+            ),
+            synthVoice = 0,
+            bright = 0.95f
         )
-        MenuMusicTrack.CAREER -> TrackScore(
-            bpm = 146.0,
-            bassNotes = doubleArrayOf(
-                82.41, 82.41, 98.00, 110.00, 82.41, 82.41, 123.47, 110.00,
-                65.41, 65.41, 82.41, 98.00, 73.42, 73.42, 98.00, 110.00
+        // CAREER: Epic Cinematic Breakbeat — 118 BPM, Dm -> Bb -> F -> C
+        MenuMusicTrack.CAREER -> MenuSongArrangement(
+            bpm = 118.0,
+            genre = "CINEMATIC_BREAKBEAT",
+            kickSteps = intArrayOf(0, 6, 10),
+            snareSteps = intArrayOf(4, 12, 15),
+            openHatSteps = intArrayOf(8),
+            chordRoots = doubleArrayOf(146.83, 116.54, 174.61, 130.81),
+            thirdRatios = doubleArrayOf(1.1892, 1.2599, 1.2599, 1.2599),
+            bassPattern = doubleArrayOf(
+                73.42, 73.42, 0.0, 73.42, 58.27, 58.27, 0.0, 58.27,
+                87.31, 87.31, 0.0, 87.31, 65.41, 65.41, 82.41, 98.00
             ),
-            leadNotes = doubleArrayOf(
-                659.25, 659.25, 0.0, 783.99, 739.99, 0.0, 659.25, 587.33,
-                523.25, 0.0, 659.25, 783.99, 880.00, 0.0, 739.99, 659.25
+            arpPattern = doubleArrayOf(
+                293.66, 0.0, 349.23, 440.00, 233.08, 0.0, 293.66, 349.23,
+                349.23, 0.0, 440.00, 523.25, 261.63, 0.0, 329.63, 392.00
             ),
-            padRoots = doubleArrayOf(164.81, 164.81, 130.81, 146.83),
-            bright = 1.05f,
-            kickPunch = 1.20f
+            leadMelody = doubleArrayOf(
+                440.00, 0.0, 0.0, 523.25, 587.33, 0.0, 0.0, 0.0,
+                466.16, 0.0, 440.00, 392.00, 349.23, 0.0, 0.0, 0.0,
+                523.25, 0.0, 0.0, 587.33, 659.25, 0.0, 698.46, 0.0,
+                523.25, 0.0, 440.00, 0.0, 392.00, 0.0, 0.0, 0.0
+            ),
+            synthVoice = 1,
+            bright = 0.88f
         )
-        MenuMusicTrack.GARAGE -> TrackScore(
-            bpm = 134.0,
-            bassNotes = doubleArrayOf(
-                65.41, 65.41, 77.78, 98.00, 65.41, 65.41, 87.31, 77.78,
-                58.27, 58.27, 73.42, 87.31, 55.00, 65.41, 77.78, 98.00
+        // GARAGE: Sleek Lounge Trap / Deep Chill — 96 BPM, Cm -> Ab -> Eb -> G
+        MenuMusicTrack.GARAGE -> MenuSongArrangement(
+            bpm = 96.0,
+            genre = "LOUNGE_TRAP",
+            kickSteps = intArrayOf(0, 7, 10),
+            snareSteps = intArrayOf(8),
+            openHatSteps = intArrayOf(3, 14),
+            chordRoots = doubleArrayOf(130.81, 103.83, 155.56, 98.00),
+            thirdRatios = doubleArrayOf(1.1892, 1.2599, 1.2599, 1.2599),
+            bassPattern = doubleArrayOf(
+                65.41, 0.0, 0.0, 0.0, 51.91, 0.0, 0.0, 65.41,
+                77.78, 0.0, 0.0, 0.0, 49.00, 0.0, 58.27, 0.0
             ),
-            leadNotes = doubleArrayOf(
-                523.25, 0.0, 622.25, 783.99, 0.0, 698.46, 622.25, 523.25,
-                466.16, 0.0, 587.33, 698.46, 783.99, 0.0, 622.25, 523.25
+            arpPattern = doubleArrayOf(
+                523.25, 0.0, 622.25, 0.0, 415.30, 0.0, 523.25, 0.0,
+                466.16, 0.0, 622.25, 0.0, 392.00, 0.0, 493.88, 0.0
             ),
-            padRoots = doubleArrayOf(130.81, 130.81, 116.54, 146.83),
-            bright = 0.96f,
-            kickPunch = 1.12f
+            leadMelody = doubleArrayOf(
+                392.00, 0.0, 0.0, 0.0, 311.13, 0.0, 349.23, 0.0,
+                392.00, 0.0, 0.0, 0.0, 466.16, 0.0, 0.0, 0.0,
+                523.25, 0.0, 0.0, 466.16, 392.00, 0.0, 0.0, 0.0,
+                349.23, 0.0, 311.13, 0.0, 293.66, 0.0, 0.0, 0.0
+            ),
+            synthVoice = 2,
+            bright = 0.72f
         )
-        MenuMusicTrack.MULTIPLAYER -> TrackScore(
-            bpm = 148.0,
-            bassNotes = doubleArrayOf(
-                92.50, 92.50, 110.00, 123.47, 92.50, 92.50, 138.59, 123.47,
-                73.42, 73.42, 92.50, 110.00, 82.41, 98.00, 110.00, 123.47
+        // MULTIPLAYER: High-Octane Cyber Rave / Trance — 144 BPM, Em -> C -> G -> D
+        MenuMusicTrack.MULTIPLAYER -> MenuSongArrangement(
+            bpm = 144.0,
+            genre = "CYBER_TRANCE",
+            kickSteps = intArrayOf(0, 4, 8, 12, 14),
+            snareSteps = intArrayOf(4, 11, 12),
+            openHatSteps = intArrayOf(2, 6, 10, 14),
+            chordRoots = doubleArrayOf(164.81, 130.81, 196.00, 146.83),
+            thirdRatios = doubleArrayOf(1.1892, 1.2599, 1.2599, 1.2599),
+            bassPattern = doubleArrayOf(
+                82.41, 82.41, 164.81, 82.41, 65.41, 65.41, 130.81, 65.41,
+                98.00, 98.00, 196.00, 98.00, 73.42, 82.41, 98.00, 146.83
             ),
-            leadNotes = doubleArrayOf(
-                739.99, 659.25, 739.99, 880.00, 739.99, 0.0, 659.25, 554.37,
-                587.33, 739.99, 880.00, 0.0, 987.77, 880.00, 739.99, 659.25
+            arpPattern = doubleArrayOf(
+                329.63, 493.88, 659.25, 493.88, 261.63, 392.00, 523.25, 392.00,
+                392.00, 587.33, 783.99, 587.33, 293.66, 440.00, 587.33, 440.00
             ),
-            padRoots = doubleArrayOf(185.00, 185.00, 146.83, 164.81),
-            bright = 1.10f,
-            kickPunch = 1.25f
+            leadMelody = doubleArrayOf(
+                659.25, 659.25, 0.0, 783.99, 739.99, 0.0, 659.25, 493.88,
+                523.25, 0.0, 659.25, 783.99, 880.00, 0.0, 783.99, 659.25,
+                987.77, 0.0, 783.99, 659.25, 739.99, 0.0, 587.33, 0.0,
+                659.25, 587.33, 493.88, 0.0, 493.88, 587.33, 659.25, 0.0
+            ),
+            synthVoice = 3,
+            bright = 1.08f
+        )
+    }
+
+    private fun menuScore(menuTrack: MenuMusicTrack = currentMenuTrack): TrackScore {
+        val arr = menuArrangement(menuTrack)
+        return TrackScore(
+            bpm = arr.bpm,
+            bassNotes = arr.bassPattern,
+            leadNotes = arr.leadMelody,
+            padRoots = arr.chordRoots,
+            bright = arr.bright,
+            kickPunch = 1.0f
         )
     }
 
@@ -454,6 +530,20 @@ class AudioEngine {
             bright = 0.98f,
             kickPunch = 0.88f
         )
+        TrackId.CORAL_BEACH -> TrackScore(
+            bpm = 128.0,
+            bassNotes = doubleArrayOf(
+                130.81, 0.0, 146.83, 164.81, 196.0, 0.0, 164.81, 146.83,
+                174.61, 0.0, 196.0, 220.0, 196.0, 164.81, 146.83, 0.0
+            ),
+            leadNotes = doubleArrayOf(
+                523.25, 659.25, 783.99, 659.25, 587.33, 0.0, 659.25, 523.25,
+                698.46, 0.0, 783.99, 880.0, 783.99, 659.25, 587.33, 523.25
+            ),
+            padRoots = doubleArrayOf(261.63, 220.0, 174.61, 196.0),
+            bright = 1.0f,
+            kickPunch = 0.86f
+        )
     }
 
     private fun runMusicLoop() {
@@ -511,38 +601,8 @@ class AudioEngine {
             var smoothedPadHz = 110.0
             var smoothedThirdRatio = 1.1892
 
-            // Epic 64-step (4 full bars) cinematic motorsport menu soundtrack in A minor: Am -> F -> C -> G
-            val menuRoots = doubleArrayOf(110.0, 87.31, 130.81, 98.0)
-            val menuThirdRatios = doubleArrayOf(1.1892, 1.2599, 1.2599, 1.2599) // minor, major, major, major
-            val menuArpNotes = doubleArrayOf(
-                // Bar 0: Am9 shimmer
-                220.0, 329.63, 440.0, 493.88, 329.63, 440.0, 523.25, 440.0,
-                220.0, 329.63, 440.0, 493.88, 523.25, 493.88, 440.0, 329.63,
-                // Bar 1: Fmaj7 drive
-                174.61, 261.63, 349.23, 440.0, 261.63, 349.23, 523.25, 440.0,
-                174.61, 261.63, 349.23, 440.0, 523.25, 440.0, 349.23, 261.63,
-                // Bar 2: Cadd9 horizon
-                261.63, 329.63, 392.0, 523.25, 329.63, 392.0, 587.33, 523.25,
-                261.63, 329.63, 392.0, 523.25, 659.25, 587.33, 523.25, 392.0,
-                // Bar 3: Gsus4 -> G tension
-                196.0, 293.66, 392.0, 493.88, 293.66, 392.0, 523.25, 493.88,
-                196.0, 293.66, 392.0, 493.88, 587.33, 493.88, 392.0, 293.66
-            )
-            // Memorable anthemic synth lead across 4 full bars (0 = rest/sustain)
-            val menuLead = doubleArrayOf(
-                // Bar 0: Am
-                659.25, 0.0, 0.0, 587.33, 523.25, 0.0, 440.0, 0.0,
-                0.0, 0.0, 523.25, 0.0, 587.33, 0.0, 659.25, 0.0,
-                // Bar 1: F
-                698.46, 0.0, 0.0, 659.25, 523.25, 0.0, 440.0, 0.0,
-                0.0, 0.0, 440.0, 523.25, 659.25, 0.0, 587.33, 0.0,
-                // Bar 2: C
-                783.99, 0.0, 0.0, 659.25, 523.25, 0.0, 392.0, 0.0,
-                0.0, 0.0, 523.25, 659.25, 783.99, 0.0, 880.0, 0.0,
-                // Bar 3: G resolve
-                783.99, 0.0, 659.25, 0.0, 587.33, 0.0, 493.88, 0.0,
-                587.33, 0.0, 0.0, 523.25, 493.88, 0.0, 0.0, 0.0
-            )
+            var lastMenuTrack = currentMenuTrack
+            var lastBassHz = 92.5
 
             while (musicThreadRunning && !Thread.currentThread().isInterrupted) {
                 val mode = musicMode
@@ -554,50 +614,59 @@ class AudioEngine {
                 }
 
                 val isRace = mode == MusicMode.RACE
-                val score = if (isRace) raceScore(currentRaceTrack) else menuScore(currentMenuTrack)
-                val bpm = score.bpm
+                val activeMenuTrack = currentMenuTrack
+                if (!isRace && activeMenuTrack != lastMenuTrack) {
+                    // Reset cursor cleanly when switching between distinct menu songs
+                    sampleCursor = 0L
+                    lastStepIdx = -1
+                    lastMenuTrack = activeMenuTrack
+                }
+                val menuArr = if (!isRace) menuArrangement(activeMenuTrack) else null
+                val score = if (isRace) raceScore(currentRaceTrack) else menuScore(activeMenuTrack)
+                val bpm = menuArr?.bpm ?: score.bpm
                 val stepDurSamples = (sampleRate * (60.0 / bpm / 4.0)).toInt().coerceAtLeast(1)
                 val intensity = musicIntensity.coerceIn(0f, 1f)
                 val mVol = (masterVolume * musicVolume).coerceIn(0f, 1.5f)
-                // High-energy, punchy loud volume matching arcade combat racers
                 val masterGain = (if (isRace) 0.34 else 0.38) * mVol
 
                 for (i in 0 until chunkSize) {
                     val globalStep = ((sampleCursor / stepDurSamples) % 64L).toInt()
                     val stepIdx = globalStep % 16
-                    val barIdx = if (isRace) (stepIdx / 4) % 4 else (globalStep / 16) % 4
+                    val barIdx = (globalStep / 16) % 4
                     val stepPos = (sampleCursor % stepDurSamples).toDouble() / stepDurSamples
 
-                    // Punchy motorsport kick (warmer & cleaner without harsh overdrive)
-                    val isKickStep = (stepIdx % 4 == 0) || (!isRace && stepIdx == 10)
+                    // Distinct drum pattern per menu song!
+                    val isKickStep = if (isRace) (stepIdx % 4 == 0) else menuArr!!.kickSteps.contains(stepIdx)
                     if (globalStep != lastStepIdx) {
                         lastStepIdx = globalStep
-                        if (isKickStep) {
-                            kickPhase = 0.0
-                        }
+                        if (isKickStep) kickPhase = 0.0
                     }
                     var kick = 0.0
                     if (isKickStep) {
-                        val kAttack = (stepPos / 0.016).coerceIn(0.0, 1.0)
+                        val kAttack = (stepPos / 0.014).coerceIn(0.0, 1.0)
                         val kTail = (1.0 - stepPos).coerceIn(0.0, 1.0)
-                        val kFreq = 46.0 + 110.0 * exp(-stepPos * 16.0)
+                        val baseK = if (menuArr?.synthVoice == 2) 40.0 else 46.0
+                        val sweepK = if (menuArr?.synthVoice == 1) 132.0 else if (menuArr?.synthVoice == 2) 86.0 else 112.0
+                        val kFreq = baseK + sweepK * exp(-stepPos * (if (menuArr?.synthVoice == 2) 12.0 else 16.5))
                         kickPhase += twoPi * kFreq / sampleRate
                         if (kickPhase >= twoPi) kickPhase -= twoPi
-                        kick = sin(kickPhase) * kAttack * kTail * exp(-stepPos * 6.5) * (if (isRace) 0.78 else 0.72)
+                        kick = sin(kickPhase) * kAttack * kTail * exp(-stepPos * (if (menuArr?.synthVoice == 2) 5.0 else 6.8)) * (if (isRace) 0.78 else 0.74)
                     }
 
-                    // Softened snare/clap on beats 2 & 4 (no harsh crackling white noise)
+                    // Distinct snare/rimshot pattern per menu song
                     var snare = 0.0
-                    val isSnare = (stepIdx == 4 || stepIdx == 12)
+                    val isSnare = if (isRace) (stepIdx == 4 || stepIdx == 12) else menuArr!!.snareSteps.contains(stepIdx)
                     if (isSnare) {
                         val rawSn = Random.nextDouble(-1.0, 1.0) * 0.55
-                        snareLp += (if (isRace) 0.20 else 0.14) * (rawSn - snareLp)
-                        val snAtk = (stepPos / 0.012).coerceIn(0.0, 1.0)
-                        val snGain = if (isRace) 0.36 else 0.22
-                        snare = snareLp * snAtk * exp(-stepPos * 13.5) * snGain
+                        val snCut = when (menuArr?.synthVoice) { 2 -> 0.28; 1 -> 0.16; 3 -> 0.24; else -> 0.18 }
+                        snareLp += (if (isRace) 0.20 else snCut) * (rawSn - snareLp)
+                        val snAtk = (stepPos / 0.010).coerceIn(0.0, 1.0)
+                        val snDecay = if (menuArr?.synthVoice == 2) 24.0 else if (menuArr?.synthVoice == 1) 10.5 else 14.0
+                        val snGain = if (isRace) 0.36 else when (menuArr?.synthVoice) { 2 -> 0.19; 1 -> 0.30; 3 -> 0.26; else -> 0.22 }
+                        snare = snareLp * snAtk * exp(-stepPos * snDecay) * snGain
                     }
 
-                    // Silky subtle hi-hats with gentle low-pass smoothing
+                    // Distinct hi-hat groove per menu song
                     var hat = 0.0
                     if (isRace) {
                         if (stepIdx % 2 == 1) {
@@ -607,43 +676,55 @@ class AudioEngine {
                             hat = (rawH - hatLp) * hAtk * exp(-stepPos * 34.0) * 0.075
                         }
                     } else {
-                        val isOpenHat = stepIdx % 4 == 2
-                        val rawH = Random.nextDouble(-1.0, 1.0)
-                        hatLp += 0.12 * (rawH - hatLp)
-                        val hAtk = (stepPos / 0.014).coerceIn(0.0, 1.0)
-                        val hDecay = if (isOpenHat) 13.0 else 42.0
-                        val hGain = if (isOpenHat) 0.042 else if (stepIdx % 2 == 1) 0.024 else 0.010
-                        hat = (rawH - hatLp) * hAtk * exp(-stepPos * hDecay) * hGain
+                        val isOpenHat = menuArr!!.openHatSteps.contains(stepIdx)
+                        val isTrapRoll = menuArr.synthVoice == 2 && (stepIdx == 5 || stepIdx == 13 || stepIdx == 15)
+                        if (isOpenHat || isTrapRoll || stepIdx % 2 == 1) {
+                            val rawH = Random.nextDouble(-1.0, 1.0)
+                            hatLp += 0.12 * (rawH - hatLp)
+                            val hAtk = (stepPos / 0.010).coerceIn(0.0, 1.0)
+                            val hDecay = if (isOpenHat) 12.5 else if (isTrapRoll) 55.0 else 40.0
+                            val hGain = if (isOpenHat) 0.048 else if (isTrapRoll) 0.032 else 0.022
+                            hat = (rawH - hatLp) * hAtk * exp(-stepPos * hDecay) * hGain
+                        }
                     }
 
-                    // Smooth warm bass (pure sine sub + filtered gentle sawtooth — ZERO rasping distortion on menu!)
-                    val baseBassHz = if (isRace) {
+                    // Distinct bassline & waveform per menu song (808 sub / brassy saw / bouncy house / rolling rave)
+                    val targetBassHz = if (isRace) {
                         score.bassNotes[stepIdx] * 0.5
                     } else {
-                        val octMult = if (stepIdx % 2 == 1 && stepIdx % 4 != 3) 1.0 else 0.5
-                        menuRoots[barIdx] * 0.667 * octMult
+                        val bp = menuArr!!.bassPattern[stepIdx]
+                        if (bp > 15.0) bp else lastBassHz
                     }
-                    bassPhase += twoPi * baseBassHz / sampleRate
-                    bassSubPhase += twoPi * (baseBassHz * 0.5) / sampleRate
+                    if (!isRace && menuArr!!.bassPattern[stepIdx] > 15.0) {
+                        lastBassHz = menuArr.bassPattern[stepIdx]
+                    }
+                    bassPhase += twoPi * targetBassHz / sampleRate
+                    bassSubPhase += twoPi * (targetBassHz * 0.5) / sampleRate
                     if (bassPhase >= twoPi) bassPhase -= twoPi
                     if (bassSubPhase >= twoPi) bassSubPhase -= twoPi
                     val sawB = (bassPhase / twoPi) * 2.0 - 1.0
                     val rawBass = if (isRace) {
                         sin(bassSubPhase) * 0.45 + sawB * 0.25 + sin(bassPhase) * 0.35
-                    } else {
-                        sin(bassSubPhase) * 0.52 + sin(bassPhase) * 0.42 + sawB * 0.10
+                    } else when (menuArr!!.synthVoice) {
+                        0 -> sin(bassSubPhase) * 0.46 + sin(bassPhase) * 0.44 + sawB * 0.14 // House bouncy
+                        1 -> sin(bassSubPhase) * 0.42 + sawB * 0.46 + sin(bassPhase) * 0.20 // Cinematic low brass
+                        2 -> sin(bassSubPhase) * 0.72 + sin(bassPhase) * 0.34               // Deep 808 pure sub
+                        else -> sin(bassSubPhase) * 0.34 + sawB * 0.48 + sin(bassPhase) * 0.24 // Cyber rave rolling
                     }
-                    val filterSweep = if (isRace) (0.12 + intensity * 0.05) else (0.09 + 0.03 * (barIdx / 3.0))
+                    val filterSweep = if (isRace) (0.12 + intensity * 0.05) else when (menuArr!!.synthVoice) {
+                        2 -> 0.065; 1 -> 0.115; 3 -> 0.165; else -> 0.105
+                    }
                     bassLp += filterSweep * (rawBass - bassLp)
-                    val sidechain = if (stepIdx % 4 == 0) (0.30 + 0.70 * stepPos) else 1.0
-                    val bEnv = (0.25 + 0.75 * (stepPos / 0.030).coerceIn(0.0, 1.0)) * (1.0 - stepPos * 0.18)
-                    val bass = bassLp * bEnv * sidechain * (if (isRace) 0.46 else 0.42)
+                    val sidechain = if (isKickStep) (0.32 + 0.68 * stepPos) else 1.0
+                    val hasBassNote = isRace || menuArr!!.bassPattern[stepIdx] > 15.0
+                    val bEnv = if (hasBassNote) (0.28 + 0.72 * (stepPos / 0.028).coerceIn(0.0, 1.0)) * (1.0 - stepPos * 0.18) else 0.35 * (1.0 - stepPos * 0.45)
+                    val bass = bassLp * bEnv * sidechain * (if (isRace) 0.46 else 0.43)
 
-                    // Lush wide chord pad (warm chorus shimmer)
-                    val targetPadHz = if (isRace) score.padRoots[barIdx] * 0.5 else menuRoots[barIdx]
-                    val targetThird = if (isRace) 1.1892 else menuThirdRatios[barIdx]
-                    smoothedPadHz += (targetPadHz - smoothedPadHz) * 0.0018
-                    smoothedThirdRatio += (targetThird - smoothedThirdRatio) * 0.0020
+                    // Distinct chord progression pad per menu song
+                    val targetPadHz = if (isRace) score.padRoots[(stepIdx / 4) % 4] * 0.5 else menuArr!!.chordRoots[barIdx]
+                    val targetThird = if (isRace) 1.1892 else menuArr!!.thirdRatios[barIdx]
+                    smoothedPadHz += (targetPadHz - smoothedPadHz) * 0.0022
+                    smoothedThirdRatio += (targetThird - smoothedThirdRatio) * 0.0024
                     padPhase1 += twoPi * smoothedPadHz / sampleRate
                     padPhase2 += twoPi * (smoothedPadHz * smoothedThirdRatio) / sampleRate
                     padPhase3 += twoPi * (smoothedPadHz * 1.4983) / sampleRate
@@ -652,45 +733,62 @@ class AudioEngine {
                     if (padPhase2 >= twoPi) padPhase2 -= twoPi
                     if (padPhase3 >= twoPi) padPhase3 -= twoPi
                     if (padPhase4 >= twoPi) padPhase4 -= twoPi
-                    val rawPad = sin(padPhase1) * 0.42 + sin(padPhase2) * 0.28 + sin(padPhase3) * 0.28 + sin(padPhase4) * 0.12
-                    val padAlpha = if (isRace) 0.05 else (0.045 + 0.030 * sin((globalStep / 64.0) * PI))
+                    val rawPad = sin(padPhase1) * 0.42 + sin(padPhase2) * 0.28 + sin(padPhase3) * 0.26 + sin(padPhase4) * 0.12
+                    val padAlpha = if (isRace) 0.05 else when (menuArr!!.synthVoice) { 2 -> 0.036; 1 -> 0.068; 3 -> 0.062; else -> 0.050 }
                     padLp += padAlpha * (rawPad - padLp)
                     val padSidechain = if (isRace) 1.0 else (0.65 + 0.35 * sidechain)
-                    val pad = padLp * padSidechain * (if (isRace) 0.22 else 0.34)
+                    val pad = padLp * padSidechain * (if (isRace) 0.22 else if (menuArr!!.synthVoice == 1) 0.38 else 0.30)
 
-                    // Smooth 16th-note crystalline arpeggio
-                    val arpHz = if (isRace) score.bassNotes[stepIdx] * 2.0 else menuArpNotes[globalStep]
-                    arpPhase += twoPi * arpHz / sampleRate
-                    if (arpPhase >= twoPi) arpPhase -= twoPi
-                    val arpRaw = sin(arpPhase) * 0.72 + (2.0 / PI) * kotlin.math.asin(sin(arpPhase)) * 0.28
-                    arpLp += (if (isRace) 0.14 else 0.10 + 0.03 * (barIdx / 3.0)) * (arpRaw - arpLp)
-                    val arpEnv = (stepPos / 0.032).coerceIn(0.0, 1.0) * exp(-stepPos * (if (isRace) 5.0 else 4.0))
-                    val arp = arpLp * arpEnv * (if (isRace) 0.20 else 0.21)
+                    // Distinct arpeggio pattern per menu song
+                    val arpHz = if (isRace) score.bassNotes[stepIdx] * 2.0 else menuArr!!.arpPattern[stepIdx]
+                    var arp = 0.0
+                    if (arpHz > 20.0) {
+                        arpPhase += twoPi * arpHz / sampleRate
+                        if (arpPhase >= twoPi) arpPhase -= twoPi
+                        val arpRaw = if (menuArr?.synthVoice == 2) {
+                            sin(arpPhase) * 0.78 + sin(arpPhase * 2.0) * 0.22 // Glassy EP bell
+                        } else if (menuArr?.synthVoice == 3) {
+                            (if (sin(arpPhase) >= 0) 0.5 else -0.5) * 0.35 + sin(arpPhase) * 0.65 // Cyber pulse
+                        } else {
+                            sin(arpPhase) * 0.72 + (2.0 / PI) * kotlin.math.asin(sin(arpPhase)) * 0.28
+                        }
+                        arpLp += (if (isRace) 0.14 else 0.12 * menuArr!!.bright) * (arpRaw - arpLp)
+                        val arpEnv = (stepPos / 0.024).coerceIn(0.0, 1.0) * exp(-stepPos * (if (menuArr?.synthVoice == 2) 3.2 else 4.8))
+                        arp = arpLp * arpEnv * (if (isRace) 0.20 else 0.22)
+                    }
 
-                    // Bold, high-energy dual sawtooth + sine lead synth per screen!
-                    val candidateHz = if (isRace) score.leadNotes[stepIdx] * 0.5 else score.leadNotes[stepIdx] * 0.5
+                    // Distinct synth lead instrument & melody per menu song
+                    val candidateHz = if (isRace) score.leadNotes[stepIdx] * 0.5 else menuArr!!.leadMelody[globalStep % menuArr.leadMelody.size]
                     if (candidateHz > 20.0) lastLeadHz = candidateHz
                     leadPhase += twoPi * lastLeadHz / sampleRate
-                    leadPhase2 += twoPi * (lastLeadHz * 1.005) / sampleRate
+                    leadPhase2 += twoPi * (lastLeadHz * (if (menuArr?.synthVoice == 1) 1.008 else 1.004)) / sampleRate
                     if (leadPhase >= twoPi) leadPhase -= twoPi
                     if (leadPhase2 >= twoPi) leadPhase2 -= twoPi
                     val activeGain = if (candidateHz > 20.0) {
-                        (stepPos / 0.024).coerceIn(0.0, 1.0) * exp(-stepPos * (if (isRace) 3.4 else 2.8))
+                        (stepPos / 0.020).coerceIn(0.0, 1.0) * exp(-stepPos * (if (isRace) 3.4 else if (menuArr?.synthVoice == 2) 2.2 else 2.9))
                     } else {
                         0.0
                     }
                     val sawL = (leadPhase / twoPi) * 2.0 - 1.0
-                    val rawLead = (sin(leadPhase) * 0.42 + sin(leadPhase2) * 0.28 + sawL * 0.30)
-                    leadLp += (if (isRace) 0.16 else 0.18 * score.bright.toDouble()) * (rawLead * activeGain - leadLp)
-                    val lead = leadLp * (if (isRace) (0.30 + intensity * 0.10) else 0.34)
+                    val sqL = if (sin(leadPhase) >= 0.0) 0.85 else -0.85
+                    val rawLead = if (isRace) {
+                        sin(leadPhase) * 0.42 + sin(leadPhase2) * 0.28 + sawL * 0.30
+                    } else when (menuArr!!.synthVoice) {
+                        0 -> sin(leadPhase) * 0.55 + (2.0 / PI) * kotlin.math.asin(sin(leadPhase2)) * 0.45 // Bright house lead
+                        1 -> sawL * 0.52 + sin(leadPhase2) * 0.34 + sin(leadPhase * 0.5) * 0.20           // Epic brass horn
+                        2 -> sin(leadPhase) * 0.72 + sin(leadPhase * 2.0) * 0.28                           // Smooth chill FM bell
+                        else -> sqL * 0.38 + sawL * 0.36 + sin(leadPhase2) * 0.28                          // Cyber rave lead
+                    }
+                    leadLp += (if (isRace) 0.16 else 0.17 * menuArr!!.bright.toDouble()) * (rawLead * activeGain - leadLp)
+                    val lead = leadLp * (if (isRace) (0.30 + intensity * 0.10) else 0.36)
 
-                    // Gentle airy shimmer sweep in menu bar 4 (removed harsh white-noise rasp)
+                    // Subtle airy transition lift only on bar 4 of energetic tracks (none on Chill Garage)
                     var riser = 0.0
-                    if (!isRace && globalStep >= 56) {
+                    if (!isRace && menuArr?.synthVoice != 2 && globalStep >= 56) {
                         val rNorm = ((globalStep - 56) + stepPos) / 8.0
                         val rRaw = Random.nextDouble(-1.0, 1.0)
-                        riserLp += (0.025 + rNorm * 0.06) * (rRaw - riserLp)
-                        riser = riserLp * (rNorm * rNorm) * 0.035
+                        riserLp += (0.025 + rNorm * 0.055) * (rRaw - riserLp)
+                        riser = riserLp * (rNorm * rNorm) * 0.032
                     }
 
                     val rawMix = (kick + snare + hat + bass + pad + arp + lead + riser) * masterGain
@@ -884,10 +982,46 @@ class AudioEngine {
 
     fun playCountdown(go: Boolean) {
         if (!canPlaySfx()) return
-        if (go) {
-            playTone(659.25, 1318.5, 360, 0.28f)
-        } else {
-            playTone(440.0, 420.0, 150, 0.24f)
+        thread(isDaemon = true) {
+            val durMs = if (go) 480 else 230
+            val count = (sampleRate * durMs) / 1000
+            val pcm = ShortArray(count)
+            val twoPi = 2.0 * PI
+            val gain = (0.30f * masterVolume * sfxVolume).coerceIn(0f, 0.7f)
+            if (go) {
+                // Bright uplifting C-major motorsport fanfare chord (C5 + E5 + G5 + C6) + soft shimmer
+                val freqs = doubleArrayOf(523.25, 659.25, 783.99, 1046.50)
+                val weights = doubleArrayOf(0.36, 0.26, 0.24, 0.18)
+                var lp = 0.0
+                for (i in 0 until count) {
+                    val t = i.toDouble() / sampleRate
+                    val norm = i.toDouble() / count
+                    val atk = (t / 0.010).coerceIn(0.0, 1.0)
+                    val env = atk * exp(-norm * 3.2) * (1.0 - norm * 0.35)
+                    var sum = 0.0
+                    for (k in freqs.indices) {
+                        sum += sin(twoPi * freqs[k] * t) * weights[k]
+                    }
+                    // Gentle warm air lift at the start of GO!
+                    val air = Random.nextDouble(-1.0, 1.0) * 0.12 * exp(-norm * 8.0)
+                    lp += 0.22 * (air - lp)
+                    val sample = tanh((sum + lp) * 1.1) * env * gain
+                    pcm[i] = (sample * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            } else {
+                // Clean warm pure bell/marimba chime (constant pitch C5 — zero ugly droop!)
+                val f0 = 523.25
+                for (i in 0 until count) {
+                    val t = i.toDouble() / sampleRate
+                    val norm = i.toDouble() / count
+                    val atk = (t / 0.008).coerceIn(0.0, 1.0)
+                    val env = atk * exp(-norm * 4.5)
+                    val s = sin(twoPi * f0 * t) * 0.78 + sin(twoPi * (f0 * 2.0) * t) * 0.18 + sin(twoPi * (f0 * 3.0) * t) * 0.04
+                    val sample = tanh(s) * env * gain
+                    pcm[i] = (sample * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
+            writePcm(pcm)
         }
     }
 

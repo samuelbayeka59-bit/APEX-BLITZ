@@ -40,7 +40,8 @@ enum class TrackId(
     ALPINE_SNOW("Sommet Blanc", "Route de montagne enneigée, sapins et chalets alpins", "Neige", listOf("Neige", "Forêt", "5 Accès"), true, true, false, quickRaceFree = false),
     REDWOOD_FOREST("Forêt des Séquoias", "Grandes courbes boisées parmi des sapins géants", "Clairière", listOf("Forêt", "Chalets", "5 Accès"), true, true, false, quickRaceFree = false),
     CONTAINER_PORT("Zone Conteneurs", "Terminaux industriels, conteneurs et hangars logistiques", "Port", listOf("Conteneurs", "Hangars", "5 Accès"), true, true, false, quickRaceFree = false),
-    SUNSET_SUBURBS("Quartier Soleil", "Avenues résidentielles, villas, jardins et pont métro", "Jour", listOf("Maisons", "Quartiers", "5 Accès"), true, true, false, quickRaceFree = false);
+    SUNSET_SUBURBS("Quartier Soleil", "Avenues résidentielles, villas, jardins et pont métro", "Jour", listOf("Maisons", "Quartiers", "5 Accès"), true, true, false, quickRaceFree = false),
+    CORAL_BEACH("Plage Corail", "Route côtière vers plage de sable doré, eau turquoise et couloirs de sortie", "Soleil", listOf("Plage", "Eau", "5 Accès"), true, true, false, quickRaceFree = true);
 
     companion object {
         fun fromRaw(raw: String): TrackId = entries.firstOrNull { it.name == raw } ?: NEON_BAY
@@ -510,7 +511,8 @@ data class RaceConfig(
     val raceSessionId: Long = 0L,
     val unlockedPowerUps: Set<PowerUpType> = PowerUpType.basePowers.toSet(),
     val powerUpLevels: Map<PowerUpType, Int> = emptyMap(),
-    val isElimination: Boolean = false
+    val isElimination: Boolean = false,
+    val isTutorial: Boolean = false
 )
 
 data class RaceOutcome(

@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -348,6 +349,21 @@ private fun ApexBlitzAuthenticatedApp(
         }
     }
 
+    val hasCompletedTutorial by viewModel.hasCompletedTutorial.collectAsStateWithLifecycle()
+    val profileLoadedState by viewModel.profileState.collectAsStateWithLifecycle()
+    var tutorialAutoTriggered by remember { mutableStateOf(false) }
+    LaunchedEffect(hasCompletedTutorial, profileLoadedState, screen, activeRaceConfig) {
+        if (!tutorialAutoTriggered &&
+            !hasCompletedTutorial &&
+            profileLoadedState is UiState.Success &&
+            screen == AppScreen.HOME &&
+            activeRaceConfig == null
+        ) {
+            tutorialAutoTriggered = true
+            viewModel.startTutorialRace()
+        }
+    }
+
     if (screen == AppScreen.RACE && activeRaceConfig != null) {
         RaceScreen(config = activeRaceConfig!!, viewModel = viewModel)
     } else {
@@ -434,15 +450,35 @@ private fun ApexBlitzAuthenticatedApp(
         }
     }
 
-    // Global overlays: Credit Shop, AdMob Interstitial/Rewarded host, and Forced Update gate
+    // Global overlays: Packs Pro Credit Store, Power-Up Boutique, AdMob host, and Forced Update gate
     val showCreditShop by viewModel.showCreditShop.collectAsStateWithLifecycle()
+    val showPowerUpBoutique by viewModel.showPowerUpBoutique.collectAsStateWithLifecycle()
     val profileState by viewModel.profileState.collectAsStateWithLifecycle()
+    val activeProfile = (profileState as? UiState.Success)?.data ?: viewModel.currentProfile()
     if (showCreditShop) {
-        val currentCredits = (profileState as? UiState.Success)?.data?.credits ?: 0L
         CreditShopOverlay(
-            currentCredits = currentCredits,
+            currentCredits = activeProfile.credits,
             onDismiss = { viewModel.closeCreditShop() }
         )
+    }
+    if (showPowerUpBoutique) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(androidx.compose.ui.graphics.Color(0xB8040812))
+                .clickable(enabled = true, onClick = { viewModel.closePowerUpBoutique() })
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Box(modifier = Modifier.fillMaxWidth().clickable(enabled = true, onClick = {})) {
+                com.example.ui.screens.PowerUpShopDrawer(
+                    profile = activeProfile,
+                    onUnlock = { viewModel.unlockPowerUp(it) },
+                    onUpgrade = { viewModel.upgradePowerUp(it) },
+                    onClose = { viewModel.closePowerUpBoutique() }
+                )
+            }
+        }
     }
 
     val adManager = viewModel.adMobManager

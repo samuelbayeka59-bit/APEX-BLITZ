@@ -553,10 +553,10 @@ class RacePhysicsAndRulesTest {
     }
 
     @Test
-    fun fifteenDistinctTracksWithExactlyThreeFreeInQuickRace() {
-        assertEquals("App must expose exactly 15 race locations", 15, TrackId.entries.size)
+    fun sixteenDistinctTracksWithCoralBeachFreeInQuickRace() {
+        assertEquals("App must expose 16 race locations", 16, TrackId.entries.size)
         val freeTracks = TrackId.entries.filter { it.quickRaceFree }
-        assertEquals("Exactly 3 tracks must be unlocked in Quick Race (was $freeTracks)", 3, freeTracks.size)
+        assertEquals("4 tracks must be unlocked in Quick Race (was $freeTracks)", 4, freeTracks.size)
         assertTrue(TrackId.SAKURA_PASS in TrackId.entries)
         assertTrue(TrackId.EMERALD_JUNGLE in TrackId.entries)
         assertTrue(TrackId.HIGHWAY_SIERRA in TrackId.entries)
@@ -564,6 +564,7 @@ class RacePhysicsAndRulesTest {
         assertTrue(TrackId.REDWOOD_FOREST in TrackId.entries)
         assertTrue(TrackId.CONTAINER_PORT in TrackId.entries)
         assertTrue(TrackId.SUNSET_SUBURBS in TrackId.entries)
+        assertTrue(TrackId.CORAL_BEACH in TrackId.entries)
 
         for (id in TrackId.entries) {
             val kinds = TrackGeometry(id).scenery.map { it.kind }.toSet()

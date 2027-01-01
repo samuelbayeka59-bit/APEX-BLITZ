@@ -134,5 +134,6 @@ object RacerNameGenerator {
         TrackId.REDWOOD_FOREST -> R.drawable.img_track_emerald_jungle_1797928142637
         TrackId.CONTAINER_PORT -> R.drawable.img_track_midnight_docks
         TrackId.SUNSET_SUBURBS -> R.drawable.img_track_neon_bay
+        TrackId.CORAL_BEACH -> R.drawable.img_track_coral_beach
     }
 }

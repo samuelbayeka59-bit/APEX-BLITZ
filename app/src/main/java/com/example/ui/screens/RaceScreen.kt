@@ -12,9 +12,14 @@ import android.view.MotionEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,6 +33,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -62,6 +68,8 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +81,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -165,6 +174,11 @@ fun RaceScreen(
             adSlotsProvider = { adSlotsState }
         )
     }
+    val adFlow = viewModel.adMobManager?.state
+    val adTierState = if (adFlow != null) adFlow.collectAsStateWithLifecycle().value.selectedTextureTier else null
+    LaunchedEffect(renderer, adTierState) {
+        renderer.qualityTier = adTierState?.ordinal ?: 0
+    }
     val hapticManager = remember(context) { HapticManager(context) }
 
     val notifLauncher = rememberLauncherForActivityResult(
@@ -193,9 +207,9 @@ fun RaceScreen(
     var hud by remember { mutableStateOf(engine.snapshot()) }
     var outcomeSaved by remember { mutableStateOf(false) }
     var doubleRewardsClaimed by remember(config.raceSessionId) { mutableStateOf(false) }
-    var showPreRaceLoading by remember(config.raceSessionId) { mutableStateOf(true) }
-    var loadingProgress by remember(config.raceSessionId) { mutableFloatStateOf(0f) }
-    var loadingWipe by remember(config.raceSessionId) { mutableFloatStateOf(0f) }
+    var showPreRaceLoading by remember(config.raceSessionId) { mutableStateOf(!config.isTutorial) }
+    var loadingProgress by remember(config.raceSessionId) { mutableFloatStateOf(if (config.isTutorial) 1f else 0f) }
+    var loadingWipe by remember(config.raceSessionId) { mutableFloatStateOf(if (config.isTutorial) 1f else 0f) }
     var offlineSecondsLeft by remember { mutableIntStateOf(60) }
     var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
     var quitBannerText by remember { mutableStateOf<String?>(null) }
@@ -205,12 +219,48 @@ fun RaceScreen(
     var activeEmoteBanner by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showStickerDrawer by remember { mutableStateOf(false) }
 
+    // 10-second interactive tutorial clock (0..10_000ms) & animated glowing pulse factor
+    var tutorialElapsedMs by remember(config.raceSessionId) { mutableLongStateOf(0L) }
+    var tutorialDone by remember(config.raceSessionId) { mutableStateOf(false) }
+    val tutorialPulseInf = rememberInfiniteTransition(label = "tutorial_pulse")
+    val tutorialPulse by tutorialPulseInf.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(420), RepeatMode.Reverse),
+        label = "tutorial_pulse_alpha"
+    )
+    val tutorialStep = if (!config.isTutorial) -1 else when {
+        tutorialElapsedMs < 2500L -> 0 // GAZ
+        tutorialElapsedMs < 5000L -> 1 // GAUCHE / DROITE
+        tutorialElapsedMs < 7500L -> 2 // POUVOIR (Surcharge / Boule de Feu)
+        else -> 3                      // FREIN / DRIFT & Plage Corail
+    }
+    LaunchedEffect(config.raceSessionId, config.isTutorial) {
+        if (!config.isTutorial) return@LaunchedEffect
+        engine.isPaused = false
+        while (tutorialElapsedMs < 10_000L) {
+            delay(100L)
+            if (!engine.isPaused) {
+                tutorialElapsedMs = (tutorialElapsedMs + 100L).coerceAtMost(10_000L)
+            }
+        }
+        tutorialDone = true
+        engine.isPaused = true
+        delay(1600L)
+        viewModel.completeTutorialRace()
+    }
+
     // Pre-race loading banner & checkered-flag wipe transition before 3-2-1-GO orbiting pan
     LaunchedEffect(config.raceSessionId) {
+        if (config.isTutorial) {
+            showPreRaceLoading = false
+            engine.isPaused = false
+            return@LaunchedEffect
+        }
         if (config.onlineRoomId == null && !config.isFriendlyRace) {
             engine.isPaused = true
         }
-        val totalMs = 1350L
+        val totalMs = 5000L
         val stepMs = 30L
         var elapsed = 0L
         while (elapsed < totalMs) {
@@ -297,8 +347,8 @@ fun RaceScreen(
             engine.steerRightHeld = false
         }
     }
-    LaunchedEffect(hasChosenControls) {
-        if (!hasChosenControls) {
+    LaunchedEffect(hasChosenControls, config.isTutorial) {
+        if (!hasChosenControls && !config.isTutorial) {
             engine.isPaused = true
         }
     }
@@ -350,7 +400,7 @@ fun RaceScreen(
             if (haptics.isNotEmpty()) {
                 haptics.forEach { hapticManager.trigger(it) }
             }
-            if (snap.finished && snap.outcome != null && !outcomeSaved) {
+            if (snap.finished && snap.outcome != null && !outcomeSaved && !config.isTutorial) {
                 outcomeSaved = true
                 viewModel.submitRaceOutcome(snap.outcome)
                 viewModel.adMobManager?.recordCompletedRace()
@@ -1113,12 +1163,21 @@ fun RaceScreen(
                                     val slot = hud.slots.getOrNull(i)
                                     val active = i == hud.activeSlotIndex && slot != null
                                     val col = if (slot != null) Color(slot.type.hexColor) else CarbonBorder
+                                    val tutPowerGlow = (tutorialStep == 2 && active)
                                     Box(
                                         modifier = Modifier
                                             .size(if (active) 62.dp else 50.dp)
                                             .clip(RoundedCornerShape(14.dp))
-                                            .background(if (slot != null) col.copy(alpha = if (active) 0.35f else 0.16f) else ObsidianBg.copy(alpha = 0.5f))
-                                            .border(if (active) 2.5.dp else 1.dp, col, RoundedCornerShape(14.dp))
+                                            .background(
+                                                if (tutPowerGlow) NitroAmber.copy(alpha = 0.25f + 0.35f * tutorialPulse)
+                                                else if (slot != null) col.copy(alpha = if (active) 0.35f else 0.16f)
+                                                else ObsidianBg.copy(alpha = 0.5f)
+                                            )
+                                            .border(
+                                                width = if (tutPowerGlow) 4.dp else if (active) 2.5.dp else 1.dp,
+                                                color = if (tutPowerGlow) Color.White.copy(alpha = tutorialPulse) else col,
+                                                shape = RoundedCornerShape(14.dp)
+                                            )
                                             .clickable(enabled = slot != null) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 engine.selectSlot(i)
@@ -1154,7 +1213,17 @@ fun RaceScreen(
                     ) {
                         when (controlMode) {
                             ControlMode.TOUCH -> {
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                val tutSteerGlow = tutorialStep == 1
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = if (tutSteerGlow) {
+                                        Modifier
+                                            .clip(RoundedCornerShape(20.dp))
+                                            .background(NeonCyan.copy(alpha = 0.16f + 0.22f * tutorialPulse))
+                                            .border(3.5.dp, NeonCyan.copy(alpha = tutorialPulse), RoundedCornerShape(20.dp))
+                                            .padding(4.dp)
+                                    } else Modifier
+                                ) {
                                     SteeringHoldButton(
                                         icon = Icons.AutoMirrored.Filled.ArrowBack,
                                         contentDesc = stringResource(R.string.cd_steer_left),
@@ -1206,13 +1275,22 @@ fun RaceScreen(
                                     engine.driftHeld = false
                                 }
                             }
+                            val tutBrakeGlow = tutorialStep == 3
                             Box(
                                 modifier = Modifier
                                     .height(62.dp)
                                     .width(96.dp)
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(if (brakePressed || hud.driftActive) PlasmaMagenta.copy(alpha = 0.72f) else ObsidianBg.copy(alpha = 0.76f))
-                                    .border(2.dp, PlasmaMagenta, RoundedCornerShape(16.dp))
+                                    .background(
+                                        if (tutBrakeGlow) PlasmaMagenta.copy(alpha = 0.28f + 0.36f * tutorialPulse)
+                                        else if (brakePressed || hud.driftActive) PlasmaMagenta.copy(alpha = 0.72f)
+                                        else ObsidianBg.copy(alpha = 0.76f)
+                                    )
+                                    .border(
+                                        if (tutBrakeGlow) 4.dp else 2.dp,
+                                        if (tutBrakeGlow) Color.White.copy(alpha = tutorialPulse) else PlasmaMagenta,
+                                        RoundedCornerShape(16.dp)
+                                    )
                                     .pointerInput(Unit) {
                                         awaitEachGesture {
                                             val down = awaitFirstDown(requireUnconsumed = false)
@@ -1247,13 +1325,22 @@ fun RaceScreen(
                                     engine.throttleHeld = false
                                 }
                             }
+                            val tutGasGlow = tutorialStep == 0
                             Box(
                                 modifier = Modifier
                                     .height(84.dp)
                                     .width(104.dp)
                                     .clip(RoundedCornerShape(18.dp))
-                                    .background(if (gasPressed) NeonEmerald.copy(alpha = 0.72f) else ObsidianBg.copy(alpha = 0.78f))
-                                    .border(2.5.dp, NeonEmerald, RoundedCornerShape(18.dp))
+                                    .background(
+                                        if (tutGasGlow) NeonEmerald.copy(alpha = 0.28f + 0.42f * tutorialPulse)
+                                        else if (gasPressed) NeonEmerald.copy(alpha = 0.72f)
+                                        else ObsidianBg.copy(alpha = 0.78f)
+                                    )
+                                    .border(
+                                        if (tutGasGlow) 4.5.dp else 2.5.dp,
+                                        if (tutGasGlow) Color.White.copy(alpha = tutorialPulse) else NeonEmerald,
+                                        RoundedCornerShape(18.dp)
+                                    )
                                     .pointerInput(Unit) {
                                         awaitEachGesture {
                                             val down = awaitFirstDown(requireUnconsumed = false)
@@ -1279,6 +1366,115 @@ fun RaceScreen(
                                     Text(s.raceGas, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = Color.White)
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 10-SECOND INTERACTIVE TUTORIAL COACHING BANNER (Top Center)
+        if (config.isTutorial) {
+            val secsLeft = ((10_000L - tutorialElapsedMs) / 1000L).coerceIn(0L, 10L)
+            val (stepTitle, stepDesc, stepColor) = when (tutorialStep) {
+                0 -> Triple("1/4 • ACCÉLÉRATION", "Maintenez le bouton GAZ vert qui brille pour démarrer vite !", NeonEmerald)
+                1 -> Triple("2/4 • DIRECTION", "Utilisez GAUCHE / DROITE pour doubler les rivaux !", NeonCyan)
+                2 -> Triple("3/4 • POUVOIRS & FEU", "Touchez la case brillante pour lancer Surcharge ou Boule de Feu !", NitroAmber)
+                else -> Triple("4/4 • DRIFT & PLAGE", "Freinez en virage et suivez le couloir turquoise sur le sable !", PlasmaMagenta)
+            }
+            if (!tutorialDone) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 12.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(ObsidianBg.copy(alpha = 0.88f))
+                        .border(2.dp, stepColor.copy(alpha = 0.55f + 0.45f * tutorialPulse), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .testTag("tutorial_coaching_banner"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = stepTitle,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Black),
+                            color = stepColor
+                        )
+                        Text(
+                            text = "${secsLeft}s",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White
+                        )
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(CarbonSurface)
+                                .clickable { viewModel.completeTutorialRace() }
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .testTag("tutorial_skip_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("Passer", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                        }
+                    }
+                    Text(
+                        text = stepDesc,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White
+                    )
+                    // Crisp live progress bar across the 10-second tutorial
+                    Box(
+                        modifier = Modifier
+                            .width(280.dp)
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(Color.White.copy(alpha = 0.16f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth((tutorialElapsedMs / 10_000f).coerceIn(0f, 1f))
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(stepColor)
+                        )
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xB8040A16)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(CarbonSurface)
+                            .border(2.dp, NeonEmerald, RoundedCornerShape(22.dp))
+                            .padding(horizontal = 28.dp, vertical = 22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "TUTORIEL TERMINÉ !",
+                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black),
+                            color = NeonEmerald
+                        )
+                        Text(
+                            text = "Direction le menu principal pour vos premières courses !",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextPrimary
+                        )
+                        Button(
+                            onClick = { viewModel.completeTutorialRace() },
+                            colors = ButtonDefaults.buttonColors(containerColor = NeonEmerald, contentColor = ObsidianBg),
+                            modifier = Modifier.testTag("tutorial_done_button")
+                        ) {
+                            Text("C'EST PARTI !", fontWeight = FontWeight.Black)
                         }
                     }
                 }
@@ -1365,7 +1561,7 @@ fun RaceScreen(
         }
 
         // FIRST-RACE CONTROL MODE CHOOSER (shown once before first race!)
-        if (!hasChosenControls && !hud.finished && !(config.requiresInternet && !isOnline)) {
+        if (!hasChosenControls && !config.isTutorial && !hud.finished && !(config.requiresInternet && !isOnline)) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1921,17 +2117,31 @@ fun RaceScreen(
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(0.95f)
                                             )
-                                            Text(
-                                                text = when {
-                                                    !row.finished && row.timeMs <= 0L -> "..."
-                                                    row.position == 1 -> formatRaceTime(row.timeMs)
-                                                    else -> "+${formatGapMs(row.gapMs)}"
-                                                },
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (row.position == 1) NitroAmber else TextSecondary,
-                                                textAlign = TextAlign.End,
-                                                modifier = Modifier.width(68.dp)
-                                            )
+                                            Column(
+                                                horizontalAlignment = Alignment.End,
+                                                modifier = Modifier.width(86.dp)
+                                            ) {
+                                                Text(
+                                                    text = when {
+                                                        row.timeMs > 0L && row.finished -> formatRaceTime(row.timeMs)
+                                                        row.timeMs > 0L -> "~${formatRaceTime(row.timeMs)}"
+                                                        else -> formatRaceTime(out.raceTimeMs)
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = if (row.position == 1) NitroAmber else Color.White,
+                                                    textAlign = TextAlign.End,
+                                                    maxLines = 1
+                                                )
+                                                if (row.position > 1 && row.gapMs > 0L) {
+                                                    Text(
+                                                        text = "+${formatGapMs(row.gapMs)}",
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                        color = TextSecondary,
+                                                        textAlign = TextAlign.End,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                     if (waitingForOthers) {
@@ -2042,7 +2252,7 @@ fun RaceScreen(
                 else -> "COURSE RAPIDE"
             }
             val roster = remember(config.raceSessionId) {
-                engine.racers.map { it.name }.ifEmpty { listOf(config.playerName) }
+                engine.racersSnapshot().map { it.name }.ifEmpty { listOf(config.playerName) }
             }
             PreRaceLoadingOverlay(
                 trackName = config.trackId.label,

@@ -118,7 +118,15 @@
         "roomName": { "type": "string" },
         "hostUid": { "type": "string" },
         "hostName": { "type": "string" },
-        "trackId": { "type": "string", "enum": ["NEON_BAY", "CANYON_RUN", "MIDNIGHT_DOCKS", "REDLINE_GORGE"] },
+        "trackId": {
+          "type": "string",
+          "enum": [
+            "NEON_BAY", "CANYON_RUN", "MIDNIGHT_DOCKS", "REDLINE_GORGE",
+            "METRO_TUNNEL", "SKY_BRIDGE", "SOLAR_DESERT", "STORM_COAST",
+            "SAKURA_PASS", "EMERALD_JUNGLE", "HIGHWAY_SIERRA", "ALPINE_SNOW",
+            "REDWOOD_FOREST", "CONTAINER_PORT", "SUNSET_SUBURBS", "CORAL_BEACH"
+          ]
+        },
         "laps": { "type": "integer" },
         "maxPlayers": { "type": "integer" },
         "status": { "type": "string", "enum": ["waiting", "racing", "finished"] },
@@ -159,7 +167,7 @@
     },
     "LeaderboardEntry": {
       "title": "LeaderboardEntry",
-      "description": "Public Apex Blitz leaderboard ranking entry with zero PII.",
+      "description": "Public Apex Blitz leaderboard ranking entry (fans/wins/level updated server-side only).",
       "type": "object",
       "properties": {
         "userId": { "type": "string" },
@@ -173,6 +181,73 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "displayName", "fans", "wins", "level", "carName", "visibility", "createdAt", "updatedAt"]
+    },
+    "RaceSubmission": {
+      "title": "RaceSubmission",
+      "description": "Immutable client end-of-race telemetry awaiting server verification before granting rewards.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "submissionId": { "type": "string" },
+        "trackId": { "type": "string" },
+        "laps": { "type": "integer" },
+        "position": { "type": "integer" },
+        "raceTimeMs": { "type": "integer" },
+        "takedowns": { "type": "integer" },
+        "driftScore": { "type": "integer" },
+        "clientNonce": { "type": "string" },
+        "eventId": { "type": "string" },
+        "isFriendlyRace": { "type": "boolean" },
+        "isOnlineRace": { "type": "boolean" },
+        "forfeitedOffline": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "submissionId", "trackId", "laps", "position", "raceTimeMs", "takedowns", "driftScore", "clientNonce", "status", "createdAt"]
+    },
+    "PurchaseRequest": {
+      "title": "PurchaseRequest",
+      "description": "Google Play Billing purchase token queued for server-side verification via Play Developer API / RTDN.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "requestId": { "type": "string" },
+        "platform": { "type": "string", "enum": ["google_play"] },
+        "packageName": { "type": "string" },
+        "productId": { "type": "string" },
+        "purchaseToken": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "requestId", "platform", "packageName", "productId", "purchaseToken", "status", "createdAt"]
+    },
+    "AdRewardRequest": {
+      "title": "AdRewardRequest",
+      "description": "Rewarded ad nonce awaiting ECDSA-verified AdMob SSV callback on the server.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "requestId": { "type": "string" },
+        "adUnitType": { "type": "string", "enum": ["double_race_reward", "texture_hd", "texture_ultra"] },
+        "nonce": { "type": "string" },
+        "raceSubmissionId": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "requestId", "adUnitType", "nonce", "status", "createdAt"]
+    },
+    "CreditLedgerEntry": {
+      "title": "CreditLedgerEntry",
+      "description": "Server-only immutable audit ledger of every verified credit grant or deduction.",
+      "type": "object",
+      "properties": {
+        "txId": { "type": "string" },
+        "source": { "type": "string", "enum": ["google_play", "admob_ssv", "race_verified", "garage_spend"] },
+        "delta": { "type": "integer" },
+        "refId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["txId", "source", "delta", "refId", "createdAt"]
     },
     "AppVersionConfig": {
       "title": "AppVersionConfig",
@@ -198,7 +273,7 @@
     },
     "/games/apex_blitz/players/{userId}": {
       "schema": { "$ref": "PlayerProfile" },
-      "description": "Isolated Apex Blitz player career profile and game-specific ID."
+      "description": "Isolated Apex Blitz player career profile (server-authoritative economy)."
     },
     "/games/apex_blitz/players/{userId}/cars/{carId}": {
       "schema": { "$ref": "OwnedCar" },
@@ -206,7 +281,31 @@
     },
     "/games/apex_blitz/players/{userId}/careerResults/{eventId}": {
       "schema": { "$ref": "CareerResult" },
-      "description": "Owner-isolated career event best results for Apex Blitz."
+      "description": "Server-verified career event best results (owner read-only)."
+    },
+    "/games/apex_blitz/players/{userId}/raceSubmissions/{submissionId}": {
+      "schema": { "$ref": "RaceSubmission" },
+      "description": "Immutable race telemetry awaiting server verification before reward payout."
+    },
+    "/games/apex_blitz/players/{userId}/purchaseRequests/{requestId}": {
+      "schema": { "$ref": "PurchaseRequest" },
+      "description": "Google Play Billing purchase tokens awaiting server verification."
+    },
+    "/games/apex_blitz/players/{userId}/verifiedPurchases/{purchaseToken}": {
+      "schema": { "$ref": "PurchaseRequest" },
+      "description": "Server-only verified Google Play Billing receipts (owner read-only)."
+    },
+    "/games/apex_blitz/players/{userId}/adRewardRequests/{requestId}": {
+      "schema": { "$ref": "AdRewardRequest" },
+      "description": "Rewarded ad nonces awaiting ECDSA-verified AdMob SSV server callback."
+    },
+    "/games/apex_blitz/players/{userId}/adRewards/{rewardId}": {
+      "schema": { "$ref": "AdRewardRequest" },
+      "description": "Server-only AdMob SSV verified reward receipts (owner read-only)."
+    },
+    "/games/apex_blitz/players/{userId}/creditLedger/{txId}": {
+      "schema": { "$ref": "CreditLedgerEntry" },
+      "description": "Server-only immutable audit ledger for all credit movements."
     },
     "/games/apex_blitz/onlineRooms/{roomId}": {
       "schema": { "$ref": "OnlineRoom" },
@@ -222,11 +321,11 @@
     },
     "/games/apex_blitz/players/{userId}/raceClaims/{claimId}": {
       "schema": { "$ref": "RaceClaim" },
-      "description": "Immutable server-timestamped race reward claims."
+      "description": "Server-only immutable race reward claim receipts (owner read-only)."
     },
     "/games/apex_blitz/leaderboard/{userId}": {
       "schema": { "$ref": "LeaderboardEntry" },
-      "description": "Public Apex Blitz fan and victory rankings without PII."
+      "description": "Public Apex Blitz rankings (server-verified fans/wins/level)."
     },
     "/app_config/version": {
       "schema": { "$ref": "AppVersionConfig" },

@@ -73,6 +73,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -236,7 +237,7 @@ fun HomeHubScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
         // Compact Landscape Header with Nexus & Game IDs + Music/SFX Controls
         Row(
@@ -311,14 +312,33 @@ fun HomeHubScreen(
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 HeaderStatPill(s.credits, "${profile.credits} CR", NitroAmber)
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Brush.horizontalGradient(listOf(NitroAmber.copy(alpha = 0.28f), PlasmaMagenta.copy(alpha = 0.24f))))
+                        .border(1.2.dp, NitroAmber, RoundedCornerShape(8.dp))
+                        .clickable { viewModel.openCreditShop() }
+                        .padding(horizontal = 8.dp)
+                        .testTag("home_packs_pro_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "PACKS PRO",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Black),
+                        color = NitroAmber,
+                        maxLines = 1
+                    )
+                }
                 IconButton(
-                    onClick = { viewModel.openCreditShop() },
-                    modifier = Modifier.testTag("home_credit_shop_button")
+                    onClick = { viewModel.openPowerUpBoutique() },
+                    modifier = Modifier.testTag("home_powerup_shop_button")
                 ) {
                     Icon(
                         imageVector = Icons.Filled.ShoppingCart,
-                        contentDescription = "Boutique de Crédits",
-                        tint = NitroAmber
+                        contentDescription = "Boutique Pouvoirs",
+                        tint = NeonCyan
                     )
                 }
                 HeaderStatPill(s.fans, "${profile.fans}", PlasmaMagenta)
@@ -381,13 +401,13 @@ fun HomeHubScreen(
             }
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         FloatingTickerPill(
             messages = com.example.util.ExtraUiStrings.homeTicker(s.langCode),
             accent = NeonCyan,
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(5.dp))
 
         // 2-COLUMN LANDSCAPE BODY
         Row(
@@ -413,11 +433,11 @@ fun HomeHubScreen(
                     testTagPrefix = "home_spotlight"
                 )
 
-                // Scrollable 8-Track Strip with Free/Paid badges & dedicated artwork
+                // Scrollable 15-Track Strip with Free/Paid badges & dedicated artwork
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(82.dp),
+                        .height(70.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(TrackId.entries) { tid ->
@@ -648,7 +668,8 @@ fun HomeHubScreen(
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
+        }
+        Spacer(Modifier.height(4.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -667,10 +688,9 @@ fun HomeHubScreen(
                 modifier = Modifier.weight(if (activeSeasonalEvent != null) 0.85f else 1f)
             )
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(3.dp))
         AdBannerBar()
         }
-    }
     }
 
     selectedTrackForLaunch?.let { trackId ->
@@ -718,6 +738,10 @@ fun HomeHubScreen(
                 showSettingsDialog = false
                 onSignOut()
             },
+            onReplayTutorial = {
+                showSettingsDialog = false
+                viewModel.startTutorialRace()
+            },
             onDismiss = { showSettingsDialog = false }
         )
     }
@@ -740,6 +764,7 @@ private fun SettingsFullScreenOverlay(
     onSelectControlMode: (ControlMode) -> Unit,
     onSelectLanguage: (String) -> Unit,
     onSignOut: () -> Unit,
+    onReplayTutorial: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -916,9 +941,12 @@ private fun SettingsFullScreenOverlay(
                             }
                         }
                     }
-                    val adState = adMobManager?.state?.collectAsStateWithLifecycle()?.value
-                    val unlockedTiers = adState?.unlockedTextureTiers ?: setOf(TextureQualityTier.STANDARD.id)
-                    val selectedTier = adState?.selectedTextureTier ?: TextureQualityTier.STANDARD
+                    val adStateFlow = remember(adMobManager) {
+                        adMobManager?.state ?: kotlinx.coroutines.flow.MutableStateFlow(com.example.data.AdUiState())
+                    }
+                    val adState by adStateFlow.collectAsStateWithLifecycle()
+                    val unlockedTiers = adState.unlockedTextureTiers
+                    val selectedTier = adState.selectedTextureTier
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Filled.Tune, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(18.dp))
@@ -1023,6 +1051,7 @@ private fun SettingsFullScreenOverlay(
                     SettingsActionRow(vtx.contactUs, Icons.Filled.SupportAgent, PlasmaMagenta, "settings_contact_support_btn") { openSitePage("contact.html") }
                     SettingsActionRow(V1013Strings.emailUsLabel(selectedCode), Icons.Filled.MailOutline, NitroAmber, "settings_contact_btn") { openContactEmail() }
                     SettingsActionRow(vtx.officialWebsite, Icons.Filled.Public, NeonCyan, "settings_website_btn") { openSitePage("index.html") }
+                    SettingsActionRow("Revoir le tutoriel (10 s)", Icons.Filled.PlayArrow, NeonEmerald, "settings_replay_tutorial_btn") { onReplayTutorial() }
                     if (legalNotice != null) {
                         Box(
                             modifier = Modifier
@@ -1247,6 +1276,7 @@ private fun TrackPreviewTile(
         TrackId.SAKURA_PASS -> "SAKURA"
         TrackId.EMERALD_JUNGLE -> "JUNGLE"
         TrackId.REDWOOD_FOREST -> "FORÊT"
+        TrackId.CORAL_BEACH -> "PLAGE"
     }
     val borderTint = when {
         isLocked -> CarbonBorder

@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -202,7 +203,7 @@ fun CareerScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
         // Header with championship stats & tier progress
         Row(
@@ -210,25 +211,41 @@ fun CareerScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     "${s.careerHeader} • ${s.careerModeLabel(selectedMode.idPrefix)}",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
-                    color = Color(selectedMode.accentHex)
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    color = Color(selectedMode.accentHex),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .background(NitroAmber.copy(alpha = 0.14f))
                         .border(1.dp, NitroAmber.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Icon(Icons.Filled.Star, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(13.dp))
+                    Icon(Icons.Filled.Star, contentDescription = null, tint = NitroAmber, modifier = Modifier.size(12.dp))
                     Text("$totalStars / $maxStars", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = NitroAmber)
                 }
-                Text("${profile.fans} ${s.fans}", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(NeonCyan.copy(alpha = 0.14f))
+                        .border(1.dp, NeonCyan.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "${GameCatalog.careerEvents.size} ÉPREUVES",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.ExtraBold),
+                        color = NeonCyan,
+                        maxLines = 1
+                    )
+                }
+                Text("${profile.fans} ${s.fans}", style = MaterialTheme.typography.labelSmall, color = TextSecondary, maxLines = 1)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!isOnline) {
@@ -246,22 +263,41 @@ fun CareerScreen(
                     }
                 }
                 HeaderStatPill(s.credits, "${profile.credits} CR", NitroAmber)
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Brush.horizontalGradient(listOf(NitroAmber.copy(alpha = 0.28f), PlasmaMagenta.copy(alpha = 0.24f))))
+                        .border(1.2.dp, NitroAmber, RoundedCornerShape(8.dp))
+                        .clickable { viewModel.openCreditShop() }
+                        .padding(horizontal = 8.dp)
+                        .testTag("career_packs_pro_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "PACKS PRO",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Black),
+                        color = NitroAmber,
+                        maxLines = 1
+                    )
+                }
                 IconButton(
-                    onClick = { viewModel.openCreditShop() },
-                    modifier = Modifier.testTag("career_credit_shop_button")
+                    onClick = { viewModel.openPowerUpBoutique() },
+                    modifier = Modifier.testTag("career_powerup_shop_button")
                 ) {
                     Icon(
                         imageVector = Icons.Filled.ShoppingCart,
-                        contentDescription = "Boutique de Crédits",
-                        tint = NitroAmber
+                        contentDescription = "Boutique Pouvoirs",
+                        tint = NeonCyan
                     )
                 }
             }
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
 
-        // 5 Career Modes Bar (each with 50 sectors x 3 events!)
+        // 5 Career Modes Bar (each with 50 sectors x 3 events = 750 total events!)
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -291,7 +327,7 @@ fun CareerScreen(
                             maxLines = 1
                         )
                         Text(
-                            text = if (mode == CareerMode.GRILLE_30) "30${s.careerRacersShort} • 50S" else "50S",
+                            text = if (mode == CareerMode.GRILLE_30) "30${s.careerRacersShort} • S1–S50" else "S1–S50",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
                             color = if (isActiveMode) mAccent else TextMuted,
                             maxLines = 1
@@ -301,7 +337,7 @@ fun CareerScreen(
             }
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
 
         // Championship Tier Selector Tabs (5 tiers × 10 sectors = 50 sectors!)
         LazyRow(
@@ -363,31 +399,45 @@ fun CareerScreen(
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth().weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // LEFT COLUMN: Sector Hero Banner + Scrollable Sector Grid (10 sectors per tier)
+            // LEFT COLUMN: Clear Sector Label + Full-height Scrollable Sector Grid (S01–S50, 10 per tier)
             Column(
-                modifier = Modifier.weight(0.80f).fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.weight(0.76f).fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                FloatingShowcaseCard(
-                    slides = showcaseSlides,
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(126.dp),
-                    intervalMs = 4200L,
-                    compact = true,
-                    testTagPrefix = "career_spotlight"
-                )
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(ObsidianBg.copy(alpha = 0.78f))
+                        .border(1.dp, tierAccent.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "SECTEURS S${sectorsInTier.first().toString().padStart(2, '0')}–S${sectorsInTier.last().toString().padStart(2, '0')}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = tierAccent,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "${modeEvents.size} courses",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                        color = TextSecondary,
+                        maxLines = 1
+                    )
+                }
 
-                // 10 Sectors in current Tier (2 per row)
+                // 10 Sectors in current Tier (2 per row) — always visible & replayable!
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     items(sectorsInTier.chunked(2)) { pair ->
                         Row(
@@ -763,27 +813,28 @@ fun CareerScreen(
                             }
                         }
                     }
+                    item(key = "career_footer_banners") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (activeSeasonalEvent != null) {
+                                SeasonalEventBanner(
+                                    event = activeSeasonalEvent,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            NeonNativeAdCard(
+                                compact = true,
+                                title = "Sponsor Carrière",
+                                subtitle = "Apex Blitz • Partenaire",
+                                modifier = Modifier.weight(if (activeSeasonalEvent != null) 0.9f else 1f)
+                            )
+                        }
+                    }
                 }
             }
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (activeSeasonalEvent != null) {
-                SeasonalEventBanner(
-                    event = activeSeasonalEvent,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            NeonNativeAdCard(
-                compact = true,
-                title = "Sponsor Carrière",
-                subtitle = "Apex Blitz • Contenu partenaire",
-                modifier = Modifier.weight(if (activeSeasonalEvent != null) 0.85f else 1f)
-            )
         }
         Spacer(Modifier.height(4.dp))
         AdBannerBar()

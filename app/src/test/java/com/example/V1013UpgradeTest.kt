@@ -69,7 +69,7 @@ class V1013UpgradeTest {
     @Test
     fun allFifteenCircuitsHaveDistinctSilhouettesAndSafeClearance() {
         val tracks = TrackId.entries.map { TrackGeometry(it) }
-        assertEquals(15, tracks.size)
+        assertEquals(16, tracks.size)
 
         // Normalized centerlines to verify circuits are genuinely distinct shapes
         fun normalizedShape(t: TrackGeometry): List<Pair<Float, Float>> {

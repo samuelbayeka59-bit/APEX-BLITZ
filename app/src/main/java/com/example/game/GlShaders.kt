@@ -47,6 +47,7 @@ object GlShaders {
         uniform vec3 uFogColor;
         uniform float uFogDensity;
         uniform float uTime;
+        uniform float uQualityLevel; // 0 = Standard, 1 = HD, 2 = Ultra 4K
 
         varying vec3 vWorldPos;
         varying vec3 vNormal;
@@ -244,12 +245,24 @@ object GlShaders {
                 }
             }
 
-            // Gentle filmic highlight rolloff keeps car paint vivid and skies bright without blowing out
-            lit = lit / (vec3(1.0) + max(lit - vec3(0.92), vec3(0.0)) * 0.58);
+            // Apply real quality-tier specular/micro-detail boost (HD & Ultra 4K!)
+            float qBoost = clamp(uQualityLevel, 0.0, 2.0);
+            float detailBoost = 1.0 + qBoost * 0.16;
 
-            // Crisp atmospheric depth haze preserving far mountain & city silhouettes
+            // Gentle filmic highlight rolloff keeps car paint vivid and skies bright without blowing out
+            lit = lit / (vec3(1.0) + max(lit - vec3(0.92), vec3(0.0)) * (0.58 - qBoost * 0.08));
+            if (qBoost > 0.5) {
+                // Ultra 4K micro-contrast & vivid dynamic range enhancement
+                float lum = dot(lit, vec3(0.299, 0.587, 0.114));
+                vec3 sat = mix(vec3(lum), lit, 1.0 + qBoost * 0.075);
+                vec3 contrasted = mix(sat, smoothstep(0.0, 1.0, sat), 0.14 * qBoost);
+                lit = mix(lit, contrasted * (0.98 + 0.04 * detailBoost), 0.85);
+            }
+
+            // Crisp atmospheric depth haze (much clearer long-range sightlines on HD / Ultra 4K)
             float dist = length(uCamPos - vWorldPos);
-            float fogFactor = clamp(1.0 - exp(-pow(dist * uFogDensity, 1.55)), 0.0, 0.90);
+            float qFogScale = mix(1.0, 0.50, qBoost * 0.5);
+            float fogFactor = clamp(1.0 - exp(-pow(dist * uFogDensity * qFogScale, 1.55)), 0.0, 0.90);
             vec3 finalRgb = mix(lit, uFogColor, fogFactor);
             gl_FragColor = vec4(finalRgb, vColor.a);
         }

@@ -953,170 +953,93 @@ class GameRepository(
 
     suspend fun recordRaceOutcome(
         userId: String,
-        profile: PlayerProfile,
+        @Suppress("UNUSED_PARAMETER") profile: PlayerProfile,
         outcome: RaceOutcome
     ): Result<Unit> {
-        val path = "games/$gameSlug/players/$userId"
+        val submissionId = "sub_${System.currentTimeMillis()}_${UUID.randomUUID().toString().replace("-", "").take(6)}"
+        val path = "games/$gameSlug/players/$userId/raceSubmissions/$submissionId"
         return try {
             val uid = requireUserId()
             check(uid == userId)
-            val safeCreditsDelta = outcome.creditsEarned.coerceIn(0, 8000).toLong()
-            val safeFansDelta = outcome.fansEarned.coerceIn(0, 5000).toLong()
-            val safeXpDelta = outcome.xpEarned.coerceIn(0, 3000).toLong()
-            val wonDelta = if (outcome.position == 1) 1L else 0L
-            val claimId = "claim_${System.currentTimeMillis()}_${outcome.config.trackId.name.take(8)}"
+            val safeRaceTimeMs = outcome.raceTimeMs.coerceIn(10_000L, 3_600_000L)
+            val safeLaps = outcome.config.laps.coerceIn(1, 5).toLong()
+            val safePosition = outcome.position.coerceIn(1, 30).toLong()
+            val safeTakedowns = outcome.takedowns.coerceIn(0, 40).toLong()
+            val safeDrift = outcome.driftScore.coerceIn(0, 500_000).toLong()
+            val nonce = UUID.randomUUID().toString().replace("-", "")
+            val payload = mutableMapOf<String, Any>(
+                "userId" to uid,
+                "submissionId" to submissionId,
+                "trackId" to outcome.config.trackId.name,
+                "laps" to safeLaps,
+                "position" to safePosition,
+                "raceTimeMs" to safeRaceTimeMs,
+                "takedowns" to safeTakedowns,
+                "driftScore" to safeDrift,
+                "clientNonce" to nonce,
+                "status" to "pending",
+                "isFriendlyRace" to outcome.config.isFriendlyRace,
+                "isOnlineRace" to (outcome.config.onlineRoomId != null),
+                "forfeitedOffline" to outcome.forfeitedOffline,
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            outcome.config.eventDef?.id?.takeIf { it.isNotBlank() && it.length <= 40 }?.let { evId ->
+                payload["eventId"] = evId
+            }
+            // Immutable submission: backend Cloud Function validates timing/anti-cheat before crediting player & leaderboard.
+            playersCol().document(uid)
+                .collection("raceSubmissions")
+                .document(submissionId)
+                .set(payload)
+                .await()
+            lastRaceSubmissionId = submissionId
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
 
-            val playerRef = playersCol().document(uid)
-            val lbRef = leaderboardCol().document(uid)
-            val claimRef = playerRef.collection("raceClaims").document(claimId)
-            val eventDef = outcome.config.eventDef
-            val resRef = if (eventDef != null && !outcome.forfeitedOffline) {
-                playerRef.collection("careerResults").document(eventDef.id)
-            } else null
+    @Volatile
+    private var lastRaceSubmissionId: String? = null
 
-            db.runTransaction { tx ->
-                val playerSnap = tx.get(playerRef)
-                val lbSnap = tx.get(lbRef)
-                val existingRes = if (resRef != null) tx.get(resRef) else null
-
-                val serverCredits = (playerSnap.getLong("credits") ?: 0L).coerceAtLeast(0L)
-                val serverFans = (playerSnap.getLong("fans") ?: 0L).coerceAtLeast(0L)
-                val serverXp = (playerSnap.getLong("xp") ?: 0L).coerceAtLeast(0L)
-                val serverWins = (playerSnap.getLong("wins") ?: 0L).coerceAtLeast(0L)
-                val serverRaces = (playerSnap.getLong("racesPlayed") ?: 0L).coerceAtLeast(0L)
-                val serverName = sanitizeName(playerSnap.getString("displayName") ?: profile.displayName)
-
-                val newCredits = (serverCredits + safeCreditsDelta).coerceAtMost(100_000_000L)
-                val newFans = (serverFans + safeFansDelta).coerceAtMost(100_000_000L)
-                val newXp = (serverXp + safeXpDelta).coerceAtMost(100_000_000L)
-                val newLevel = GameCatalog.levelFromXp(newXp)
-                val newWins = serverWins + wonDelta
-                val newRaces = serverRaces + 1L
-
-                if (playerSnap.exists()) {
-                    tx.update(
-                        playerRef,
-                        mapOf(
-                            "credits" to newCredits,
-                            "fans" to newFans,
-                            "xp" to newXp,
-                            "level" to newLevel,
-                            "wins" to newWins,
-                            "racesPlayed" to newRaces,
-                            "lastRewardAt" to FieldValue.serverTimestamp(),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    )
-                } else {
-                    val nexusId = profile.nexusId.takeIf { Regex("^NX-[A-Za-z0-9]+$").matches(it) } ?: generateTaggedId("NX", uid)
-                    val gamePlayerId = profile.gamePlayerId.takeIf { Regex("^AB-[A-Za-z0-9]+$").matches(it) } ?: generateTaggedId("AB", uid)
-                    tx.set(
-                        playerRef,
-                        mapOf(
-                            "userId" to uid,
-                            "nexusId" to nexusId,
-                            "gamePlayerId" to gamePlayerId,
-                            "displayName" to serverName,
-                            "credits" to newCredits,
-                            "fans" to newFans,
-                            "xp" to newXp,
-                            "level" to newLevel,
-                            "wins" to newWins,
-                            "racesPlayed" to newRaces,
-                            "selectedCarId" to profile.selectedCarId.ifBlank { "apex_gtr" },
-                            "unlockedPowerUps" to PowerUpType.defaultUnlockedIds,
-                            "powerUpLevels" to emptyMap<String, Long>(),
-                            "lastRewardAt" to FieldValue.serverTimestamp(),
-                            "createdAt" to FieldValue.serverTimestamp(),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    )
-                }
-
-                // Immutable anti-cheat reward claim receipt (strictly matches firestore.rules keys)
-                tx.set(
-                    claimRef,
-                    mapOf(
-                        "userId" to uid,
-                        "claimId" to claimId,
-                        "trackId" to outcome.config.trackId.name,
-                        "position" to outcome.position.coerceIn(1, 30).toLong(),
-                        "creditsAwarded" to safeCreditsDelta,
-                        "fansAwarded" to safeFansDelta,
-                        "xpAwarded" to safeXpDelta,
-                        "createdAt" to FieldValue.serverTimestamp()
-                    )
-                )
-
-                if (lbSnap.exists()) {
-                    tx.update(
-                        lbRef,
-                        mapOf(
-                            "displayName" to serverName,
-                            "fans" to newFans,
-                            "wins" to newWins,
-                            "level" to newLevel,
-                            "carName" to outcome.config.carSpec.name,
-                            "visibility" to "public",
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    )
-                } else {
-                    tx.set(
-                        lbRef,
-                        mapOf(
-                            "userId" to uid,
-                            "displayName" to serverName,
-                            "fans" to newFans,
-                            "wins" to newWins,
-                            "level" to newLevel,
-                            "carName" to outcome.config.carSpec.name,
-                            "visibility" to "public",
-                            "createdAt" to FieldValue.serverTimestamp(),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    )
-                }
-
-                if (eventDef != null && resRef != null && existingRes != null) {
-                    val starsEarned = eventDef.evaluateStars(outcome).coerceIn(0L, 3L)
-                    if (starsEarned >= 1L) {
-                        val safeTime = outcome.raceTimeMs.coerceIn(1000L, 3_600_000L)
-                        val safePos = outcome.position.coerceIn(1, 30).toLong()
-                        if (!existingRes.exists()) {
-                            tx.set(
-                                resRef,
-                                mapOf(
-                                    "userId" to uid,
-                                    "eventId" to eventDef.id,
-                                    "bestPosition" to safePos,
-                                    "bestTimeMs" to safeTime,
-                                    "stars" to starsEarned,
-                                    "createdAt" to FieldValue.serverTimestamp(),
-                                    "updatedAt" to FieldValue.serverTimestamp()
-                                ),
-                                SetOptions.merge()
-                            )
-                        } else {
-                            val prevPos = existingRes.getLong("bestPosition") ?: 30L
-                            val prevTime = existingRes.getLong("bestTimeMs") ?: safeTime
-                            val prevStars = existingRes.getLong("stars") ?: 1L
-                            tx.set(
-                                resRef,
-                                mapOf(
-                                    "userId" to uid,
-                                    "eventId" to eventDef.id,
-                                    "bestPosition" to minOf(prevPos, safePos),
-                                    "bestTimeMs" to minOf(prevTime, safeTime),
-                                    "stars" to maxOf(prevStars, starsEarned),
-                                    "updatedAt" to FieldValue.serverTimestamp()
-                                ),
-                                SetOptions.merge()
-                            )
-                        }
-                    }
-                }
-            }.await()
+    /**
+     * Queues a rewarded-ad verification request (`double_race_reward`, `texture_hd`, or `texture_ultra`).
+     * Actual credits/unlocks are ONLY granted by the backend after verifying AdMob SSV ECDSA signature.
+     */
+    suspend fun awardAdDoubleBonus(
+        userId: String,
+        @Suppress("UNUSED_PARAMETER") extraCredits: Int,
+        @Suppress("UNUSED_PARAMETER") extraFans: Int,
+        adUnitType: String = "double_race_reward"
+    ): Result<Unit> {
+        val requestId = "adreq_${System.currentTimeMillis()}_${UUID.randomUUID().toString().replace("-", "").take(6)}"
+        val path = "games/$gameSlug/players/$userId/adRewardRequests/$requestId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            val safeType = if (adUnitType in setOf("double_race_reward", "texture_hd", "texture_ultra")) {
+                adUnitType
+            } else "double_race_reward"
+            val nonce = UUID.randomUUID().toString().replace("-", "")
+            val payload = mutableMapOf<String, Any>(
+                "userId" to uid,
+                "requestId" to requestId,
+                "adUnitType" to safeType,
+                "nonce" to nonce,
+                "status" to "pending",
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            lastRaceSubmissionId?.takeIf { it.length in 6..80 }?.let { subId ->
+                payload["raceSubmissionId"] = subId
+            }
+            playersCol().document(uid)
+                .collection("adRewardRequests")
+                .document(requestId)
+                .set(payload)
+                .await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1127,50 +1050,36 @@ class GameRepository(
     }
 
     /**
-     * Awards the ×2 bonus from a completed rewarded ad after a race, staying strictly within
-     * Firestore anti-cheat per-transaction bounds (+<=8000 CR, +<=5000 fans, racesPlayed unchanged).
+     * Submits a Google Play Billing purchase token to the server verification queue.
+     * Credits are NEVER granted on the client — only after Google Play Developer API / RTDN verification.
      */
-    suspend fun awardAdDoubleBonus(
+    suspend fun submitPurchaseVerificationRequest(
         userId: String,
-        extraCredits: Int,
-        extraFans: Int
-    ): Result<Unit> {
-        val path = "games/$gameSlug/players/$userId"
+        productId: String,
+        purchaseToken: String
+    ): Result<String> {
+        val requestId = "play_${System.currentTimeMillis()}_${UUID.randomUUID().toString().replace("-", "").take(6)}"
+        val path = "games/$gameSlug/players/$userId/purchaseRequests/$requestId"
         return try {
             val uid = requireUserId()
             check(uid == userId)
-            val safeCreditsDelta = extraCredits.coerceIn(0, 8000).toLong()
-            val safeFansDelta = extraFans.coerceIn(0, 5000).toLong()
-            if (safeCreditsDelta == 0L && safeFansDelta == 0L) return Result.success(Unit)
-            val playerRef = playersCol().document(uid)
-            val lbRef = leaderboardCol().document(uid)
-            db.runTransaction { tx ->
-                val playerSnap = tx.get(playerRef)
-                val lbSnap = tx.get(lbRef)
-                if (!playerSnap.exists()) return@runTransaction
-                val serverCredits = (playerSnap.getLong("credits") ?: 0L).coerceAtLeast(0L)
-                val serverFans = (playerSnap.getLong("fans") ?: 0L).coerceAtLeast(0L)
-                val newCredits = (serverCredits + safeCreditsDelta).coerceAtMost(100_000_000L)
-                val newFans = (serverFans + safeFansDelta).coerceAtMost(100_000_000L)
-                tx.update(
-                    playerRef,
-                    mapOf(
-                        "credits" to newCredits,
-                        "fans" to newFans,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-                if (lbSnap.exists()) {
-                    tx.update(
-                        lbRef,
-                        mapOf(
-                            "fans" to newFans,
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    )
-                }
-            }.await()
-            Result.success(Unit)
+            require(purchaseToken.length in 10..512) { "Jeton Google Play invalide." }
+            val payload = mapOf(
+                "userId" to uid,
+                "requestId" to requestId,
+                "platform" to "google_play",
+                "packageName" to "com.aistudio.apexblitz.rvkpqm",
+                "productId" to productId,
+                "purchaseToken" to purchaseToken,
+                "status" to "pending",
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            playersCol().document(uid)
+                .collection("purchaseRequests")
+                .document(requestId)
+                .set(payload)
+                .await()
+            Result.success(requestId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

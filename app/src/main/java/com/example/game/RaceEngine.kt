@@ -362,6 +362,12 @@ class RaceEngine(
         private set
 
     init {
+        if (config.isTutorial) {
+            slots.add(PowerUpSlot(PowerUpType.HYPER_SURGE, charges = 2))
+            slots.add(PowerUpSlot(PowerUpType.MAGMA_TRAP, charges = 2))
+            activeSlotIndex = 0
+            countdownTimer = 0.25f
+        }
         val stats = GameCatalog.effectiveStats(config.carSpec, config.ownedCar)
         val nitroStat = if (stats.size > 4) stats[4] else 60f
         player = RacerEntity(
@@ -467,7 +473,7 @@ class RaceEngine(
                 val careerDef = config.eventDef
                 val sector = careerDef?.chapter ?: 1
                 val sectorProgress = ((sector - 1) / 49f).coerceIn(0f, 1f)
-                val seedBase = (config.trackId.ordinal * 7 + (careerDef?.id?.hashCode() ?: 3)).let { abs(it) }
+                val seedBase = (config.trackId.ordinal * 7 + (careerDef?.id?.hashCode() ?: 3)) and 0x7FFFFFFF
                 // Sort cars from weakest to strongest so higher sectors genuinely demand faster cars!
                 val sortedCars = GameCatalog.cars.sortedBy { it.baseSpeed + it.baseAccel }
                 val minTierIdx = if (careerDef != null) ((sortedCars.size - 10) * sectorProgress).toInt().coerceIn(0, (sortedCars.size - 6).coerceAtLeast(0)) else 0
@@ -1206,14 +1212,26 @@ class RaceEngine(
             r.worldZ += r.velZ * dt
             r.wheelSpinRad += (r.speedMs * dt) / 0.37f
 
-            // Weather surface tire particles: rain water spray or desert dust rooster-tails!
-            if (r.speedMs > 15f && particles.size < 270 && Random.nextFloat() < (if (r.isPlayer) 0.55f else 0.22f)) {
-                val sampleCur = track.sampleAtDistance(r.lastTrackS)
+            // Weather surface tire particles: rain water spray, desert dust, or CORAL_BEACH sand & realistic water splashes!
+            val sampleCur = track.sampleAtDistance(r.lastTrackS)
+            val trackProgFrac = (r.lastTrackS / track.totalLength.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            val inCoralWater = r.activeBranchId == 0 && CoralBeachWaterSpec.isInShallowWater(
+                track.trackId, trackProgFrac, r.lateral, sampleCur.onBridge, sampleCur.inTunnel
+            )
+            if (inCoralWater && r.speedMs > 8f) {
+                // Realistic gentle water drag proportional to how deep in the lagoon edge the car drives
+                val depthFrac = ((r.lateral - CoralBeachWaterSpec.WATER_EDGE_NORM) / (1f - CoralBeachWaterSpec.WATER_EDGE_NORM)).coerceIn(0f, 1f)
+                r.speedMs *= (1f - (0.04f + 0.10f * depthFrac) * dt).coerceAtLeast(0.85f)
+                if (particles.size < 310 && Random.nextFloat() < (if (r.isPlayer) 0.92f else 0.45f)) {
+                    spawnBeachWaterSplash(r, depthFrac)
+                }
+            } else if (r.speedMs > 15f && particles.size < 270 && Random.nextFloat() < (if (r.isPlayer) 0.55f else 0.22f)) {
                 if (!sampleCur.inTunnel) {
                     if (isWetTrack) {
                         spawnSurfaceSpray(r, 0.78f, 0.86f, 0.96f, 0.28f)
-                    } else if (isDesertTrack) {
-                        spawnSurfaceSpray(r, 0.82f, 0.64f, 0.42f, 0.30f)
+                    } else if (isDesertTrack || CoralBeachWaterSpec.isBeachProgress(track.trackId, trackProgFrac)) {
+                        val isBeach = track.trackId == TrackId.CORAL_BEACH
+                        spawnSurfaceSpray(r, if (isBeach) 0.92f else 0.82f, if (isBeach) 0.80f else 0.64f, if (isBeach) 0.56f else 0.42f, 0.28f)
                     }
                 }
             }
@@ -1365,29 +1383,30 @@ class RaceEngine(
                         r.worldY = groundY
                         r.airPitchDeg = if (curIdx == curGap.endIdx - 1) -12f else 0f
                     } else {
-                        // City speed bumps (dos d'âne): realistic vertical suspension hop & slight shake!
-                        val isCitySpeedBumpTrack = config.trackId == TrackId.NEON_BAY ||
-                            config.trackId == TrackId.SUNSET_SUBURBS ||
-                            config.trackId == TrackId.MIDNIGHT_DOCKS ||
-                            config.trackId == TrackId.CONTAINER_PORT ||
-                            config.trackId == TrackId.METRO_TUNNEL ||
-                            config.trackId == TrackId.SKY_BRIDGE
+                        // Real 3D curved city speed bumps (dos d'âne): ride up each boss & hop repeatedly at speed!
                         var bumpHopY = 0f
-                        if (isCitySpeedBumpTrack && !proj.sample.onBridge && !proj.sample.inTunnel && r.speedMs > 8f) {
-                            val bumpPeriod = 140f
-                            val phaseInPeriod = proj.s % bumpPeriod
-                            if (phaseInPeriod in 40f..44.5f) {
-                                val u = (phaseInPeriod - 40f) / 4.5f
-                                bumpHopY = sin(u * PI.toFloat()) * (0.28f + (r.speedMs / 65f).coerceAtMost(0.32f))
-                                r.suspPitchDeg = (r.suspPitchDeg - 2.6f * sin(u * PI.toFloat())).coerceIn(-6.5f, 6.5f)
-                                if (r.isPlayer && r.lastHitCooldown <= 0f && r.speedMs > 18f) {
-                                    shakeIntensity = maxOf(shakeIntensity, 0.16f)
-                                    r.lastHitCooldown = 0.35f
+                        if (CitySpeedBumpSpec.isCityBumpTrack(config.trackId) && !proj.sample.onBridge && !proj.sample.inTunnel) {
+                            val u = CitySpeedBumpSpec.activeBumpPhase(config.trackId, proj.s)
+                            if (u >= 0f) {
+                                val baseBumpH = CitySpeedBumpSpec.heightAtDistance(config.trackId, proj.s)
+                                // Speed-amplified airborne hop over the crest of each boss ("sautes et sautes")
+                                val speedFactor = ((r.speedMs - 10f) / 48f).coerceIn(0f, 1.0f)
+                                val dynamicBounce = sin(u * PI.toFloat()) * (0.28f + speedFactor * 0.62f)
+                                bumpHopY = baseBumpH + dynamicBounce
+                                val slopePitch = cos(u * PI.toFloat()) * (4.2f + speedFactor * 5.2f)
+                                r.suspPitchDeg = (r.suspPitchDeg + slopePitch * dt * 10f).coerceIn(-11f, 11f)
+                                r.airPitchDeg = (slopePitch * 0.85f).coerceIn(-9f, 9f)
+                                if (r.isPlayer && r.lastHitCooldown <= 0f && r.speedMs > 14f && u in 0.15f..0.72f) {
+                                    shakeIntensity = maxOf(shakeIntensity, 0.18f + speedFactor * 0.16f)
+                                    r.lastHitCooldown = 0.24f
                                 }
+                            } else {
+                                r.airPitchDeg = 0f
                             }
+                        } else {
+                            r.airPitchDeg = 0f
                         }
                         r.worldY = groundY + bumpHopY
-                        r.airPitchDeg = 0f
                     }
                 }
                 r.worldPitchRad = computeRoadPitch(proj.s, clampedLatM)
@@ -3038,6 +3057,42 @@ class RaceEngine(
         )
     }
 
+    /** Realistic billowing turquoise/white sea-water splash bursts thrown upward & outward when wheels hit Coral Beach surf. */
+    private fun spawnBeachWaterSplash(r: RacerEntity, depthFrac: Float) {
+        val room = (325 - particles.size).coerceAtLeast(0)
+        val count = (2 + (depthFrac * 3f).toInt()).coerceAtMost(room)
+        if (count <= 0) return
+        val fx = sin(r.headingRad)
+        val fz = cos(r.headingRad)
+        val rx = -cos(r.headingRad)
+        val rz = sin(r.headingRad)
+        val speedScale = (r.speedMs / 45f).coerceIn(0.45f, 1.55f)
+        repeat(count) { i ->
+            val side = if (i % 2 == 0) 1.05f else -0.65f
+            val isFoam = i % 2 == 0
+            particles.add(
+                ParticleEntity(
+                    x = r.worldX + fx * (Random.nextFloat() * 1.4f - 0.6f) + rx * side,
+                    y = r.worldY + 0.16f,
+                    z = r.worldZ + fz * (Random.nextFloat() * 1.4f - 0.6f) + rz * side,
+                    vx = rx * (side * (3.2f + Random.nextFloat() * 3.8f) * speedScale) - fx * (2.5f + Random.nextFloat() * 2.5f),
+                    vy = (4.2f + Random.nextFloat() * 4.8f) * speedScale,
+                    vz = rz * (side * (3.2f + Random.nextFloat() * 3.8f) * speedScale) - fz * (2.5f + Random.nextFloat() * 2.5f),
+                    r = if (isFoam) 0.96f else 0.24f,
+                    g = if (isFoam) 0.99f else 0.86f,
+                    b = 1.0f,
+                    size = (if (isFoam) 0.56f else 0.42f) + Random.nextFloat() * 0.28f,
+                    life = 0.52f + Random.nextFloat() * 0.28f,
+                    maxLife = 0.78f,
+                    gravity = 11.5f,
+                    kind = if (isFoam) 0 else 2,
+                    alpha = if (isFoam) 0.78f else 0.68f,
+                    growRate = 2.4f
+                )
+            )
+        }
+    }
+
     private fun spawnTireSmoke(r: RacerEntity) {
         if (particles.size > 165) return
         val fx = sin(r.headingRad)
@@ -3185,13 +3240,22 @@ class RaceEngine(
                 else -> b.totalDistance.compareTo(a.totalDistance)
             }
         }
+        val totalRaceDist = (track.totalLength * config.laps.coerceAtLeast(1)).coerceAtLeast(500f)
         val leaderFinishTime = ordered.firstOrNull { it.finished && it.finishTimeMs > 0L }?.finishTimeMs ?: 0L
         return ordered.mapIndexed { idx, r ->
             val carName = GameCatalog.carById(r.carModelId).name
             val isActuallyFinished = r.finished && r.finishTimeMs > 0L
-            val tMs = if (isActuallyFinished) r.finishTimeMs else 0L
-            val gapMs = if (idx == 0 || !isActuallyFinished || leaderFinishTime <= 0L) 0L else {
-                (r.finishTimeMs - leaderFinishTime).coerceAtLeast(0L)
+            val tMs = if (isActuallyFinished) {
+                r.finishTimeMs
+            } else if (elapsedMs > 1000L && r.totalDistance > 5f) {
+                val remDist = (totalRaceDist - r.totalDistance).coerceAtLeast(0f)
+                val estSpeed = maxOf(r.speedMs.coerceAtLeast(0f), (r.totalDistance / (elapsedMs / 1000f)).coerceAtLeast(32f))
+                (elapsedMs + ((remDist / estSpeed) * 1000f).toLong()).coerceAtLeast(elapsedMs)
+            } else {
+                0L
+            }
+            val gapMs = if (idx == 0 || tMs <= 0L || leaderFinishTime <= 0L) 0L else {
+                (tMs - leaderFinishTime).coerceAtLeast(0L)
             }
             RaceStandingEntry(
                 position = idx + 1,

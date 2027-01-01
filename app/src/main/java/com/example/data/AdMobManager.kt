@@ -37,8 +37,8 @@ enum class TextureQualityTier(
     ),
     ULTRA(
         id = "ultra",
-        label = "Ultra Néon",
-        subtitle = "Détails max & éclairage dense",
+        label = "Ultra 4K Néon",
+        subtitle = "Rendu 4K ultra-net • Reflets & éclairage max",
         requiresRewardedAd = true
     )
 }

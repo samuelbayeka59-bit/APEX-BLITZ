@@ -217,7 +217,7 @@ object ExtraUiStrings {
         return when (lang.lowercase()) {
             "fr", "en", "es" -> when (lang.lowercase()) {
                 "en" -> listOf(
-                    "15 tracks with elevation, banking & 6 shortcut types",
+                    "16 tracks with elevation, banking & 6 shortcut types",
                     "New: 5 Base & 10 Legendary powers — Cryo Lock (3s), Power Cut (5s), Volt Storm",
                     "Power-Up Shop in Garage: upgrade all 15 powers up to level 5",
                     "Online Mode: race 9 live drivers or invite your friends"
@@ -229,7 +229,7 @@ object ExtraUiStrings {
                     "Modo En línea: compite contra 9 rivales reales o invita amigos"
                 )
                 else -> listOf(
-                    "15 circuits pros avec dénivelé, banking et 6 types de raccourcis",
+                    "16 circuits pros avec dénivelé, banking et 6 types de raccourcis",
                     "Nouveau : 5 pouvoirs Base & 10 Légendaires — Gel (3 s), Panne (5 s), Tempête Volt",
                     "Boutique Pouvoirs au Garage : améliorez vos 15 pouvoirs jusqu'au niv. 5",
                     "Mode En Ligne : affrontez 9 pilotes en direct ou invitez vos amis"

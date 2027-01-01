@@ -55,6 +55,7 @@ class Race3DRenderer(
 
     @Volatile var turntableYawDeg: Float = 32f
     @Volatile var autoSpin: Boolean = true
+    @Volatile var qualityTier: Int = 0 // 0 = Standard, 1 = HD, 2 = Ultra 4K
 
     private var litProgram = 0
     private var skyProgram = 0
@@ -66,6 +67,7 @@ class Race3DRenderer(
     private var uMVP = 0; private var uModel = 0; private var uCamPos = 0
     private var uLightDir = 0; private var uLightColor = 0; private var uAmbient = 0
     private var uFogColor = 0; private var uFogDensity = 0; private var uTime = 0
+    private var uQualityLevel = 0
 
     // Sky shader handles
     private var sPos = 0; private var sMVP = 0
@@ -189,6 +191,7 @@ class Race3DRenderer(
         uFogColor = GLES20.glGetUniformLocation(litProgram, "uFogColor")
         uFogDensity = GLES20.glGetUniformLocation(litProgram, "uFogDensity")
         uTime = GLES20.glGetUniformLocation(litProgram, "uTime")
+        uQualityLevel = GLES20.glGetUniformLocation(litProgram, "uQualityLevel")
 
         sPos = GLES20.glGetAttribLocation(skyProgram, "aPosition")
         sMVP = GLES20.glGetUniformLocation(skyProgram, "uMVPMatrix")
@@ -640,21 +643,49 @@ class Race3DRenderer(
             }
         }
 
-        // Draw blazing magma / shock EMP traps
+        // Draw blazing rotating red-orange fireball hazard orbs (large, vivid, unmistakable!)
         val mMesh = mineMesh
+        val cubeFire = cubeMesh
         if (mMesh != null && ring != null) {
             for (m in minesSnap) {
-                val wp = track.worldPos(m.totalDist, m.lateral, 0.1f)
-                val rgb = hexLongToRgb(m.type.hexColor)
-                val pulse = 1.0f + 0.28f * sin(timeSec * 14f)
+                val wp = track.worldPos(m.totalDist, m.lateral, 0.25f)
+                val isFire = m.type == PowerUpType.MAGMA_TRAP
+                val rgb = if (isFire) floatArrayOf(1.0f, 0.34f, 0.04f) else hexLongToRgb(m.type.hexColor)
+                val pulse = 1.0f + 0.22f * sin(timeSec * 12f + m.totalDist * 0.1f)
+                // Ground glowing lava ring
                 Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, wp.x, wp.y + 0.08f, wp.z)
-                Matrix.scaleM(modelMatrix, 0, 1.95f * pulse, 1f, 1.95f * pulse)
-                drawMeshTinted(ring, modelMatrix, rgb[0], rgb[1], rgb[2], 0.94f)
+                Matrix.translateM(modelMatrix, 0, wp.x, wp.y - 0.14f, wp.z)
+                Matrix.scaleM(modelMatrix, 0, (if (isFire) 2.55f else 1.95f) * pulse, 1f, (if (isFire) 2.55f else 1.95f) * pulse)
+                drawMeshTinted(ring, modelMatrix, rgb[0], rgb[1], rgb[2], 0.96f)
+                // Spinning main fireball sphere
                 Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, wp.x, wp.y, wp.z)
-                Matrix.rotateM(modelMatrix, 0, timeSec * 180f, 0f, 1f, 0f)
+                Matrix.translateM(modelMatrix, 0, wp.x, wp.y + (if (isFire) 1.05f + 0.18f * sin(timeSec * 9f) else 0.35f), wp.z)
+                if (isFire) {
+                    Matrix.rotateM(modelMatrix, 0, timeSec * 220f, 0.35f, 1f, 0.25f)
+                    Matrix.scaleM(modelMatrix, 0, 1.48f * pulse, 1.48f * pulse, 1.48f * pulse)
+                } else {
+                    Matrix.rotateM(modelMatrix, 0, timeSec * 180f, 0f, 1f, 0f)
+                    Matrix.scaleM(modelMatrix, 0, 1.15f, 1.15f, 1.15f)
+                }
                 drawMesh(mMesh, modelMatrix)
+                // Rising glowing fire sparks / orbiting ember specks around MAGMA_TRAP
+                if (isFire && cubeFire != null) {
+                    for (spIdx in 0 until 6) {
+                        val phase = (timeSec * 2.4f + spIdx * 0.166f + m.totalDist * 0.03f) % 1f
+                        val ang = timeSec * 5.2f + spIdx * 1.0472f
+                        val rad = 0.85f + 0.55f * (1f - phase * 0.3f)
+                        val sx = wp.x + cos(ang) * rad
+                        val sy = wp.y + 0.35f + phase * 2.55f
+                        val sz = wp.z + sin(ang) * rad
+                        val sSize = 0.20f * (1f - phase * 0.65f)
+                        Matrix.setIdentityM(scratchMatB, 0)
+                        Matrix.translateM(scratchMatB, 0, sx, sy, sz)
+                        Matrix.rotateM(scratchMatB, 0, timeSec * 360f + spIdx * 45f, 1f, 1f, 0f)
+                        Matrix.scaleM(scratchMatB, 0, sSize, sSize, sSize)
+                        val sparkG = 0.45f + 0.50f * (1f - phase)
+                        drawMeshTinted(cubeFire, scratchMatB, 1.0f, sparkG, 0.08f, (1f - phase) * 0.95f)
+                    }
+                }
             }
         }
 
@@ -1272,6 +1303,7 @@ class Race3DRenderer(
                 TrackId.SAKURA_PASS -> Triple(floatArrayOf(0.18f, 0.40f, 0.78f), floatArrayOf(0.76f, 0.84f, 0.94f), floatArrayOf(1.0f, 0.88f, 0.78f))    // Crisp mountain dawn with soft sunrise warmth (zero pink wash!)
                 TrackId.EMERALD_JUNGLE -> Triple(floatArrayOf(0.10f, 0.48f, 0.62f), floatArrayOf(0.68f, 0.90f, 0.84f), floatArrayOf(1.0f, 0.96f, 0.78f)) // Humid sunlit tropical canopy sky
                 TrackId.REDWOOD_FOREST -> Triple(floatArrayOf(0.14f, 0.44f, 0.74f), floatArrayOf(0.74f, 0.88f, 0.80f), floatArrayOf(1.0f, 0.94f, 0.74f)) // Sunlit misty evergreen forest
+                TrackId.CORAL_BEACH -> Triple(floatArrayOf(0.05f, 0.50f, 0.98f), floatArrayOf(0.62f, 0.92f, 0.98f), floatArrayOf(1.0f, 0.97f, 0.82f))    // Vivid sunny tropical beach sky
             }
         }
         GLES20.glUniform3fv(sZenith, 1, zenith, 0)
@@ -1315,6 +1347,7 @@ class Race3DRenderer(
                 TrackId.SAKURA_PASS -> floatArrayOf(0.74f, 0.82f, 0.90f)
                 TrackId.EMERALD_JUNGLE -> floatArrayOf(0.56f, 0.78f, 0.72f)
                 TrackId.REDWOOD_FOREST -> floatArrayOf(0.68f, 0.82f, 0.74f)
+                TrackId.CORAL_BEACH -> floatArrayOf(0.64f, 0.90f, 0.96f)
             }
         }
         val lightCol = when (weather) {
@@ -1333,6 +1366,7 @@ class Race3DRenderer(
                 TrackId.STORM_COAST -> floatArrayOf(0.86f, 0.92f, 1.0f)
                 TrackId.SAKURA_PASS -> floatArrayOf(1.0f, 0.96f, 0.90f)
                 TrackId.EMERALD_JUNGLE, TrackId.REDWOOD_FOREST -> floatArrayOf(1.0f, 0.98f, 0.86f)
+                TrackId.CORAL_BEACH -> floatArrayOf(1.0f, 0.98f, 0.92f)
                 else -> floatArrayOf(0.78f, 0.88f, 1.0f)
             }
         }
@@ -1352,6 +1386,7 @@ class Race3DRenderer(
                 TrackId.STORM_COAST -> floatArrayOf(0.44f, 0.50f, 0.58f)
                 TrackId.SAKURA_PASS -> floatArrayOf(0.56f, 0.62f, 0.70f)
                 TrackId.EMERALD_JUNGLE, TrackId.REDWOOD_FOREST -> floatArrayOf(0.52f, 0.64f, 0.56f)
+                TrackId.CORAL_BEACH -> floatArrayOf(0.64f, 0.76f, 0.80f)
                 else -> floatArrayOf(0.26f, 0.32f, 0.44f)
             }
         }
@@ -1362,20 +1397,28 @@ class Race3DRenderer(
             else -> when (trackId) {
                 TrackId.STORM_COAST -> 0.0026f
                 TrackId.EMERALD_JUNGLE, TrackId.REDWOOD_FOREST -> 0.0018f
-                TrackId.NEON_BAY, TrackId.HIGHWAY_SIERRA, TrackId.SOLAR_DESERT, TrackId.SKY_BRIDGE, TrackId.REDLINE_GORGE, TrackId.ALPINE_SNOW, TrackId.SAKURA_PASS, TrackId.SUNSET_SUBURBS -> 0.0013f
+                TrackId.NEON_BAY, TrackId.HIGHWAY_SIERRA, TrackId.SOLAR_DESERT, TrackId.SKY_BRIDGE, TrackId.REDLINE_GORGE, TrackId.ALPINE_SNOW, TrackId.SAKURA_PASS, TrackId.SUNSET_SUBURBS, TrackId.CORAL_BEACH -> 0.0012f
                 TrackId.CANYON_RUN, TrackId.CONTAINER_PORT -> 0.0015f
                 else -> 0.0022f
             }
         }
         val lightDir = floatArrayOf(0.45f, 0.82f, 0.38f)
 
+        val fogScale = when (qualityTier) {
+            2 -> 0.55f // Ultra 4K: crystal-clear horizon & distant detail
+            1 -> 0.78f // HD
+            else -> 1.0f
+        }
         GLES20.glUniform3f(uCamPos, camPos.x, camPos.y, camPos.z)
         GLES20.glUniform3fv(uLightDir, 1, lightDir, 0)
         GLES20.glUniform3fv(uLightColor, 1, lightCol, 0)
         GLES20.glUniform3fv(uAmbient, 1, ambient, 0)
         GLES20.glUniform3fv(uFogColor, 1, fogCol, 0)
-        GLES20.glUniform1f(uFogDensity, fogDensity)
+        GLES20.glUniform1f(uFogDensity, fogDensity * fogScale)
         GLES20.glUniform1f(uTime, timeSec % 120f)
+        if (uQualityLevel >= 0) {
+            GLES20.glUniform1f(uQualityLevel, qualityTier.toFloat().coerceIn(0f, 2f))
+        }
     }
 
     private fun getOrCreateVbo(mesh: GlMesh): Int {

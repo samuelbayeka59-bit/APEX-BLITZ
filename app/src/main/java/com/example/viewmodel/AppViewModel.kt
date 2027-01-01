@@ -78,14 +78,29 @@ class AppViewModel(
     private val _showCreditShop = MutableStateFlow(false)
     val showCreditShop: StateFlow<Boolean> = _showCreditShop.asStateFlow()
 
+    private val _showPowerUpBoutique = MutableStateFlow(false)
+    val showPowerUpBoutique: StateFlow<Boolean> = _showPowerUpBoutique.asStateFlow()
+
     fun openCreditShop() {
         audioEngine.playUiClick()
+        _showPowerUpBoutique.value = false
         _showCreditShop.value = true
     }
 
     fun closeCreditShop() {
         audioEngine.playUiClick()
         _showCreditShop.value = false
+    }
+
+    fun openPowerUpBoutique() {
+        audioEngine.playUiClick()
+        _showCreditShop.value = false
+        _showPowerUpBoutique.value = true
+    }
+
+    fun closePowerUpBoutique() {
+        audioEngine.playUiClick()
+        _showPowerUpBoutique.value = false
     }
 
     fun menuTrackFor(screen: AppScreen): AudioEngine.MenuMusicTrack = when (screen) {
@@ -98,10 +113,10 @@ class AppViewModel(
 
     fun claimDoubleRaceRewards(extraCredits: Int, extraFans: Int) {
         viewModelScope.launch {
-            repository.awardAdDoubleBonus(currentUserId, extraCredits, extraFans)
+            repository.awardAdDoubleBonus(currentUserId, extraCredits, extraFans, adUnitType = "double_race_reward")
                 .onSuccess {
                     audioEngine.playPurchaseChime()
-                    _statusMessage.value = "+$extraCredits CR • +$extraFans Fans !"
+                    _statusMessage.value = "Validation serveur AdMob en cours (+$extraCredits CR • +$extraFans Fans)."
                 }
                 .onFailure {
                     _statusMessage.value = "Bonus indisponible pour l'instant."
@@ -136,6 +151,9 @@ class AppViewModel(
 
     private val _hasChosenControls = MutableStateFlow(prefs?.getBoolean("has_chosen_controls", false) ?: false)
     val hasChosenControls: StateFlow<Boolean> = _hasChosenControls.asStateFlow()
+
+    private val _hasCompletedTutorial = MutableStateFlow(prefs?.getBoolean("tutorial_completed", false) ?: false)
+    val hasCompletedTutorial: StateFlow<Boolean> = _hasCompletedTutorial.asStateFlow()
 
     private val _isMuted = MutableStateFlow(false)
     val isMuted: StateFlow<Boolean> = _isMuted.asStateFlow()
@@ -603,6 +621,36 @@ class AppViewModel(
             raceSessionId = nextRaceSessionId++
         )
         _currentScreen.value = AppScreen.RACE
+    }
+
+    /** Launches the 10-second interactive onboarding tutorial race on Coral Beach against bots. */
+    fun startTutorialRace() {
+        val (spec, owned) = currentSelectedCarPair()
+        val profile = currentProfile()
+        currentRaceFinished = false
+        _previousScreen.value = AppScreen.HOME
+        _activeRaceConfig.value = RaceConfig(
+            trackId = TrackId.CORAL_BEACH,
+            laps = 1,
+            carSpec = spec,
+            ownedCar = owned,
+            playerName = profile.displayName,
+            totalRacersCount = 6,
+            weatherOverride = TimeOfDayWeather.DAY,
+            requiresInternet = false,
+            unlockedPowerUps = PowerUpType.basePowers.toSet(),
+            powerUpLevels = PowerUpType.entries.associateWith { profile.powerUpLevel(it) },
+            raceSessionId = nextRaceSessionId++,
+            isTutorial = true
+        )
+        _currentScreen.value = AppScreen.RACE
+    }
+
+    fun completeTutorialRace() {
+        prefs?.edit()?.putBoolean("tutorial_completed", true)?.apply()
+        _hasCompletedTutorial.value = true
+        _previousScreen.value = AppScreen.HOME
+        quitRace()
     }
 
     fun launchCareerEvent(eventId: String) {

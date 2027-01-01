@@ -116,8 +116,75 @@ data class SceneryProp(
     // 15=modern hillside glass villa (set far back), 16=modern service station canopy, 17=branch fork/merge portal arch,
     // 18=sleek white wind turbine, 19=coastal lighthouse tower, 20=palm/cypress tree, 21=skywalk pedestrian bridge,
     // 30=overhead TV gantry, 31=continuous football-stadium LED perimeter ribbon
-    val kind: Int
+    val kind: Int,
+    /** Horizontal curve arrow direction for kind == 8 (-1 = LEFT, +1 = RIGHT, 0 = none). */
+    val turnDir: Int = 0
 )
+
+/** Shared geometry & physics specification for real 3D curved city speed bumps (dos d'âne). */
+object CitySpeedBumpSpec {
+    const val PERIOD_M = 140f
+    val BUMP_OFFSETS_M = floatArrayOf(38f, 55f, 72f) // 3 consecutive curved bosses per city bump zone
+    const val BUMP_LENGTH_M = 4.6f
+    const val PEAK_HEIGHT_M = 0.56f
+    const val EMISSIVE_YELLOW = 0.58f
+    const val EMISSIVE_BLACK = 0.0f
+
+    fun isCityBumpTrack(trackId: TrackId): Boolean =
+        trackId == TrackId.NEON_BAY ||
+            trackId == TrackId.SUNSET_SUBURBS ||
+            trackId == TrackId.MIDNIGHT_DOCKS ||
+            trackId == TrackId.CONTAINER_PORT ||
+            trackId == TrackId.METRO_TUNNEL ||
+            trackId == TrackId.SKY_BRIDGE
+
+    /** Curved sinusoidal road bump elevation (meters) at arc-length [s]. */
+    fun heightAtDistance(trackId: TrackId, s: Float): Float {
+        if (!isCityBumpTrack(trackId)) return 0f
+        val phase = ((s % PERIOD_M) + PERIOD_M) % PERIOD_M
+        for (start in BUMP_OFFSETS_M) {
+            if (phase in start..(start + BUMP_LENGTH_M)) {
+                val u = (phase - start) / BUMP_LENGTH_M
+                return sin(u * PI.toFloat()) * PEAK_HEIGHT_M
+            }
+        }
+        return 0f
+    }
+
+    /** Normalized phase u in [0, 1] inside an active speed bump, or -1f if outside all bumps. */
+    fun activeBumpPhase(trackId: TrackId, s: Float): Float {
+        if (!isCityBumpTrack(trackId)) return -1f
+        val phase = ((s % PERIOD_M) + PERIOD_M) % PERIOD_M
+        for (start in BUMP_OFFSETS_M) {
+            if (phase in start..(start + BUMP_LENGTH_M)) {
+                return (phase - start) / BUMP_LENGTH_M
+            }
+        }
+        return -1f
+    }
+}
+
+/** Shared shoreline & water-splash geometry spec for the realistic Coral Beach circuit. */
+object CoralBeachWaterSpec {
+    const val BEACH_START_FRAC = 0.29f
+    const val BEACH_END_FRAC = 0.86f
+    /** Water begins on the right (+right) sand shoulder inside the beach zone. */
+    const val WATER_EDGE_NORM = 0.54f
+    /** Exit lane strip sits just inland from the water edge to guide cars cleanly back onto dry sand. */
+    const val EXIT_LANE_CENTER_NORM = 0.34f
+    const val EXIT_LANE_HALF_W_M = 1.45f
+
+    fun isBeachProgress(trackId: TrackId, progressFrac: Float): Boolean =
+        trackId == TrackId.CORAL_BEACH && progressFrac in BEACH_START_FRAC..BEACH_END_FRAC
+
+    /** True when a racer on CORAL_BEACH dips their wheels into the turquoise shoreline water. */
+    fun isInShallowWater(trackId: TrackId, progressFrac: Float, lateralNorm: Float, onBridge: Boolean, inTunnel: Boolean): Boolean =
+        trackId == TrackId.CORAL_BEACH &&
+            !onBridge &&
+            !inTunnel &&
+            progressFrac in BEACH_START_FRAC..BEACH_END_FRAC &&
+            lateralNorm >= WATER_EDGE_NORM
+}
 
 class TrackGeometry(val trackId: TrackId) {
     val roadHalfWidth: Float = 11.2f
@@ -170,6 +237,7 @@ class TrackGeometry(val trackId: TrackId) {
             TrackId.REDWOOD_FOREST -> 4.0f
             TrackId.CONTAINER_PORT -> 3.9f
             TrackId.SUNSET_SUBURBS -> 4.0f
+            TrackId.CORAL_BEACH -> 4.1f
         }
         val controlPts = rawCtrl.map { Vec3(it.x * xzScale, it.y * 2.4f, it.z * xzScale) }
         val rawSamples = ArrayList<Vec3>()
@@ -205,6 +273,7 @@ class TrackGeometry(val trackId: TrackId) {
             TrackId.REDWOOD_FOREST -> floatArrayOf(7.5f, 5.0f, 5.2f, 3.2f)
             TrackId.CONTAINER_PORT -> floatArrayOf(3.6f, 2.2f, 1.8f, 1.2f)  // flatter industrial harbor dock
             TrackId.SUNSET_SUBURBS -> floatArrayOf(2.6f, 1.6f, 1.4f, 0.9f)  // calm flat neighborhood avenue
+            TrackId.CORAL_BEACH -> floatArrayOf(5.8f, 3.6f, 2.2f, 1.4f)     // sweeping gentle coastal beachfront road
         }
         val lateralAmplitude1 = profile[0]
         val lateralAmplitude2 = profile[1]
@@ -252,6 +321,7 @@ class TrackGeometry(val trackId: TrackId) {
             TrackId.REDWOOD_FOREST -> floatArrayOf(13f, -11f, 10f, -9f, 8f, 6f)
             TrackId.CONTAINER_PORT -> floatArrayOf(-8f, 7f, -6f, 5f, 3f, 2f)
             TrackId.SUNSET_SUBURBS -> floatArrayOf(5f, -4f, 4f, -3f, 2.2f, 1.6f)
+            TrackId.CORAL_BEACH -> floatArrayOf(10f, -8f, 7f, -6f, 3.2f, 2.4f)
         }
         val featureCount = rawSamples.size
         val featureSource = rawSamples.toList()
@@ -435,6 +505,7 @@ class TrackGeometry(val trackId: TrackId) {
                 TrackId.REDWOOD_FOREST -> 1.5f
                 TrackId.CONTAINER_PORT -> 1.3f
                 TrackId.SUNSET_SUBURBS -> 1.25f
+                TrackId.CORAL_BEACH -> 1.35f
             }
             val curvatureStrength = abs(curvature)
             val bankResponse = (curvatureStrength / 0.42f).coerceIn(0f, 1f)
@@ -675,6 +746,13 @@ class TrackGeometry(val trackId: TrackId) {
             BranchSpec("PASSAGE SOUS-SOL", (count * 0.41f).toInt(), (count * 0.54f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 42f, -10.6f),
             BranchSpec("BOULEVARD PARC", (count * 0.61f).toInt(), (count * 0.72f).toInt(), 1, BranchKind.SPLIT_HIGHWAY, 48f, 1.0f),
             BranchSpec("RAMPE BELVÉDÈRE", (count * 0.79f).toInt(), (count * 0.89f).toInt(), 1, BranchKind.JUMP_RAMP, 46f, 13.2f)
+        )
+        TrackId.CORAL_BEACH -> listOf(
+            BranchSpec("COULOIR PROMENADE", (count * 0.08f).toInt(), (count * 0.17f).toInt(), -1, BranchKind.SPLIT_HIGHWAY, 42f, 0.2f),
+            BranchSpec("SOUS-SOL CORAIL", (count * 0.34f).toInt(), (count * 0.45f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 40f, -10.4f),
+            BranchSpec("PONT CORAIL", (count * 0.50f).toInt(), (count * 0.61f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 44f, 10.5f),
+            BranchSpec("COULOIR SORTIE LAGON", (count * 0.65f).toInt(), (count * 0.75f).toInt(), -1, BranchKind.SHORTCUT_CHORD, 44f, 0.2f),
+            BranchSpec("RAMPE DUNES", (count * 0.80f).toInt(), (count * 0.90f).toInt(), -1, BranchKind.JUMP_RAMP, 42f, 12.2f)
         )
     }
 
@@ -922,6 +1000,9 @@ class TrackGeometry(val trackId: TrackId) {
         TrackId.SUNSET_SUBURBS -> listOf(
             StructureZone((count * 0.28f).toInt(), (count * 0.35f).toInt())
         )
+        TrackId.CORAL_BEACH -> listOf(
+            StructureZone((count * 0.20f).toInt(), (count * 0.28f).toInt())
+        )
     }
 
     private fun buildBridgeZones(id: TrackId, count: Int): List<StructureZone> = when (id) {
@@ -961,6 +1042,9 @@ class TrackGeometry(val trackId: TrackId) {
         )
         TrackId.SUNSET_SUBURBS -> listOf(
             StructureZone((count * 0.50f).toInt(), (count * 0.59f).toInt())
+        )
+        TrackId.CORAL_BEACH -> listOf(
+            StructureZone((count * 0.90f).toInt(), (count * 0.96f).toInt())
         )
     }
 
@@ -1434,6 +1518,18 @@ class TrackGeometry(val trackId: TrackId) {
             Vec3(115f, 6f, -265f),
             Vec3(-18f, 0f, -135f)
         )
+        // 16. CORAL BEACH — Sweeping coastal cliff boulevard emerging through a tunnel straight onto golden sand & turquoise lagoon
+        TrackId.CORAL_BEACH -> listOf(
+            Vec3(0f, 8f, 0f),
+            Vec3(18f, 4f, 210f),
+            Vec3(135f, 0f, 345f),
+            Vec3(315f, 0f, 330f),
+            Vec3(430f, 0f, 185f),
+            Vec3(395f, 0f, 15f),
+            Vec3(275f, 2f, -135f),
+            Vec3(120f, 6f, -215f),
+            Vec3(-18f, 9f, -125f)
+        )
     }
 
     /** True per-track modern architecture & geography — zero village houses lined up on the road! */
@@ -1488,25 +1584,39 @@ class TrackGeometry(val trackId: TrackId) {
             }
         }
 
-        // Continuous Blur-style glowing outer-corner chevron arrows for dramatic, unmistakable turn sightlines
+        // Continuous Blur-style glowing outer-corner chevron arrows facing approaching driver & pointing strictly LEFT/RIGHT into the curve
         for (i in pts.indices) {
+            if (i % 2 != 0) continue
             val s = pts[i]
             if (s.inTunnel) continue
             if (abs(s.curvature) > 0.22f) {
+                // curvature > 0 turns LEFT (outer edge is +right = +1, turnDir = -1 LEFT)
+                // curvature < 0 turns RIGHT (outer edge is -right = -1, turnDir = +1 RIGHT)
                 val outerSide = if (s.curvature > 0f) 1f else -1f
+                val turnDir = if (s.curvature > 0f) -1 else 1
                 if (s.shortcutSide != 0 && s.shortcutSide == outerSide.toInt()) continue
                 val cp = s.pos + s.right * (outerSide * (roadHalfWidth + 1.05f))
-                val yaw = atan2(s.forward.x, s.forward.z) + (if (outerSide > 0f) -PI.toFloat() * 0.44f else PI.toFloat() * 0.44f)
+                val toDriver = Vec3(-s.forward.x, 0f, -s.forward.z).normalized()
+                val inwardTurn = Vec3(s.right.x * (-outerSide), 0f, s.right.z * (-outerSide)).normalized()
+                val faceNormal = (toDriver * 0.88f + inwardTurn * 0.47f).normalized()
+                val yaw = atan2(faceNormal.x, faceNormal.z)
                 val chevronColor = when (id) {
-                    TrackId.SOLAR_DESERT, TrackId.CANYON_RUN -> floatArrayOf(1.0f, 0.72f, 0.10f)
-                    TrackId.REDLINE_GORGE -> floatArrayOf(1.0f, 0.28f, 0.36f)
-                    TrackId.NEON_BAY, TrackId.METRO_TUNNEL -> floatArrayOf(0.95f, 0.98f, 1.0f)
-                    else -> floatArrayOf(1.0f, 0.90f, 0.16f)
+                    TrackId.SOLAR_DESERT, TrackId.CANYON_RUN -> floatArrayOf(1.0f, 0.78f, 0.08f)
+                    TrackId.REDLINE_GORGE -> floatArrayOf(1.0f, 0.30f, 0.38f)
+                    TrackId.NEON_BAY, TrackId.METRO_TUNNEL -> floatArrayOf(0.18f, 0.96f, 1.0f)
+                    else -> floatArrayOf(1.0f, 0.92f, 0.14f)
                 }
                 list.add(
                     SceneryProp(
-                        Vec3(cp.x, cp.y + 0.25f, cp.z), yaw, 3.6f, 2.5f, 0.24f,
-                        floatArrayOf(0.06f, 0.08f, 0.11f), chevronColor, 8
+                        pos = Vec3(cp.x, cp.y + 0.25f, cp.z),
+                        yaw = yaw,
+                        width = 3.8f,
+                        height = 2.6f,
+                        depth = 0.26f,
+                        colorRgb = floatArrayOf(0.05f, 0.07f, 0.11f),
+                        accentRgb = chevronColor,
+                        kind = 8,
+                        turnDir = turnDir
                     )
                 )
             }
@@ -2162,6 +2272,62 @@ class TrackGeometry(val trackId: TrackId) {
                             val hp = s.pos + s.right * (side * (roadHalfWidth + 40f + nextRand() * 14f))
                             if (clearOfBranches(hp, 18f) && clearOfMainRoad(hp, roadHalfWidth + 24f)) {
                                 list.add(SceneryProp(Vec3(hp.x, hp.y - 0.5f, hp.z), yaw, 13f, 8.5f + nextRand() * 5f, 10.5f, floatArrayOf(0.84f, 0.80f, 0.72f), floatArrayOf(0.62f, 0.28f, 0.20f), 27))
+                            }
+                        }
+                    }
+
+                    TrackId.CORAL_BEACH -> {
+                        val isBeachSeg = CoralBeachWaterSpec.isBeachProgress(id, i.toFloat() / pts.size.coerceAtLeast(1))
+                        // Inland side (-1): swaying palm groves, colorful umbrellas, lifeguard towers & coastal villas
+                        if (side < 0f && !sideOpen) {
+                            if (i % 3 == 0) {
+                                val tp = s.pos + s.right * (-(roadHalfWidth + 8.5f + nextRand() * 4.0f))
+                                if (clearOfBranches(tp, 12f) && clearOfMainRoad(tp, roadHalfWidth + 5.5f)) {
+                                    list.add(SceneryProp(Vec3(tp.x, tp.y - 0.25f, tp.z), yaw, 5.2f, 12.5f + nextRand() * 5.0f, 5.2f, floatArrayOf(0.16f, 0.56f, 0.20f), floatArrayOf(0.46f, 0.34f, 0.20f), 20))
+                                }
+                            }
+                            if (isBeachSeg && i % 6 == 2) {
+                                // Colorful beach umbrella + lounger
+                                val upos = s.pos + s.right * (-(roadHalfWidth + 13.0f + nextRand() * 8.0f))
+                                if (clearOfBranches(upos, 10f) && clearOfMainRoad(upos, roadHalfWidth + 8.5f)) {
+                                    val uCol = when ((i / 6) % 4) {
+                                        0 -> floatArrayOf(0.98f, 0.32f, 0.26f) // coral red
+                                        1 -> floatArrayOf(0.08f, 0.76f, 0.92f) // turquoise
+                                        2 -> floatArrayOf(1.0f, 0.80f, 0.16f)  // sun yellow
+                                        else -> floatArrayOf(1.0f, 0.52f, 0.18f) // sunset orange
+                                    }
+                                    list.add(SceneryProp(Vec3(upos.x, upos.y - 0.1f, upos.z), yaw + nextRand(), 5.0f, 3.8f, 5.0f, uCol, floatArrayOf(0.96f, 0.95f, 0.90f), 32))
+                                }
+                            }
+                            if (isBeachSeg && i % 26 == 10) {
+                                // Iconic white-and-cyan lifeguard watchtower on the dry beach
+                                val lp = s.pos + s.right * (-(roadHalfWidth + 17.5f))
+                                if (clearOfBranches(lp, 14f) && clearOfMainRoad(lp, roadHalfWidth + 11f)) {
+                                    list.add(SceneryProp(Vec3(lp.x, lp.y - 0.1f, lp.z), yaw - 1.57f, 6.2f, 8.6f, 5.8f, floatArrayOf(0.96f, 0.97f, 0.99f), floatArrayOf(0.06f, 0.68f, 0.88f), 33))
+                                }
+                            }
+                            if (!isBeachSeg && i % 5 == 0) {
+                                // Coastal white resort villas along approach road
+                                val vp = s.pos + s.right * (-(roadHalfWidth + 24f + nextRand() * 8f))
+                                if (clearOfBranches(vp, 16f) && clearOfMainRoad(vp, roadHalfWidth + 16f)) {
+                                    list.add(SceneryProp(Vec3(vp.x, vp.y - 0.3f, vp.z), yaw + 1.57f, 13.5f, 8.5f, 10.5f, floatArrayOf(0.96f, 0.94f, 0.88f), floatArrayOf(0.10f, 0.64f, 0.84f), 27))
+                                }
+                            }
+                        }
+                        // Ocean side (+1): coastal coral boulders outside the lagoon edge, plus palms on non-beach headlands
+                        if (side > 0f && !sideOpen) {
+                            if (!isBeachSeg && i % 4 == 0) {
+                                val tp = s.pos + s.right * (roadHalfWidth + 9.0f + nextRand() * 3f)
+                                if (clearOfBranches(tp, 12f) && clearOfMainRoad(tp, roadHalfWidth + 6f)) {
+                                    list.add(SceneryProp(Vec3(tp.x, tp.y - 0.2f, tp.z), yaw, 5.0f, 11.5f + nextRand() * 4f, 5.0f, floatArrayOf(0.16f, 0.56f, 0.20f), floatArrayOf(0.46f, 0.34f, 0.20f), 20))
+                                }
+                            }
+                            if (isBeachSeg && i % 16 == 4) {
+                                // Coastal rock/coral cluster peeking out of the turquoise surf
+                                val rp = s.pos + s.right * (roadHalfWidth + 22f + nextRand() * 14f)
+                                if (clearOfBranches(rp, 10f) && clearOfMainRoad(rp, roadHalfWidth + 16f)) {
+                                    list.add(SceneryProp(Vec3(rp.x, rp.y - 0.8f, rp.z), yaw + nextRand() * 3f, 8.0f + nextRand() * 5f, 3.6f + nextRand() * 2.4f, 6.5f + nextRand() * 4f, floatArrayOf(0.54f, 0.50f, 0.44f), floatArrayOf(0.92f, 0.96f, 0.98f), 34))
+                                }
                             }
                         }
                     }

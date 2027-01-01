@@ -80,7 +80,8 @@ object GameCatalog {
         TrackDef(TrackId.ALPINE_SNOW, difficulty = 3, defaultLaps = 2, trackLengthM = 6500, ambientTheme = 3),
         TrackDef(TrackId.REDWOOD_FOREST, difficulty = 3, defaultLaps = 2, trackLengthM = 6200, ambientTheme = 9),
         TrackDef(TrackId.CONTAINER_PORT, difficulty = 3, defaultLaps = 2, trackLengthM = 6000, ambientTheme = 2),
-        TrackDef(TrackId.SUNSET_SUBURBS, difficulty = 2, defaultLaps = 2, trackLengthM = 5900, ambientTheme = 0)
+        TrackDef(TrackId.SUNSET_SUBURBS, difficulty = 2, defaultLaps = 2, trackLengthM = 5900, ambientTheme = 0),
+        TrackDef(TrackId.CORAL_BEACH, difficulty = 1, defaultLaps = 2, trackLengthM = 6100, ambientTheme = 0)
     )
 
     val careerTierNames: List<String> = listOf(
@@ -109,7 +110,8 @@ object GameCatalog {
         val sectorThemes = listOf(
             "Baie Côtière", "Canyon Rouge", "Col Alpin", "Autoroute Dorée", "Tunnel Métro",
             "Viaduc Océan", "Docks Crépuscule", "Côte Orageuse", "Col Sakura", "Viaduc Émeraude",
-            "Sierra Ensoleillée", "Sommet Blanc", "Forêt des Séquoias", "Zone Conteneurs", "Quartier Soleil"
+            "Sierra Ensoleillée", "Sommet Blanc", "Forêt des Séquoias", "Zone Conteneurs", "Quartier Soleil",
+            "Plage Corail"
         )
         val stagePrefixes = listOf(
             "Sprint", "Tourbillon", "Chasse", "Épreuve", "Coupe", "Défi", "Assaut", "Finale", "Blitz", "Grand Prix"
@@ -121,7 +123,8 @@ object GameCatalog {
         val trackCycle = listOf(
             TrackId.NEON_BAY, TrackId.CANYON_RUN, TrackId.REDLINE_GORGE, TrackId.SOLAR_DESERT, TrackId.METRO_TUNNEL,
             TrackId.SKY_BRIDGE, TrackId.MIDNIGHT_DOCKS, TrackId.STORM_COAST, TrackId.SAKURA_PASS, TrackId.EMERALD_JUNGLE,
-            TrackId.HIGHWAY_SIERRA, TrackId.ALPINE_SNOW, TrackId.REDWOOD_FOREST, TrackId.CONTAINER_PORT, TrackId.SUNSET_SUBURBS
+            TrackId.HIGHWAY_SIERRA, TrackId.ALPINE_SNOW, TrackId.REDWOOD_FOREST, TrackId.CONTAINER_PORT, TrackId.SUNSET_SUBURBS,
+            TrackId.CORAL_BEACH
         )
 
         for (mode in CareerMode.entries) {
