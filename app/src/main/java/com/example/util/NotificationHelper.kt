@@ -26,7 +26,7 @@ object NotificationHelper {
     val engagementMessagesFr: List<Pair<String, String>> = listOf(
         "🏁 La piste vous attend !" to "Une nouvelle épreuve Carrière vous attend. Prenez la 1re place dès maintenant !",
         "⚡ Vos rivaux chauffent la gomme !" to "Connectez-vous pour défendre votre classement mondial sur Apex Blitz.",
-        "🚫 Mode Sans Pouvoirs !" to "Prouvez votre vrai talent de pilote sur les duels 1er obligatoire !",
+        "🚫 Mode Sans Pouvoirs !" to "Prouvez votre vrai talent de pilote : seuls les 3 premiers se qualifient !",
         "🏎️ Nouveaux bolides au Garage" to "Cumulez des crédits pour débloquer les hypercars de Classe S !",
         "💥 Grille 30 Pilotes !" to "Tunnels, viaducs, nitro et 29 rivaux : lancez un sprint explosif maintenant !",
         "🧊 Pouvoir Gel Total 3s !" to "Découvrez les 10 pouvoirs légendaires dans la Boutique du Garage.",
@@ -41,7 +41,7 @@ object NotificationHelper {
     val engagementMessagesEn: List<Pair<String, String>> = listOf(
         "🏁 The track is waiting!" to "Your next Career event is ready. Grab 1st place now!",
         "⚡ Rivals are warming up!" to "Jump back in to defend your Apex Blitz global ranking.",
-        "🚫 No Power-Ups Challenge!" to "Prove your pure driving skill in 1st-place-only duels!",
+        "🚫 No Power-Ups Challenge!" to "Prove your pure driving skill: only the Top 3 qualify!",
         "🏎️ New cars in the Garage" to "Earn credits to unlock lightning-fast Class S machines!",
         "💥 30-Racer Grid!" to "Tunnels, viaducts, nitro and 29 rivals — launch an explosive sprint now!",
         "🧊 Cryo Lock 3s!" to "Discover all 10 Legendary power-ups inside the Garage Shop.",

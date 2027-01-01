@@ -128,7 +128,7 @@ enum class CareerMode(
     val accentHex: Long
 ) {
     HISTOIRE("ev", "Histoire", "Campagne complète • 50 secteurs", 0xFF00E5FF),
-    SPRINT_PUR("sp", "Sprint Pur", "Sans pouvoirs • 1er obligatoire", 0xFFFF4D6D),
+    SPRINT_PUR("sp", "Sprint Pur", "Sans pouvoirs • Top 3 qualifié", 0xFFFF4D6D),
     ELIMINATION("el", "Destruction", "K.O. & combats intensifs", 0xFFB366FF),
     GRILLE_30("g30", "Grille 30J", "30 pilotes simultanés", 0xFFFFB020),
     LEGENDES("lg", "Légendes", "Défis ultimes • 3 tours", 0xFF00E676)
@@ -206,7 +206,15 @@ data class CareerEventDef(
 ) {
     fun evaluateStarFlags(outcome: RaceOutcome): Triple<Boolean, Boolean, Boolean> {
         if (outcome.forfeitedOffline) return Triple(false, false, false)
-        if (mustFinishFirst && outcome.position != 1) return Triple(false, false, false)
+        if (noPowerUps) {
+            // New no-power rule: only Top 3 qualify (1st = 1★, 2nd = 2★, 3rd = 3★)
+            return when (outcome.position) {
+                1 -> Triple(true, false, false)
+                2 -> Triple(true, true, false)
+                3 -> Triple(true, true, true)
+                else -> Triple(false, false, false)
+            }
+        }
         val s1 = true
         val s2 = when (type) {
             EventType.TIME_ATTACK -> (outcome.raceTimeMs / 1000L) <= targetTimeSec.toLong() || outcome.position <= star2MaxPos

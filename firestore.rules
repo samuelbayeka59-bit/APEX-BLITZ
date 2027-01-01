@@ -7,6 +7,13 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Public read-only remote app version & store-origin enforcement config
+    match /app_config/version {
+      allow get: if true;
+      allow list: if false;
+      allow write: if false;
+    }
+
     // --- GLOBAL HARDENED HELPERS ---
     function isSignedIn() {
       return request.auth != null;

@@ -373,3 +373,19 @@ test("anti-cheat rejects inflated credits and immutable raceClaims cannot be upd
   await assertFails(claimRef.delete());
 });
 
+test("app_config/version allows public single-doc get and denies list/write", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+
+  await assertSucceeds(unauthDb.collection("app_config").doc("version").get());
+  await assertSucceeds(aliceDb.collection("app_config").doc("version").get());
+  await assertFails(unauthDb.collection("app_config").get());
+  await assertFails(
+    aliceDb.collection("app_config").doc("version").set({
+      latest_version: "9.9.9.9",
+      force_update: true,
+    })
+  );
+});
+
+

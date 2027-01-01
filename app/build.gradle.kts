@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.apexblitz.rvkpqm"
     minSdk = 24
     targetSdk = 37
-    versionCode = 5
-    versionName = "1.0.2.4"
+    versionCode = 6
+    versionName = "1.0.2.5"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

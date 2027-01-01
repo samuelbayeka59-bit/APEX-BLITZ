@@ -43,12 +43,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.AdMobManager
+import com.example.data.ActiveAdType
+import com.example.data.AppUpdateManager
+import com.example.data.BlockingReason
 import com.example.data.GameRepository
 import com.example.data.NetworkMonitor
 import com.example.data.performSignOut
+import com.example.ui.screens.AdOverlayHost
 import com.example.ui.screens.ApexLandscapeNavRail
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CareerScreen
+import com.example.ui.screens.CreditShopOverlay
+import com.example.ui.screens.ForcedUpdateBlockingModal
 import com.example.ui.screens.GarageScreen
 import com.example.ui.screens.HomeHubScreen
 import com.example.ui.screens.MultiplayerScreen
@@ -104,6 +111,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -242,7 +250,9 @@ private fun ApexBlitzRoot() {
                                 repository = GameRepository(db = db, nexusDb = nexusDb),
                                 networkMonitor = NetworkMonitor(app),
                                 currentUserId = user.uid,
-                                initialDisplayName = verifiedDisplayName ?: user.displayName
+                                initialDisplayName = verifiedDisplayName ?: user.displayName,
+                                adMobManager = AdMobManager(app),
+                                appUpdateManager = AppUpdateManager(app)
                             )
                         }
                     }
@@ -298,6 +308,7 @@ private fun ApexBlitzAuthenticatedApp(
         ) {
             notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        viewModel.appUpdateManager?.checkForUpdateAndOrigin()
     }
 
     // Pause / resume audio streams AND force immediate connectivity check on resume!
@@ -420,6 +431,43 @@ private fun ApexBlitzAuthenticatedApp(
                     }
                 )
             }
+        }
+    }
+
+    // Global overlays: Credit Shop, AdMob Interstitial/Rewarded host, and Forced Update gate
+    val showCreditShop by viewModel.showCreditShop.collectAsStateWithLifecycle()
+    val profileState by viewModel.profileState.collectAsStateWithLifecycle()
+    if (showCreditShop) {
+        val currentCredits = (profileState as? UiState.Success)?.data?.credits ?: 0L
+        CreditShopOverlay(
+            currentCredits = currentCredits,
+            onDismiss = { viewModel.closeCreditShop() }
+        )
+    }
+
+    val adManager = viewModel.adMobManager
+    if (adManager != null) {
+        val adState by adManager.state.collectAsStateWithLifecycle()
+        if (adState.activeAd != ActiveAdType.NONE) {
+            AdOverlayHost(
+                activeAdType = adState.activeAd,
+                purposeLabel = adState.adPurposeLabel,
+                onCompleted = { adManager.completeActiveAd() },
+                onCancel = { adManager.cancelActiveAd() }
+            )
+        }
+    }
+
+    val updateManager = viewModel.appUpdateManager
+    if (updateManager != null) {
+        val updateState by updateManager.state.collectAsStateWithLifecycle()
+        if (updateState.reason != BlockingReason.NONE) {
+            ForcedUpdateBlockingModal(
+                state = updateState,
+                onUpdateClick = {
+                    scope.launch { updateManager.triggerUpdateAction() }
+                }
+            )
         }
     }
 }

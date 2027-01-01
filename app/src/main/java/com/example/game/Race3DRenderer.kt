@@ -165,7 +165,8 @@ class Race3DRenderer(
         tattooTexCache.clear()
         GLES20.glClearColor(0.03f, 0.05f, 0.09f, 1f)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
-        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glDepthMask(true)
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         GLES20.glDisable(GLES20.GL_CULL_FACE)
 
@@ -422,7 +423,7 @@ class Race3DRenderer(
         } else {
             baseFov + speedNorm * 8f + (if (p.nitroTimer > 0f) 8f else 0f) + nearPassPunch
         }
-        Matrix.perspectiveM(projMatrix, 0, fov, aspect, 0.35f, 960f)
+        Matrix.perspectiveM(projMatrix, 0, fov, aspect, 0.60f, 960f)
 
         val desiredCam: Vec3
         val desiredLook: Vec3
@@ -446,6 +447,15 @@ class Race3DRenderer(
             desiredCam = pPos + pFwd * (cos(angle) * orbitDist) + pRight * (sin(angle) * orbitDist) + upVec * orbitH
             desiredLook = pPos + pFwd * 0.35f + upVec * 1.12f
             lerp = 0.24f
+        } else if (!engine.raceStarted && engine.countdownTimer > 0f) {
+            // Pre-race 3-2-1-GO cinematic orbiting camera pan swooping cleanly down behind the player car!
+            val cdProgress = (1f - (engine.countdownTimer / 3.2f)).coerceIn(0f, 1f)
+            val orbitAngle = (1f - cdProgress) * 1.65f + PI.toFloat()
+            val orbitDist = 5.4f + (1f - cdProgress) * 1.8f
+            val orbitH = 1.85f + (1f - cdProgress) * 0.95f
+            desiredCam = pPos + pFwd * (cos(orbitAngle) * orbitDist) + pRight * (sin(orbitAngle) * orbitDist) + upVec * orbitH
+            desiredLook = pPos + pFwd * (3.5f + cdProgress * 10f) + upVec * 1.0f
+            lerp = 0.14f
         } else {
             // Closer heroic chase camera so the player clearly sees their car (matching the crisp tunnel framing!)
             val camDistBack = (if (inAnyTunnel) 4.15f else 4.65f) + (if (p.nitroTimer > 0f) 0.55f else 0f)
@@ -462,17 +472,23 @@ class Race3DRenderer(
             smoothCamPos = smoothCamPos * (1f - lerp) + desiredCam * lerp
             smoothLookAt = smoothLookAt * (1f - lerp) + desiredLook * lerp
         }
-        // Prevent chase camera from dipping beneath asphalt, rising above tunnel roof, OR clipping laterally through tunnel walls!
+        // Prevent chase camera from dipping beneath asphalt, rising above tunnel roof, OR clipping laterally through tunnel portals/walls!
+        val nearMainTunnelPortal = track.tunnelZones.any { z ->
+            val startS = track.samples.getOrNull(z.startIdx)?.s ?: return@any false
+            val endS = track.samples.getOrNull(z.endIdx)?.s ?: return@any false
+            kotlin.math.abs(p.lastTrackS - startS) < 14f || kotlin.math.abs(p.lastTrackS - endS) < 14f
+        }
+        val clampTunnelCam = inAnyTunnel || nearMainTunnelPortal
         val minCamY = pPos.y + 1.25f
-        val maxCamY = if (inAnyTunnel && !p.finished) pPos.y + 4.1f else Float.MAX_VALUE
+        val maxCamY = if (clampTunnelCam && !p.finished) pPos.y + 3.85f else Float.MAX_VALUE
         if (smoothCamPos.y < minCamY || smoothCamPos.y > maxCamY) {
             smoothCamPos = Vec3(smoothCamPos.x, smoothCamPos.y.coerceIn(minCamY, maxCamY), smoothCamPos.z)
         }
-        if (inAnyTunnel && !p.finished) {
+        if (clampTunnelCam && !p.finished) {
             val br = if (p.activeBranchId > 0) track.branches.firstOrNull { it.id == p.activeBranchId } else null
             if (br != null) {
                 val camProj = track.projectOntoBranch(br, smoothCamPos.x, smoothCamPos.z)
-                val maxLat = (br.roadHalfWidth - 0.35f).coerceAtLeast(1.8f)
+                val maxLat = (br.roadHalfWidth - 0.55f).coerceAtLeast(1.8f)
                 if (kotlin.math.abs(camProj.lateralMeters) > maxLat) {
                     val sBr = track.sampleBranchAtDistance(br, camProj.s)
                     val clampedX = sBr.pos.x + sBr.right.x * camProj.lateralMeters.coerceIn(-maxLat, maxLat)
@@ -481,7 +497,7 @@ class Race3DRenderer(
                 }
             } else {
                 val camProj = track.projectOntoTrack(smoothCamPos.x, smoothCamPos.z, p.lastTrackS)
-                val maxLat = (track.roadHalfWidth + 0.15f).coerceAtLeast(3.0f)
+                val maxLat = (track.roadHalfWidth - 0.15f).coerceAtLeast(3.0f)
                 if (kotlin.math.abs(camProj.lateralMeters) > maxLat) {
                     val sMain = camProj.sample
                     val clampedX = sMain.pos.x + sMain.right.x * camProj.lateralMeters.coerceIn(-maxLat, maxLat)
@@ -521,7 +537,7 @@ class Race3DRenderer(
 
             val mAspect = mW.toFloat() / mH.toFloat()
             // Narrower vertical FOV (30°) gives true undistorted rear-view mirror proportions!
-            Matrix.perspectiveM(projMatrix, 0, 30f, mAspect, 0.35f, 480f)
+            Matrix.perspectiveM(projMatrix, 0, 30f, mAspect, 0.60f, 480f)
             // Real car rear-view mirror reflection: flip horizontal X so left stays left!
             projMatrix[0] = -projMatrix[0]
 
@@ -564,7 +580,9 @@ class Race3DRenderer(
         GLES20.glUseProgram(litProgram)
         setLighting(track.trackId, camPos, weather)
 
-        // Draw track, tunnels, suspension bridges + water, and city/nature scenery
+        // Opaque world geometry pass: keep GL_BLEND OFF and depth writes ON to kill tunnel/bridge transparency bugs!
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glDepthMask(true)
         Matrix.setIdentityM(modelMatrix, 0)
         trackMesh?.let { drawMesh(it, modelMatrix) }
         structuresMesh?.let { drawMesh(it, modelMatrix) }
@@ -593,7 +611,8 @@ class Race3DRenderer(
             }
         }
 
-        // Draw distinct spinning 3D Apex Blitz combat weapon pods (unowned pods render faint so player knows they pass right through!)
+        // Re-enable GL_BLEND for translucent power-up halos, shields, shockwaves, rain & particles
+        GLES20.glEnable(GLES20.GL_BLEND)
         val ring = ringMesh
         val unlockedSet = engine.config.unlockedPowerUps
         if (engine.config.eventDef?.noPowerUps != true) {
@@ -729,21 +748,63 @@ class Race3DRenderer(
             }
 
             Matrix.setIdentityM(modelMatrix, 0)
-            // +0.16f suspension clearance + airOffsetY + landing squash bounce!
+            // +0.16f suspension clearance + airOffsetY + landing squash + progressive realistic crash deformation!
             val bounceSquash = 1f - r.landingBounce * 0.10f
+            val deform = r.damageDeform.coerceIn(0f, 1f)
+            val deformLen = 1f - deform * 0.14f
+            val deformWid = 1f + deform * 0.08f
+            val deformH = 1f - deform * 0.07f
+            val bentYaw = if (deform > 0.25f) (if (r.id.hashCode() % 2 == 0) 1f else -1f) * deform * 3.8f else 0f
             Matrix.translateM(modelMatrix, 0, wp.x, wp.y + 0.16f + wreckLiftY, wp.z)
-            Matrix.rotateM(modelMatrix, 0, yawDeg + driftVisualDeg + wreckYawSpin, 0f, 1f, 0f)
+            Matrix.rotateM(modelMatrix, 0, yawDeg + driftVisualDeg + wreckYawSpin + bentYaw, 0f, 1f, 0f)
             Matrix.rotateM(modelMatrix, 0, -bankDeg + rollDeg + wreckRollDeg, 0f, 0f, 1f)
             Matrix.rotateM(modelMatrix, 0, pitchDeg + wreckPitchDeg, 1f, 0f, 0f)
-            Matrix.scaleM(modelMatrix, 0, 1.18f, 1.18f * bounceSquash, 1.18f)
+            Matrix.scaleM(modelMatrix, 0, 1.18f * deformWid, 1.18f * bounceSquash * deformH, 1.18f * deformLen)
 
             System.arraycopy(modelMatrix, 0, carTransformMat, 0, 16)
+            GLES20.glDisable(GLES20.GL_BLEND)
             if (isWreck) {
                 // Flickering warm firelight tint keeps car visible inside flames (never flat dead black!)
                 val flicker = 0.76f + 0.24f * sin(timeSec * 34f + r.worldX)
                 drawMeshTinted(mesh, carTransformMat, (0.95f * flicker).coerceAtMost(1f), (0.50f * flicker).coerceAtMost(1f), 0.24f, 0.96f)
             } else {
                 drawMesh(mesh, carTransformMat)
+                // Dark torn-door recess markers & detached flying door panels for progressive damage realism!
+                if (cube != null && (r.leftDoorDetached || r.rightDoorDetached)) {
+                    val rgbBody = hexLongToRgb(r.paintHex.removePrefix("#").toLongOrNull(16) ?: 0x00E5FFL)
+                    if (r.leftDoorDetached) {
+                        Matrix.setIdentityM(scratchMatB, 0)
+                        Matrix.translateM(scratchMatB, 0, -0.96f, 0.62f, 0.05f)
+                        Matrix.scaleM(scratchMatB, 0, 0.06f, 0.52f, 1.25f)
+                        Matrix.multiplyMM(scratchMatA, 0, carTransformMat, 0, scratchMatB, 0)
+                        drawMeshTinted(cube, scratchMatA, 0.08f, 0.08f, 0.11f, 1f)
+                        val ageS = ((engine.elapsedMs - r.leftDoorDetachedAtMs) / 1000f).coerceIn(0f, 3f)
+                        if (ageS < 2.2f) {
+                            Matrix.setIdentityM(scratchMatB, 0)
+                            Matrix.translateM(scratchMatB, 0, -1.2f - ageS * 4.2f, 0.65f + kotlin.math.abs(sin(ageS * 6f)) * 1.1f, -ageS * 7.5f)
+                            Matrix.rotateM(scratchMatB, 0, ageS * 310f, 1f, 0.6f, 0.4f)
+                            Matrix.scaleM(scratchMatB, 0, 0.08f, 0.52f, 1.20f)
+                            Matrix.multiplyMM(scratchMatA, 0, carTransformMat, 0, scratchMatB, 0)
+                            drawMeshTinted(cube, scratchMatA, rgbBody[0], rgbBody[1], rgbBody[2], 1f)
+                        }
+                    }
+                    if (r.rightDoorDetached) {
+                        Matrix.setIdentityM(scratchMatB, 0)
+                        Matrix.translateM(scratchMatB, 0, 0.96f, 0.62f, 0.05f)
+                        Matrix.scaleM(scratchMatB, 0, 0.06f, 0.52f, 1.25f)
+                        Matrix.multiplyMM(scratchMatA, 0, carTransformMat, 0, scratchMatB, 0)
+                        drawMeshTinted(cube, scratchMatA, 0.08f, 0.08f, 0.11f, 1f)
+                        val ageS = ((engine.elapsedMs - r.rightDoorDetachedAtMs) / 1000f).coerceIn(0f, 3f)
+                        if (ageS < 2.2f) {
+                            Matrix.setIdentityM(scratchMatB, 0)
+                            Matrix.translateM(scratchMatB, 0, 1.2f + ageS * 4.2f, 0.65f + kotlin.math.abs(sin(ageS * 6f)) * 1.1f, -ageS * 7.5f)
+                            Matrix.rotateM(scratchMatB, 0, -ageS * 290f, 1f, -0.5f, 0.5f)
+                            Matrix.scaleM(scratchMatB, 0, 0.08f, 0.52f, 1.20f)
+                            Matrix.multiplyMM(scratchMatA, 0, carTransformMat, 0, scratchMatB, 0)
+                            drawMeshTinted(cube, scratchMatA, rgbBody[0], rgbBody[1], rgbBody[2], 1f)
+                        }
+                    }
+                }
                 if (plateTexId != 0 && plateDrawCount < plateDrawPool.size) {
                     Matrix.setIdentityM(scratchMatB, 0)
                     Matrix.translateM(scratchMatB, 0, 0f, 0.50f, -2.36f)
@@ -768,6 +829,7 @@ class Race3DRenderer(
                     drawMeshTinted(cube, scratchMatA, 1f, 0.08f, 0.12f, 0.96f)
                 }
             }
+            GLES20.glEnable(GLES20.GL_BLEND)
 
             // Large oval crackling electric shield dome or golden Hyper Surge ram aura
             if ((r.shieldTimer > 0f || r.nitroTimer > 0f) && shieldMesh != null && !isWreck) {

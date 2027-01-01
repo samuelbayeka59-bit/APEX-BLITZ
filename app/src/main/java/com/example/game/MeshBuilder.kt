@@ -793,6 +793,33 @@ object MeshBuilder {
                 }
             }
 
+            // City speed bumps (dos d'âne) with high-contrast yellow/black hazard ribs matching physics hop zones!
+            val isCityBumpRoad = track.trackId == TrackId.NEON_BAY ||
+                track.trackId == TrackId.SUNSET_SUBURBS ||
+                track.trackId == TrackId.MIDNIGHT_DOCKS ||
+                track.trackId == TrackId.CONTAINER_PORT ||
+                track.trackId == TrackId.METRO_TUNNEL ||
+                track.trackId == TrackId.SKY_BRIDGE
+            if (isCityBumpRoad && !a.onBridge && !a.inTunnel) {
+                val bumpPhase = a.s % 140f
+                if (bumpPhase in 40f..44.5f) {
+                    val stripes = 8
+                    val sw = (hw * 1.92f) / stripes
+                    for (si in 0 until stripes) {
+                        val sx = -hw * 0.96f + (si + 0.5f) * sw
+                        val col = if (si % 2 == 0) floatArrayOf(0.98f, 0.78f, 0.12f) else floatArrayOf(0.10f, 0.11f, 0.14f)
+                        addOrientedBox(
+                            acc,
+                            a.pos + a.right * sx + a.up * 0.14f,
+                            a.right, a.forward,
+                            sw * 0.94f, 0.24f, 2.8f,
+                            col,
+                            if (si % 2 == 0) 0.35f else 0f
+                        )
+                    }
+                }
+            }
+
             // Realistic highway steel streetlamp poles arcing over the road every 4 segments
             if (!a.inTunnel && !a.onBridge && i % 4 == 0) {
                 val side = if ((i / 4) % 2 == 0) -1f else 1f
@@ -970,21 +997,21 @@ object MeshBuilder {
                     acc.quad(aR, bR, bR + b.up * wallH, aR + a.up * wallH, bWallCol[0], bWallCol[1], bWallCol[2], 1f, wallEmissive, a.right * -1f)
                 }
 
-                // Solid full-span elevated bypass / jump ramp deck underside, abutment wing-walls & piers (0..100% — NO invisible approach!)
+                // Solid full-span elevated bypass / jump ramp deck underside, abutment wing-walls & piers (thickened to eliminate seam gaps!)
                 if (br.kind == BranchKind.ELEVATED_BYPASS || br.kind == BranchKind.JUMP_RAMP) {
-                    val isApproach = bFrac < 0.16f || bFrac > 0.84f
-                    val dH = if (isApproach) 3.4f else if (br.kind == BranchKind.JUMP_RAMP) 1.25f else 1.55f
-                    val underCol = floatArrayOf(0.32f, 0.34f, 0.38f)
-                    acc.quad(aL - a.up * dH, aL, bL, bL - b.up * dH, underCol[0], underCol[1], underCol[2], 1f, -1.25f, a.right * -1f)
-                    acc.quad(aR, aR - a.up * dH, bR - b.up * dH, bR, underCol[0], underCol[1], underCol[2], 1f, -1.25f, a.right)
+                    val isApproach = bFrac < 0.22f || bFrac > 0.78f
+                    val dH = if (isApproach) 5.2f else if (br.kind == BranchKind.JUMP_RAMP) 1.85f else 2.05f
+                    val underCol = floatArrayOf(0.26f, 0.29f, 0.34f)
+                    acc.quad(aL - a.up * dH, aL + a.up * 0.06f, bL + b.up * 0.06f, bL - b.up * dH, underCol[0], underCol[1], underCol[2], 1f, -1.25f, a.right * -1f)
+                    acc.quad(aR + a.up * 0.06f, aR - a.up * dH, bR - b.up * dH, bR + b.up * 0.06f, underCol[0], underCol[1], underCol[2], 1f, -1.25f, a.right)
                     acc.quad(aR - a.up * dH, aL - a.up * dH, bL - b.up * dH, bR - b.up * dH, underCol[0] * 0.65f, underCol[1] * 0.65f, underCol[2] * 0.72f, 1f, -1.25f, a.up * -1f)
-                    if (bFrac in 0.10f..0.90f && k % 4 == 0) {
-                        addOrientedBox(acc, a.pos - a.up * 8.5f, a.right, a.forward, 2.2f, 15.5f, 2.2f, underCol, -1.25f)
+                    if (bFrac in 0.08f..0.92f && k % 4 == 0) {
+                        addOrientedBox(acc, a.pos - a.up * 8.5f, a.right, a.forward, 2.4f, 16.0f, 2.4f, underCol, -1.25f)
                     }
-                    // High-contrast amber guide chevrons flanking bridge ramp entrance so the driver clearly sees the route climbing!
-                    if (bFrac < 0.20f && k % 2 == 0) {
+                    // High-contrast golden guide chevrons flanking bridge ramp entrance so the driver clearly sees the route climbing!
+                    if (bFrac < 0.22f && k % 2 == 0) {
                         val guideSide = if (br.sideSign > 0) 1f else -1f
-                        addOrientedBox(acc, a.pos + a.right * (guideSide * (bhw - 0.12f)) + a.up * 1.45f, a.right, a.forward, 0.26f, 0.62f, 1.35f, floatArrayOf(1.0f, 0.78f, 0.14f), 0.90f)
+                        addOrientedBox(acc, a.pos + a.right * (guideSide * (bhw - 0.14f)) + a.up * 1.45f, a.right, a.forward, 0.28f, 0.72f, 1.45f, floatArrayOf(1.0f, 0.80f, 0.12f), 0.95f)
                     }
                 }
             }
@@ -1149,44 +1176,44 @@ object MeshBuilder {
                         emissive = 1f, customNormal = a.up * -1f
                     )
                 }
-                // Glowing side guidance strips (only where wall actually exists)
+                // Glowing side guidance strips pushed cleanly inward (0.30m) so ZERO z-fighting with masonry walls!
                 val sideStripY = 2.8f
                 if (drawLeftWall) {
                     acc.quad(
-                        a.pos - a.right * (tunnelWallR - 0.15f) + a.up * sideStripY,
-                        a.pos - a.right * (tunnelWallR - 0.15f) + a.up * (sideStripY + 0.34f),
-                        b.pos - b.right * (tunnelWallR - 0.15f) + b.up * (sideStripY + 0.34f),
-                        b.pos - b.right * (tunnelWallR - 0.15f) + b.up * sideStripY,
+                        a.pos - a.right * (tunnelWallR - 0.30f) + a.up * sideStripY,
+                        a.pos - a.right * (tunnelWallR - 0.30f) + a.up * (sideStripY + 0.34f),
+                        b.pos - b.right * (tunnelWallR - 0.30f) + b.up * (sideStripY + 0.34f),
+                        b.pos - b.right * (tunnelWallR - 0.30f) + b.up * sideStripY,
                         tunnelLightCol[0], tunnelLightCol[1], tunnelLightCol[2], 1f, 0.9f, a.right
                     )
                 }
                 if (drawRightWall) {
                     acc.quad(
-                        a.pos + a.right * (tunnelWallR - 0.15f) + a.up * (sideStripY + 0.34f),
-                        a.pos + a.right * (tunnelWallR - 0.15f) + a.up * sideStripY,
-                        b.pos + b.right * (tunnelWallR - 0.15f) + b.up * sideStripY,
-                        b.pos + b.right * (tunnelWallR - 0.15f) + b.up * (sideStripY + 0.34f),
+                        a.pos + a.right * (tunnelWallR - 0.30f) + a.up * (sideStripY + 0.34f),
+                        a.pos + a.right * (tunnelWallR - 0.30f) + a.up * sideStripY,
+                        b.pos + b.right * (tunnelWallR - 0.30f) + b.up * sideStripY,
+                        b.pos + b.right * (tunnelWallR - 0.30f) + b.up * (sideStripY + 0.34f),
                         tunnelLightCol[0], tunnelLightCol[1], tunnelLightCol[2], 1f, 0.9f, a.right * -1f
                     )
                 }
-                // Monumental solid concrete/rock entrance & exit portal headwalls seated FLUSH at zone.startIdx and zone.endIdx!
+                // Monumental solid concrete/rock entrance & exit portal headwalls seated FLUSH OUTSIDE tunnel lip (fixes portal overlap/transparency bug!)
                 if (i == zone.startIdx || i == zone.endIdx - 1) {
                     val isEntrance = (i == zone.startIdx)
                     val outSign = if (isEntrance) -1f else 1f
                     val pEdge = if (isEntrance) a else b
-                    val pHead = pEdge.pos + pEdge.forward * (outSign * 0.6f)
+                    val pHead = pEdge.pos + pEdge.forward * (outSign * 2.1f)
                     val headMat = if (isBoxTunnel) -1.42f else -1.28f
                     val headRgb = if (isBoxTunnel) floatArrayOf(0.42f, 0.44f, 0.48f) else caveShellCol
                     for (side in listOf(-1f, 1f)) {
-                        addOrientedBox(acc, pHead + pEdge.right * (side * (tunnelWallR + 2.6f)) + pEdge.up * ((tunnelWallH + 4.8f) * 0.5f - floorSkirtDrop * 0.7f), pEdge.right, pEdge.forward, 5.2f, tunnelWallH + 4.8f + floorSkirtDrop * 1.4f, 3.2f, headRgb, headMat)
+                        addOrientedBox(acc, pHead + pEdge.right * (side * (tunnelWallR + 2.8f)) + pEdge.up * ((tunnelWallH + 4.8f) * 0.5f - floorSkirtDrop * 0.7f), pEdge.right, pEdge.forward, 5.4f, tunnelWallH + 4.8f + floorSkirtDrop * 1.4f, 3.0f, headRgb, headMat)
                     }
-                    addOrientedBox(acc, pHead + pEdge.up * (tunnelWallH + 2.6f), pEdge.right, pEdge.forward, (tunnelWallR + 5.2f) * 2f, 5.2f, 3.2f, headRgb, headMat)
+                    addOrientedBox(acc, pHead + pEdge.up * (tunnelWallH + 2.8f), pEdge.right, pEdge.forward, (tunnelWallR + 5.5f) * 2f, 5.2f, 3.0f, headRgb, headMat)
                     val chevCount = 12
                     val chevW = (tunnelWallR * 2f) / chevCount
                     for (ci in 0 until chevCount) {
                         val cx = -tunnelWallR + (ci + 0.5f) * chevW
                         val cCol = if (ci % 2 == 0) hazardYel else hazardBlk
-                        addOrientedBox(acc, pHead + pEdge.forward * (outSign * 1.75f) + pEdge.right * cx + pEdge.up * (tunnelWallH - 0.15f), pEdge.right, pEdge.forward, chevW * 0.96f, 0.85f, 0.36f, cCol, if (ci % 2 == 0) 0.55f else 0f)
+                        addOrientedBox(acc, pHead + pEdge.forward * (outSign * 1.78f) + pEdge.right * cx + pEdge.up * (tunnelWallH - 0.15f), pEdge.right, pEdge.forward, chevW * 0.96f, 0.85f, 0.36f, cCol, if (ci % 2 == 0) 0.55f else 0f)
                     }
                 }
             }
@@ -1281,9 +1308,9 @@ object MeshBuilder {
                     TrackId.CONTAINER_PORT -> floatArrayOf(0.32f, 0.34f, 0.37f)
                     else -> floatArrayOf(0.28f, 0.31f, 0.35f)
                 }
-                acc.quad(aTL + a.up * 0.6f, bTL + b.up * 0.6f, bTR + b.up * 0.6f, aTR + a.up * 0.6f, roofCapCol[0], roofCapCol[1], roofCapCol[2], 1f, -1.28f, a.up)
-                acc.quad(aBL - a.right * 1.6f - a.up * 1.6f, bBL - b.right * 1.6f - b.up * 1.6f, bTL - b.right * 1.6f + b.up * 0.6f, aTL - a.right * 1.6f + a.up * 0.6f, concreteDark[0], concreteDark[1], concreteDark[2], 1f, -1.28f, a.right * -1f)
-                acc.quad(aBR + a.right * 1.6f - a.up * 1.6f, aTR + a.right * 1.6f + a.up * 0.6f, bTR + b.right * 1.6f + b.up * 0.6f, bBR + b.right * 1.6f - b.up * 1.6f, concreteDark[0], concreteDark[1], concreteDark[2], 1f, -1.28f, a.right)
+                acc.quad(aTL + a.up * 0.85f, bTL + b.up * 0.85f, bTR + b.up * 0.85f, aTR + a.up * 0.85f, roofCapCol[0], roofCapCol[1], roofCapCol[2], 1f, -1.28f, a.up)
+                acc.quad(aBL - a.right * 1.85f - a.up * 1.8f, bBL - b.right * 1.85f - b.up * 1.8f, bTL - b.right * 1.85f + b.up * 0.85f, aTL - a.right * 1.85f + a.up * 0.85f, concreteDark[0], concreteDark[1], concreteDark[2], 1f, -1.28f, a.right * -1f)
+                acc.quad(aBR + a.right * 1.85f - a.up * 1.8f, aTR + a.right * 1.85f + a.up * 0.85f, bTR + b.right * 1.85f + b.up * 0.85f, bBR + b.right * 1.85f - b.up * 1.8f, concreteDark[0], concreteDark[1], concreteDark[2], 1f, -1.28f, a.right)
                 // Structural concrete ceiling ribs every 3 segments + twin bright white/cyan LED banks
                 if ((k - firstTunIdx) % 3 == 0) {
                     addOrientedBox(acc, a.pos + a.up * (rH - 0.35f), a.right, a.forward, rW * 2f, 0.65f, 0.85f, concreteDark, -1.04f)
@@ -1293,44 +1320,44 @@ object MeshBuilder {
                 for (lx in listOf(-br.roadHalfWidth * 0.45f, br.roadHalfWidth * 0.45f)) {
                     if (k % 2 == 0) {
                         acc.quad(
-                            a.pos + a.right * (lx - 0.55f) + a.up * (rH - 0.14f),
-                            a.pos + a.right * (lx + 0.55f) + a.up * (rH - 0.14f),
-                            b.pos + b.right * (lx + 0.55f) + b.up * (rH - 0.14f),
-                            b.pos + b.right * (lx - 0.55f) + b.up * (rH - 0.14f),
+                            a.pos + a.right * (lx - 0.55f) + a.up * (rH - 0.24f),
+                            a.pos + a.right * (lx + 0.55f) + a.up * (rH - 0.24f),
+                            b.pos + b.right * (lx + 0.55f) + b.up * (rH - 0.24f),
+                            b.pos + b.right * (lx - 0.55f) + b.up * (rH - 0.24f),
                             0.86f, 0.96f, 1.0f, 1f, 1.0f, a.up * -1f
                         )
                     }
                 }
-                // Warm amber emergency side marker strip along lower concrete curb
+                // Warm cyan emergency side marker strip pushed inward (0.30m) so ZERO z-fighting with walls!
                 acc.quad(
-                    a.pos - a.right * (rW - 0.12f) + a.up * 1.9f,
-                    a.pos - a.right * (rW - 0.12f) + a.up * 2.18f,
-                    b.pos - b.right * (rW - 0.12f) + b.up * 2.18f,
-                    b.pos - b.right * (rW - 0.12f) + b.up * 1.9f,
+                    a.pos - a.right * (rW - 0.30f) + a.up * 1.9f,
+                    a.pos - a.right * (rW - 0.30f) + a.up * 2.18f,
+                    b.pos - b.right * (rW - 0.30f) + b.up * 2.18f,
+                    b.pos - b.right * (rW - 0.30f) + b.up * 1.9f,
                     0.0f, 0.88f, 1.0f, 1f, 0.95f, a.right
                 )
                 acc.quad(
-                    a.pos + a.right * (rW - 0.12f) + a.up * 2.18f,
-                    a.pos + a.right * (rW - 0.12f) + a.up * 1.9f,
-                    b.pos + b.right * (rW - 0.12f) + b.up * 1.9f,
-                    b.pos + b.right * (rW - 0.12f) + b.up * 2.18f,
+                    a.pos + a.right * (rW - 0.30f) + a.up * 2.18f,
+                    a.pos + a.right * (rW - 0.30f) + a.up * 1.9f,
+                    b.pos + b.right * (rW - 0.30f) + b.up * 1.9f,
+                    b.pos + b.right * (rW - 0.30f) + b.up * 2.18f,
                     0.0f, 0.88f, 1.0f, 1f, 0.95f, a.right * -1f
                 )
             }
 
-            // 3) MONUMENTAL 3D CONCRETE TUNNEL ENTRANCE & EXIT PORTALS / DOORS!
+            // 3) MONUMENTAL 3D CONCRETE TUNNEL ENTRANCE & EXIT PORTALS (pushed flush outside mouth!)
             for ((pIdx, isEntrance) in listOf(firstTunIdx to true, lastTunIdx to false)) {
                 val p = bPts[pIdx]
                 val outSign = if (isEntrance) -1f else 1f
-                val headCenter = p.pos + p.forward * (outSign * 0.6f)
+                val headCenter = p.pos + p.forward * (outSign * 2.0f)
                 // Massive left & right concrete portal buttress piers
                 for (side in listOf(-1f, 1f)) {
-                    addOrientedBox(acc, headCenter + p.right * (side * (rW + 2.4f)) + p.up * ((rH + 5.2f) * 0.5f), p.right, p.forward, 4.8f, rH + 5.2f, 2.8f, concreteHead, -1.25f)
+                    addOrientedBox(acc, headCenter + p.right * (side * (rW + 2.5f)) + p.up * ((rH + 5.2f) * 0.5f), p.right, p.forward, 4.9f, rH + 5.2f, 2.8f, concreteHead, -1.25f)
                     // Angled concrete side collar chamfer framing the door
-                    addOrientedBox(acc, headCenter + p.right * (side * (rW - 0.1f)) + p.up * (rH * 0.5f), p.right, p.forward, 1.1f, rH, 2.9f, concreteDark, -1.04f)
+                    addOrientedBox(acc, headCenter + p.right * (side * (rW + 0.1f)) + p.up * (rH * 0.5f), p.right, p.forward, 1.1f, rH, 2.9f, concreteDark, -1.04f)
                 }
                 // Heavy concrete headwall slab spanning across the top of the doorway
-                addOrientedBox(acc, headCenter + p.up * (rH + 2.6f), p.right, p.forward, (rW + 4.8f) * 2f, 5.2f, 2.8f, concreteHead, -1.25f)
+                addOrientedBox(acc, headCenter + p.up * (rH + 2.7f), p.right, p.forward, (rW + 5.0f) * 2f, 5.2f, 2.8f, concreteHead, -1.25f)
                 // Recessed concrete overhang brow above door mouth
                 addOrientedBox(acc, headCenter + p.forward * (outSign * 1.4f) + p.up * (rH + 0.55f), p.right, p.forward, (rW + 0.8f) * 2f, 1.2f, 1.4f, concreteDark, -1.04f)
                 // High-contrast alternating yellow & black hazard clearance chevron lintel!
@@ -1611,22 +1638,23 @@ object MeshBuilder {
                     addOrientedBox(acc, base + Vec3(0f, prop.height + 1.8f, 0f), right, forward, prop.width * 0.45f, 1.8f, prop.depth * 0.45f, floatArrayOf(0.28f, 0.30f, 0.34f), -1.04f)
                 }
                 8 -> {
-                    // Blur-style sleek illuminated outer-corner chevron guidance board with bold crisp V-arrow bars!
-                    val h = prop.height
-                    val w = prop.width
+                    // Large, bold glowing golden corner chevron guidance board (>>>) clearly readable down the alley!
+                    val h = prop.height * 1.48f
+                    val w = prop.width * 1.45f
                     val d = prop.depth
-                    val panelY = h * 0.58f
-                    addOrientedBox(acc, base + Vec3(0f, panelY, 0f), right, forward, w, h * 0.78f, d, prop.colorRgb, 0f)
+                    val panelY = h * 0.60f
+                    val goldGlow = floatArrayOf(1.0f, 0.84f, 0.14f)
+                    addOrientedBox(acc, base + Vec3(0f, panelY, 0f), right, forward, w, h * 0.82f, d, floatArrayOf(0.08f, 0.10f, 0.14f), 0f)
                     for (sx in listOf(-1f, 1f)) {
-                        val barC = base + right * (sx * w * 0.06f) + Vec3(0f, panelY + h * 0.15f, 0f)
+                        val barC = base + right * (sx * w * 0.08f) + Vec3(0f, panelY + h * 0.14f, 0f)
                         val diagDir = (right * sx * 0.65f + Vec3(0f, -0.76f, 0f)).normalized()
-                        val fwdOff = forward * (d * 0.54f)
-                        addOrientedBox(acc, barC + fwdOff, diagDir, forward, h * 0.44f, 0.28f, 0.08f, prop.accentRgb, 1.1f)
-                        addOrientedBox(acc, barC - fwdOff, diagDir, forward, h * 0.44f, 0.28f, 0.08f, prop.accentRgb, 1.1f)
+                        val fwdOff = forward * (d * 0.56f)
+                        addOrientedBox(acc, barC + fwdOff, diagDir, forward, h * 0.54f, 0.36f, 0.12f, goldGlow, 1.35f)
+                        addOrientedBox(acc, barC - fwdOff, diagDir, forward, h * 0.54f, 0.36f, 0.12f, goldGlow, 1.35f)
                     }
                     // Twin galvanized support posts
-                    addOrientedBox(acc, base - right * (w * 0.34f) + Vec3(0f, 0.36f, 0f), right, forward, 0.18f, 0.95f, 0.18f, floatArrayOf(0.45f, 0.48f, 0.52f), 0f)
-                    addOrientedBox(acc, base + right * (w * 0.34f) + Vec3(0f, 0.36f, 0f), right, forward, 0.18f, 0.95f, 0.18f, floatArrayOf(0.45f, 0.48f, 0.52f), 0f)
+                    addOrientedBox(acc, base - right * (w * 0.34f) + Vec3(0f, 0.44f, 0f), right, forward, 0.22f, 1.15f, 0.22f, floatArrayOf(0.45f, 0.48f, 0.52f), 0f)
+                    addOrientedBox(acc, base + right * (w * 0.34f) + Vec3(0f, 0.44f, 0f), right, forward, 0.22f, 1.15f, 0.22f, floatArrayOf(0.45f, 0.48f, 0.52f), 0f)
                 }
                 9 -> {
                     val h = prop.height

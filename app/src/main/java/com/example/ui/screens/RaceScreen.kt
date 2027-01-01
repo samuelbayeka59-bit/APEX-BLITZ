@@ -71,6 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -191,6 +192,10 @@ fun RaceScreen(
 
     var hud by remember { mutableStateOf(engine.snapshot()) }
     var outcomeSaved by remember { mutableStateOf(false) }
+    var doubleRewardsClaimed by remember(config.raceSessionId) { mutableStateOf(false) }
+    var showPreRaceLoading by remember(config.raceSessionId) { mutableStateOf(true) }
+    var loadingProgress by remember(config.raceSessionId) { mutableFloatStateOf(0f) }
+    var loadingWipe by remember(config.raceSessionId) { mutableFloatStateOf(0f) }
     var offlineSecondsLeft by remember { mutableIntStateOf(60) }
     var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
     var quitBannerText by remember { mutableStateOf<String?>(null) }
@@ -199,6 +204,34 @@ fun RaceScreen(
     val seenEmoteIds = remember(config.raceSessionId) { HashSet<String>() }
     var activeEmoteBanner by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showStickerDrawer by remember { mutableStateOf(false) }
+
+    // Pre-race loading banner & checkered-flag wipe transition before 3-2-1-GO orbiting pan
+    LaunchedEffect(config.raceSessionId) {
+        if (config.onlineRoomId == null && !config.isFriendlyRace) {
+            engine.isPaused = true
+        }
+        val totalMs = 1350L
+        val stepMs = 30L
+        var elapsed = 0L
+        while (elapsed < totalMs) {
+            loadingProgress = (elapsed.toFloat() / totalMs).coerceIn(0f, 1f)
+            delay(stepMs)
+            elapsed += stepMs
+        }
+        loadingProgress = 1f
+        if (config.onlineRoomId == null && !config.isFriendlyRace) {
+            engine.isPaused = false
+        }
+        var wipeElapsed = 0L
+        val wipeMs = 420L
+        while (wipeElapsed < wipeMs) {
+            loadingWipe = (wipeElapsed.toFloat() / wipeMs).coerceIn(0f, 1f)
+            delay(16L)
+            wipeElapsed += 16L
+        }
+        loadingWipe = 1f
+        showPreRaceLoading = false
+    }
 
     LaunchedEffect(roomEmotes) {
         if (config.onlineRoomId == null) return@LaunchedEffect
@@ -272,9 +305,16 @@ fun RaceScreen(
 
     // Back button pauses race cleanly
     BackHandler {
-        if (hud.finished) viewModel.quitRace()
-        else if (config.requiresInternet && !isOnline) Unit
-        else engine.isPaused = !engine.isPaused
+        if (hud.finished) {
+            val adMgr = viewModel.adMobManager
+            if (adMgr != null) {
+                adMgr.showPendingInterstitialIfReady { viewModel.quitRace() }
+            } else {
+                viewModel.quitRace()
+            }
+        } else {
+            engine.isPaused = !engine.isPaused
+        }
     }
 
     // Sync online rivals into the 3D scene & detect opponent quits (finished=true, finishTimeMs=0L)
@@ -313,6 +353,7 @@ fun RaceScreen(
             if (snap.finished && snap.outcome != null && !outcomeSaved) {
                 outcomeSaved = true
                 viewModel.submitRaceOutcome(snap.outcome)
+                viewModel.adMobManager?.recordCompletedRace()
             }
             val p = engine.player
             val onlineRoomId = config.onlineRoomId
@@ -356,7 +397,12 @@ fun RaceScreen(
                     }
                     glViewRef?.onResume()
                 }
-                Lifecycle.Event.ON_PAUSE -> glViewRef?.onPause()
+                Lifecycle.Event.ON_PAUSE -> {
+                    if (config.onlineRoomId == null && !config.isFriendlyRace && !engine.player.finished) {
+                        engine.isPaused = true
+                    }
+                    glViewRef?.onPause()
+                }
                 else -> Unit
             }
         }
@@ -392,12 +438,12 @@ fun RaceScreen(
                     android.view.Surface.ROTATION_180 -> event.values[0]
                     else -> -event.values[0]
                 }
-                val normalized = (rawAxis / 4.4f).coerceIn(-1f, 1f)
-                val deadzoned = if (kotlin.math.abs(normalized) < 0.06f) 0f else {
+                val normalized = (rawAxis / 6.8f).coerceIn(-1f, 1f)
+                val deadzoned = if (kotlin.math.abs(normalized) < 0.09f) 0f else {
                     val sign = if (normalized > 0f) 1f else -1f
-                    sign * ((kotlin.math.abs(normalized) - 0.06f) / 0.94f)
+                    sign * ((kotlin.math.abs(normalized) - 0.09f) / 0.91f)
                 }
-                smoothedTilt += (deadzoned - smoothedTilt) * 0.28f
+                smoothedTilt += (deadzoned - smoothedTilt) * 0.22f
                 if (deadzoned == 0f && kotlin.math.abs(smoothedTilt) < 0.02f) smoothedTilt = 0f
                 engine.tiltSteerValue = if (engine.isPlayerLockedOffline) 0f else smoothedTilt.coerceIn(-1f, 1f)
             }
@@ -1140,6 +1186,13 @@ fun RaceScreen(
                                 }
                             }
                         }
+
+                        // Compact centered banner safely between steering and gas/brake controls
+                        AdBannerBar(
+                            compactInRace = true,
+                            modifier = Modifier
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
 
                         // Right side: Brake/Drift pedal + Manual Accelerate pedal (true multi-touch isolated per button!)
                         Row(
@@ -1898,6 +1951,49 @@ fun RaceScreen(
                             }
                         }
 
+                        // Rewarded Ad ×2 button: ONLY ad/video icon + "RÉCOMPENSES ×2"
+                        val outcomeForBonus = hud.outcome
+                        if (outcomeForBonus != null && !outcomeForBonus.forfeitedOffline &&
+                            !doubleRewardsClaimed && viewModel.adMobManager != null &&
+                            (outcomeForBonus.creditsEarned > 0 || outcomeForBonus.fansEarned > 0)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(NitroAmber.copy(alpha = 0.25f), PlasmaMagenta.copy(alpha = 0.25f))
+                                        )
+                                    )
+                                    .border(1.5.dp, NitroAmber, RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        viewModel.adMobManager.launchRewardedDoubleRewards {
+                                            doubleRewardsClaimed = true
+                                            viewModel.claimDoubleRaceRewards(
+                                                extraCredits = outcomeForBonus.creditsEarned,
+                                                extraFans = outcomeForBonus.fansEarned
+                                            )
+                                        }
+                                    }
+                                    .testTag("rewarded_double_rewards_button"),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AdIconBadge(tint = NitroAmber, size = 20.dp)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "RÉCOMPENSES ×2",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.Black,
+                                        letterSpacing = 0.8.sp
+                                    ),
+                                    color = NitroAmber
+                                )
+                            }
+                        }
+
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                             if (config.onlineRoomId == null && config.eventDef == null) {
                                 NeonActionButton(
@@ -1921,13 +2017,40 @@ fun RaceScreen(
                                 secondaryAccent = NeonCyan,
                                 enabled = continueEnabled,
                                 testTag = "finish_continue_button",
-                                onClick = { viewModel.quitRace() },
+                                onClick = {
+                                    val adMgr = viewModel.adMobManager
+                                    if (adMgr != null) {
+                                        adMgr.showPendingInterstitialIfReady { viewModel.quitRace() }
+                                    } else {
+                                        viewModel.quitRace()
+                                    }
+                                },
                                 modifier = Modifier.weight(1f)
                             )
                         }
                     }
                 }
             }
+        }
+
+        if (showPreRaceLoading) {
+            val modeTitle = when {
+                config.isElimination -> "ÉLIMINATION"
+                config.eventDef != null -> config.eventDef.mode.label.uppercase()
+                config.isFriendlyRace -> "AMICAL"
+                config.onlineRoomId != null -> "EN LIGNE"
+                else -> "COURSE RAPIDE"
+            }
+            val roster = remember(config.raceSessionId) {
+                engine.racers.map { it.name }.ifEmpty { listOf(config.playerName) }
+            }
+            PreRaceLoadingOverlay(
+                trackName = config.trackId.label,
+                modeLabel = modeTitle,
+                rosterNames = roster,
+                progress = loadingProgress,
+                wipeFraction = loadingWipe
+            )
         }
     }
 }
@@ -2057,9 +2180,9 @@ private fun SteeringJoystick(
                         val rawY = ((pos.y - halfH) / (halfH * 0.80f)).coerceIn(-0.40f, 0.40f)
                         // Subtle deadzone + progressive sensitivity curve for smooth straight driving
                         val absX = kotlin.math.abs(rawX)
-                        val curvedSteer = if (absX < 0.08f) 0f else {
-                            val t = ((absX - 0.08f) / 0.92f).coerceIn(0f, 1f)
-                            kotlin.math.sign(rawX) * (t * t * 0.60f + t * 0.40f)
+                        val curvedSteer = if (absX < 0.10f) 0f else {
+                            val t = ((absX - 0.10f) / 0.90f).coerceIn(0f, 1f)
+                            kotlin.math.sign(rawX) * (t * t * 0.65f + t * 0.35f) * 0.72f
                         }
                         targetX = rawX
                         targetY = rawY

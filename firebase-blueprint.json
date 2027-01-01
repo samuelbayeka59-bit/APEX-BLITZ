@@ -173,6 +173,22 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "displayName", "fans", "wins", "level", "carName", "visibility", "createdAt", "updatedAt"]
+    },
+    "AppVersionConfig": {
+      "title": "AppVersionConfig",
+      "description": "Public read-only remote app version, forced update flag, store URLs, and official APK download URL.",
+      "type": "object",
+      "properties": {
+        "latest_version": { "type": "string" },
+        "force_update": { "type": "boolean" },
+        "play_store_published": { "type": "boolean" },
+        "huawei_store_url": { "type": "string" },
+        "amazon_store_url": { "type": "string" },
+        "official_site_apk_url": { "type": "string" },
+        "enforce_store_origin": { "type": "boolean" },
+        "message": { "type": "string" }
+      },
+      "required": ["latest_version", "force_update", "official_site_apk_url"]
     }
   },
   "firestore": {
@@ -211,6 +227,10 @@
     "/games/apex_blitz/leaderboard/{userId}": {
       "schema": { "$ref": "LeaderboardEntry" },
       "description": "Public Apex Blitz fan and victory rankings without PII."
+    },
+    "/app_config/version": {
+      "schema": { "$ref": "AppVersionConfig" },
+      "description": "Public read-only remote update & install-origin enforcement configuration."
     }
   }
 }

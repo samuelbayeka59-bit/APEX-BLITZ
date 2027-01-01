@@ -91,6 +91,7 @@ import com.example.ui.theme.PlasmaMagenta
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.util.LocalAppStrings
+import com.example.util.SeasonalEvents
 import com.example.util.V1013Strings
 import com.example.viewmodel.AppViewModel
 import kotlin.math.roundToInt
@@ -209,6 +210,11 @@ fun GarageScreen(
                 .background(Brush.verticalGradient(listOf(Color(0xB80E1E2E), Color.Transparent)))
         )
 
+        val activeSeasonalEvent = remember { SeasonalEvents.getActiveEvent() }
+        if (activeSeasonalEvent != null) {
+            SeasonalParticleOverlay(event = activeSeasonalEvent)
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -283,6 +289,16 @@ fun GarageScreen(
                         )
                     }
                     HeaderStatPill(s.credits.uppercase(), "${profile.credits} CR", NitroAmber)
+                    IconButton(
+                        onClick = { viewModel.openCreditShop() },
+                        modifier = Modifier.testTag("garage_credit_shop_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ShoppingCart,
+                            contentDescription = "Boutique de Crédits",
+                            tint = NitroAmber
+                        )
+                    }
                 }
             }
 
@@ -432,56 +448,76 @@ fun GarageScreen(
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Suivant", tint = NitroAmber, modifier = Modifier.size(28.dp))
             }
 
-            // BOTTOM COMPACT ACTION BAR (matching Screenshot 7: Choix / Action / Peinture!)
+            // Compact Native Ad card on top-right side above the carousel arrow (never blocks 3D car)
             if (openPanel == GaragePanel.NONE) {
-                Row(
+                NeonNativeAdCard(
+                    compact = true,
+                    title = "Sponsor Garage",
+                    subtitle = "Apex Blitz • Partenaire",
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 54.dp, end = 4.dp)
+                        .width(210.dp)
+                )
+            }
+
+            // BOTTOM COMPACT ACTION BAR + BANNER AD
+            if (openPanel == GaragePanel.NONE) {
+                Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    ShowroomBottomButton(
-                        label = s.navGarage.uppercase(),
-                        icon = Icons.Filled.DirectionsCar,
-                        accent = Color(0xFF14B8F0),
-                        testTag = "garage_open_cars",
-                        onClick = { openPanel = GaragePanel.CARS }
-                    )
-                    if (!isOwned) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         ShowroomBottomButton(
-                            label = "${s.garageBuy.uppercase()} • ${spec.unlockCost} CR",
-                            icon = Icons.Filled.ShoppingCart,
-                            accent = NitroAmber,
-                            enabled = profile.credits >= spec.unlockCost,
-                            testTag = "garage_buy_button",
-                            onClick = { viewModel.buyCar(spec) }
-                        )
-                    } else if (!isEquipped) {
-                        ShowroomBottomButton(
-                            label = s.garageSelect.uppercase(),
-                            icon = Icons.Filled.Check,
-                            accent = NeonEmerald,
-                            testTag = "garage_equip_button",
-                            onClick = { viewModel.selectCar(spec) }
-                        )
-                    }
-                    if (owned != null) {
-                        ShowroomBottomButton(
-                            label = s.garageTabColors.uppercase(),
-                            icon = Icons.Filled.Palette,
+                            label = s.navGarage.uppercase(),
+                            icon = Icons.Filled.DirectionsCar,
                             accent = Color(0xFF14B8F0),
-                            testTag = "garage_open_paint",
-                            onClick = { openPanel = GaragePanel.PAINT }
+                            testTag = "garage_open_cars",
+                            onClick = { openPanel = GaragePanel.CARS }
+                        )
+                        if (!isOwned) {
+                            ShowroomBottomButton(
+                                label = "${s.garageBuy.uppercase()} • ${spec.unlockCost} CR",
+                                icon = Icons.Filled.ShoppingCart,
+                                accent = NitroAmber,
+                                enabled = profile.credits >= spec.unlockCost,
+                                testTag = "garage_buy_button",
+                                onClick = { viewModel.buyCar(spec) }
+                            )
+                        } else if (!isEquipped) {
+                            ShowroomBottomButton(
+                                label = s.garageSelect.uppercase(),
+                                icon = Icons.Filled.Check,
+                                accent = NeonEmerald,
+                                testTag = "garage_equip_button",
+                                onClick = { viewModel.selectCar(spec) }
+                            )
+                        }
+                        if (owned != null) {
+                            ShowroomBottomButton(
+                                label = s.garageTabColors.uppercase(),
+                                icon = Icons.Filled.Palette,
+                                accent = Color(0xFF14B8F0),
+                                testTag = "garage_open_paint",
+                                onClick = { openPanel = GaragePanel.PAINT }
+                            )
+                        }
+                        ShowroomBottomButton(
+                            label = s.garageTabShop.uppercase(),
+                            icon = Icons.Filled.Storefront,
+                            accent = PlasmaMagenta,
+                            testTag = "garage_open_shop",
+                            onClick = { openPanel = GaragePanel.SHOP }
                         )
                     }
-                    ShowroomBottomButton(
-                        label = s.garageTabShop.uppercase(),
-                        icon = Icons.Filled.Storefront,
-                        accent = PlasmaMagenta,
-                        testTag = "garage_open_shop",
-                        onClick = { openPanel = GaragePanel.SHOP }
-                    )
+                    AdBannerBar()
                 }
             }
 

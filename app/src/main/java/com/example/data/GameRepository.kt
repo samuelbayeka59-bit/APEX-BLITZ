@@ -1126,6 +1126,59 @@ class GameRepository(
         }
     }
 
+    /**
+     * Awards the ×2 bonus from a completed rewarded ad after a race, staying strictly within
+     * Firestore anti-cheat per-transaction bounds (+<=8000 CR, +<=5000 fans, racesPlayed unchanged).
+     */
+    suspend fun awardAdDoubleBonus(
+        userId: String,
+        extraCredits: Int,
+        extraFans: Int
+    ): Result<Unit> {
+        val path = "games/$gameSlug/players/$userId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId)
+            val safeCreditsDelta = extraCredits.coerceIn(0, 8000).toLong()
+            val safeFansDelta = extraFans.coerceIn(0, 5000).toLong()
+            if (safeCreditsDelta == 0L && safeFansDelta == 0L) return Result.success(Unit)
+            val playerRef = playersCol().document(uid)
+            val lbRef = leaderboardCol().document(uid)
+            db.runTransaction { tx ->
+                val playerSnap = tx.get(playerRef)
+                val lbSnap = tx.get(lbRef)
+                if (!playerSnap.exists()) return@runTransaction
+                val serverCredits = (playerSnap.getLong("credits") ?: 0L).coerceAtLeast(0L)
+                val serverFans = (playerSnap.getLong("fans") ?: 0L).coerceAtLeast(0L)
+                val newCredits = (serverCredits + safeCreditsDelta).coerceAtMost(100_000_000L)
+                val newFans = (serverFans + safeFansDelta).coerceAtMost(100_000_000L)
+                tx.update(
+                    playerRef,
+                    mapOf(
+                        "credits" to newCredits,
+                        "fans" to newFans,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                if (lbSnap.exists()) {
+                    tx.update(
+                        lbRef,
+                        mapOf(
+                            "fans" to newFans,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+            }.await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
     // --- ONLINE MULTIPLAYER ---
 
     fun observeWaitingRooms(userId: String): Flow<List<OnlineRoom>> = flow {

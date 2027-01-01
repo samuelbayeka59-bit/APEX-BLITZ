@@ -369,12 +369,12 @@ class TrackGeometry(val trackId: TrackId) {
             val eIdx = spec.entryIdx.coerceIn(2, count - 16)
             val xIdx = spec.exitIdx.coerceIn(eIdx + 10, count - 2)
             val bHalfW = when (spec.kind) {
-                BranchKind.UNDERGROUND_TUNNEL -> 7.6f
-                BranchKind.ELEVATED_BYPASS -> 7.2f
+                BranchKind.UNDERGROUND_TUNNEL -> roadHalfWidth
+                BranchKind.ELEVATED_BYPASS -> 7.4f
                 BranchKind.SHORTCUT_CHORD -> 7.8f
                 BranchKind.CANYON_CUT -> 8.2f
-                BranchKind.JUMP_RAMP -> 7.0f
-                BranchKind.SPLIT_HIGHWAY -> 8.4f
+                BranchKind.JUMP_RAMP -> 7.2f
+                BranchKind.SPLIT_HIGHWAY -> 8.6f
             }
             val br = buildBranchRoute(
                 id = idx + 1,
@@ -569,7 +569,8 @@ class TrackGeometry(val trackId: TrackId) {
     /** Each track gets 5 DISTINCT diverging shortcut types (tunnels, viaducts, off-road cuts, jump ramps, split highways & chords!). */
     private fun buildBranchSpecs(id: TrackId, count: Int): List<BranchSpec> = when (id) {
         TrackId.NEON_BAY -> listOf(
-            BranchSpec("ALLÉE CÔTIÈRE", (count * 0.08f).toInt(), (count * 0.17f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 46f, 0f),
+            BranchSpec("ALLÉE GAUCHE", (count * 0.08f).toInt(), (count * 0.17f).toInt(), -1, BranchKind.SHORTCUT_CHORD, 46f, 0f),
+            BranchSpec("ALLÉE DROITE", (count * 0.08f).toInt(), (count * 0.17f).toInt(), 1, BranchKind.SPLIT_HIGHWAY, 46f, 0f),
             BranchSpec("VIADUC PLAZA", (count * 0.22f).toInt(), (count * 0.32f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 44f, 11.5f),
             BranchSpec("TUNNEL SOUS-SOL", (count * 0.39f).toInt(), (count * 0.52f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 34f, -10.5f),
             BranchSpec("RAMPE MARINA", (count * 0.59f).toInt(), (count * 0.70f).toInt(), 1, BranchKind.JUMP_RAMP, 48f, 13.5f),
@@ -597,6 +598,7 @@ class TrackGeometry(val trackId: TrackId) {
             BranchSpec("COL DOUBLE", (count * 0.77f).toInt(), (count * 0.88f).toInt(), 1, BranchKind.SPLIT_HIGHWAY, 48f, 3.0f)
         )
         TrackId.METRO_TUNNEL -> listOf(
+            BranchSpec("VOIE MÉTRO GAUCHE", (count * 0.08f).toInt(), (count * 0.18f).toInt(), -1, BranchKind.SHORTCUT_CHORD, 42f, 0f),
             BranchSpec("VOIE MÉTRO B", (count * 0.08f).toInt(), (count * 0.18f).toInt(), 1, BranchKind.UNDERGROUND_TUNNEL, 38f, -10.5f),
             BranchSpec("SORTIE SURFACE", (count * 0.24f).toInt(), (count * 0.35f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 44f, 12.0f),
             BranchSpec("CORRIDOR CENTRAL", (count * 0.43f).toInt(), (count * 0.55f).toInt(), 1, BranchKind.SPLIT_HIGHWAY, 46f, -1.0f),
@@ -667,7 +669,8 @@ class TrackGeometry(val trackId: TrackId) {
             BranchSpec("RAMPE GRUE", (count * 0.79f).toInt(), (count * 0.89f).toInt(), 1, BranchKind.JUMP_RAMP, 46f, 13.4f)
         )
         TrackId.SUNSET_SUBURBS -> listOf(
-            BranchSpec("RUE VILLAS", (count * 0.08f).toInt(), (count * 0.17f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 46f, 0.2f),
+            BranchSpec("RUE GAUCHE", (count * 0.08f).toInt(), (count * 0.17f).toInt(), -1, BranchKind.SPLIT_HIGHWAY, 44f, 0.2f),
+            BranchSpec("RUE DROITE", (count * 0.08f).toInt(), (count * 0.17f).toInt(), 1, BranchKind.SHORTCUT_CHORD, 44f, 0.2f),
             BranchSpec("VIADUC MÉTRO", (count * 0.23f).toInt(), (count * 0.34f).toInt(), -1, BranchKind.ELEVATED_BYPASS, 44f, 11.5f),
             BranchSpec("PASSAGE SOUS-SOL", (count * 0.41f).toInt(), (count * 0.54f).toInt(), -1, BranchKind.UNDERGROUND_TUNNEL, 42f, -10.6f),
             BranchSpec("BOULEVARD PARC", (count * 0.61f).toInt(), (count * 0.72f).toInt(), 1, BranchKind.SPLIT_HIGHWAY, 48f, 1.0f),
@@ -745,7 +748,8 @@ class TrackGeometry(val trackId: TrackId) {
 
         // Smooth departure & merge points aligned FLUSH outside the opened main-road barrier mouth so drivers never clip a wall!
         val pStart = ePos + eRight * (sideF * (roadHalfWidth + 0.10f))
-        val pEntry = ePos + eRight * (sideF * mouthOff) + eFwd * 17f + Vec3(0f, effVertDelta * 0.06f, 0f)
+        val entryFwdLead = if (isUnderground) 24f else 17f
+        val pEntry = ePos + eRight * (sideF * mouthOff) + eFwd * entryFwdLead + Vec3(0f, effVertDelta * 0.06f, 0f)
         val p2 = pushOutOfMainRoad(
             rawSamples[i2] + tempRight[i2] * (sideF * effOff * 0.88f) + Vec3(0f, effVertDelta * 0.58f, 0f),
             tempRight[i2] * sideF,

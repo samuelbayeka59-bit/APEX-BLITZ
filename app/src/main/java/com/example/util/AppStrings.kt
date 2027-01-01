@@ -320,7 +320,7 @@ data class AppStrings(
             careerLocked = "VERROUILLÉ",
             careerNext = "SUIVANT",
             careerPureRaceBadge = "SANS POUVOIRS",
-            careerMustWin = "1er obligatoire",
+            careerMustWin = "Top 3 qualifié",
             careerNoPowerUps = "Sans pouvoirs",
             careerLapsShort = "T",
             careerRacersShort = "J",

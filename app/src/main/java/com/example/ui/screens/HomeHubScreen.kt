@@ -94,15 +94,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.AdMobManager
 import com.example.data.CarSpec
 import com.example.data.ControlMode
 import com.example.data.GameCatalog
 import com.example.data.OwnedCar
 import com.example.data.PlayerProfile
 import com.example.data.RacerNameGenerator
+import com.example.data.TextureQualityTier
 import com.example.data.TimeOfDayWeather
 import com.example.data.TrackId
 import com.example.data.UiState
+import com.example.util.SeasonalEvents
 import com.example.ui.theme.CarbonBorder
 import com.example.ui.theme.CarbonElevated
 import com.example.ui.theme.CarbonSurface
@@ -223,8 +226,13 @@ fun HomeHubScreen(
         )
     }
 
+    val activeSeasonalEvent = remember { SeasonalEvents.getActiveEvent() }
+
     Box(modifier = modifier.fillMaxSize()) {
         FloatingAmbientBackdrop(accentA = NeonCyan, accentB = PlasmaMagenta)
+        if (activeSeasonalEvent != null) {
+            SeasonalParticleOverlay(event = activeSeasonalEvent)
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -303,6 +311,16 @@ fun HomeHubScreen(
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 HeaderStatPill(s.credits, "${profile.credits} CR", NitroAmber)
+                IconButton(
+                    onClick = { viewModel.openCreditShop() },
+                    modifier = Modifier.testTag("home_credit_shop_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ShoppingCart,
+                        contentDescription = "Boutique de Crédits",
+                        tint = NitroAmber
+                    )
+                }
                 HeaderStatPill(s.fans, "${profile.fans}", PlasmaMagenta)
                 HeaderStatPill(s.wins, "${profile.wins}", NeonEmerald)
                 IconButton(
@@ -630,6 +648,27 @@ fun HomeHubScreen(
                 }
             }
         }
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (activeSeasonalEvent != null) {
+                SeasonalEventBanner(
+                    event = activeSeasonalEvent,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            NeonNativeAdCard(
+                compact = true,
+                title = "Offre Partenaire",
+                subtitle = "Apex Blitz • Sponsor",
+                modifier = Modifier.weight(if (activeSeasonalEvent != null) 0.85f else 1f)
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        AdBannerBar()
         }
     }
     }
@@ -670,6 +709,7 @@ fun HomeHubScreen(
             controlMode = controlMode,
             musicMuted = musicMuted,
             sfxMuted = sfxMuted,
+            adMobManager = viewModel.adMobManager,
             onToggleMusic = { viewModel.toggleMusic() },
             onToggleSfx = { viewModel.toggleSfx() },
             onSelectControlMode = { viewModel.setControlMode(it) },
@@ -694,6 +734,7 @@ private fun SettingsFullScreenOverlay(
     controlMode: ControlMode,
     musicMuted: Boolean,
     sfxMuted: Boolean,
+    adMobManager: AdMobManager?,
     onToggleMusic: () -> Unit,
     onToggleSfx: () -> Unit,
     onSelectControlMode: (ControlMode) -> Unit,
@@ -875,21 +916,60 @@ private fun SettingsFullScreenOverlay(
                             }
                         }
                     }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(ObsidianBg.copy(alpha = 0.72f))
-                            .border(1.dp, CarbonBorder, RoundedCornerShape(10.dp))
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    val adState = adMobManager?.state?.collectAsStateWithLifecycle()?.value
+                    val unlockedTiers = adState?.unlockedTextureTiers ?: setOf(TextureQualityTier.STANDARD.id)
+                    val selectedTier = adState?.selectedTextureTier ?: TextureQualityTier.STANDARD
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Filled.Tune, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(18.dp))
                             Text(vtx.settingsGraphics, style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                         }
-                        Text("OpenGL ES 2.0 • 60 FPS", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = NeonCyan)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextureQualityTier.entries.forEach { tier ->
+                                val isUnlocked = unlockedTiers.contains(tier.id)
+                                val isSelected = selectedTier == tier
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            when {
+                                                isSelected -> NeonCyan.copy(alpha = 0.22f)
+                                                else -> ObsidianBg.copy(alpha = 0.80f)
+                                            }
+                                        )
+                                        .border(
+                                            1.dp,
+                                            if (isSelected) NeonCyan else if (isUnlocked) CarbonBorder else NitroAmber.copy(alpha = 0.55f),
+                                            RoundedCornerShape(10.dp)
+                                        )
+                                        .clickable {
+                                            if (isUnlocked) {
+                                                adMobManager?.selectTextureTier(tier)
+                                            } else {
+                                                adMobManager?.launchRewardedTextureUnlock(tier)
+                                            }
+                                        }
+                                        .padding(horizontal = 8.dp)
+                                        .testTag("settings_texture_${tier.id}"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Text(
+                                        text = tier.label,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = if (isSelected) NeonCyan else TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (!isUnlocked) {
+                                        Spacer(Modifier.width(5.dp))
+                                        AdIconBadge(tint = NitroAmber, size = 14.dp)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 

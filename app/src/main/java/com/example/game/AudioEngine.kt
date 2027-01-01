@@ -33,10 +33,12 @@ class AudioEngine {
     private val sampleRate = 22050
 
     // Music streaming state
+    enum class MenuMusicTrack { HOME, CAREER, GARAGE, MULTIPLAYER }
     private enum class MusicMode { NONE, MENU, RACE }
     @Volatile private var musicMode: MusicMode = MusicMode.NONE
+    @Volatile private var currentMenuTrack: MenuMusicTrack = MenuMusicTrack.HOME
     @Volatile private var currentRaceTrack: TrackId = TrackId.NEON_BAY
-    @Volatile private var musicIntensity: Float = 0.5f // 0..1 scaled by speed/nitro
+    @Volatile private var musicIntensity: Float = 0.72f // 0..1 scaled by speed/nitro
     @Volatile private var musicThreadRunning: Boolean = false
     private var musicThread: Thread? = null
     private val musicLock = Any()
@@ -78,11 +80,12 @@ class AudioEngine {
 
     // --- MUSIC CONTROL ---
 
-    fun startMenuMusic() {
+    fun startMenuMusic(track: MenuMusicTrack = MenuMusicTrack.HOME) {
         synchronized(musicLock) {
-            if (musicMode == MusicMode.MENU && musicThreadRunning) return
+            if (musicMode == MusicMode.MENU && currentMenuTrack == track && musicThreadRunning) return
+            currentMenuTrack = track
             musicMode = MusicMode.MENU
-            musicIntensity = 0.45f
+            musicIntensity = 0.78f
             ensureMusicThreadLocked()
         }
     }
@@ -179,25 +182,64 @@ class AudioEngine {
         val kickPunch: Float
     )
 
-    private fun menuScore(): TrackScore = TrackScore(
-        bpm = 138.0,
-        // Aggressive D-minor combat street racing riff: Dm -> Bb -> C -> A
-        bassNotes = doubleArrayOf(
-            73.42, 73.42, 87.31, 73.42,
-            58.27, 58.27, 73.42, 58.27,
-            65.41, 65.41, 82.41, 65.41,
-            55.00, 65.41, 73.42, 82.41
-        ),
-        leadNotes = doubleArrayOf(
-            587.33, 0.0, 698.46, 659.25,
-            523.25, 0.0, 587.33, 440.0,
-            659.25, 0.0, 783.99, 698.46,
-            659.25, 587.33, 523.25, 440.0
-        ),
-        padRoots = doubleArrayOf(146.83, 116.54, 130.81, 110.0),
-        bright = 0.92f,
-        kickPunch = 1.0f
-    )
+    private fun menuScore(menuTrack: MenuMusicTrack = currentMenuTrack): TrackScore = when (menuTrack) {
+        MenuMusicTrack.HOME -> TrackScore(
+            bpm = 142.0,
+            bassNotes = doubleArrayOf(
+                73.42, 73.42, 87.31, 73.42, 58.27, 58.27, 73.42, 58.27,
+                65.41, 65.41, 82.41, 65.41, 55.00, 65.41, 73.42, 82.41
+            ),
+            leadNotes = doubleArrayOf(
+                587.33, 0.0, 698.46, 659.25, 523.25, 0.0, 587.33, 440.0,
+                659.25, 0.0, 783.99, 698.46, 659.25, 587.33, 523.25, 440.0
+            ),
+            padRoots = doubleArrayOf(146.83, 116.54, 130.81, 110.0),
+            bright = 1.0f,
+            kickPunch = 1.15f
+        )
+        MenuMusicTrack.CAREER -> TrackScore(
+            bpm = 146.0,
+            bassNotes = doubleArrayOf(
+                82.41, 82.41, 98.00, 110.00, 82.41, 82.41, 123.47, 110.00,
+                65.41, 65.41, 82.41, 98.00, 73.42, 73.42, 98.00, 110.00
+            ),
+            leadNotes = doubleArrayOf(
+                659.25, 659.25, 0.0, 783.99, 739.99, 0.0, 659.25, 587.33,
+                523.25, 0.0, 659.25, 783.99, 880.00, 0.0, 739.99, 659.25
+            ),
+            padRoots = doubleArrayOf(164.81, 164.81, 130.81, 146.83),
+            bright = 1.05f,
+            kickPunch = 1.20f
+        )
+        MenuMusicTrack.GARAGE -> TrackScore(
+            bpm = 134.0,
+            bassNotes = doubleArrayOf(
+                65.41, 65.41, 77.78, 98.00, 65.41, 65.41, 87.31, 77.78,
+                58.27, 58.27, 73.42, 87.31, 55.00, 65.41, 77.78, 98.00
+            ),
+            leadNotes = doubleArrayOf(
+                523.25, 0.0, 622.25, 783.99, 0.0, 698.46, 622.25, 523.25,
+                466.16, 0.0, 587.33, 698.46, 783.99, 0.0, 622.25, 523.25
+            ),
+            padRoots = doubleArrayOf(130.81, 130.81, 116.54, 146.83),
+            bright = 0.96f,
+            kickPunch = 1.12f
+        )
+        MenuMusicTrack.MULTIPLAYER -> TrackScore(
+            bpm = 148.0,
+            bassNotes = doubleArrayOf(
+                92.50, 92.50, 110.00, 123.47, 92.50, 92.50, 138.59, 123.47,
+                73.42, 73.42, 92.50, 110.00, 82.41, 98.00, 110.00, 123.47
+            ),
+            leadNotes = doubleArrayOf(
+                739.99, 659.25, 739.99, 880.00, 739.99, 0.0, 659.25, 554.37,
+                587.33, 739.99, 880.00, 0.0, 987.77, 880.00, 739.99, 659.25
+            ),
+            padRoots = doubleArrayOf(185.00, 185.00, 146.83, 164.81),
+            bright = 1.10f,
+            kickPunch = 1.25f
+        )
+    }
 
     private fun raceScore(trackId: TrackId): TrackScore = when (trackId) {
         TrackId.NEON_BAY -> TrackScore(
@@ -512,12 +554,13 @@ class AudioEngine {
                 }
 
                 val isRace = mode == MusicMode.RACE
-                val score = if (isRace) raceScore(currentRaceTrack) else menuScore()
-                val bpm = if (isRace) score.bpm else 138.0
+                val score = if (isRace) raceScore(currentRaceTrack) else menuScore(currentMenuTrack)
+                val bpm = score.bpm
                 val stepDurSamples = (sampleRate * (60.0 / bpm / 4.0)).toInt().coerceAtLeast(1)
                 val intensity = musicIntensity.coerceIn(0f, 1f)
                 val mVol = (masterVolume * musicVolume).coerceIn(0f, 1.5f)
-                val masterGain = (if (isRace) 0.16 else 0.195) * mVol
+                // High-energy, punchy loud volume matching arcade combat racers
+                val masterGain = (if (isRace) 0.34 else 0.38) * mVol
 
                 for (i in 0 until chunkSize) {
                     val globalStep = ((sampleCursor / stepDurSamples) % 64L).toInt()
@@ -624,21 +667,22 @@ class AudioEngine {
                     val arpEnv = (stepPos / 0.032).coerceIn(0.0, 1.0) * exp(-stepPos * (if (isRace) 5.0 else 4.0))
                     val arp = arpLp * arpEnv * (if (isRace) 0.20 else 0.21)
 
-                    // Warm expressive dual-sine lead melody
-                    val candidateHz = if (isRace) score.leadNotes[stepIdx] * 0.5 else menuLead[globalStep]
+                    // Bold, high-energy dual sawtooth + sine lead synth per screen!
+                    val candidateHz = if (isRace) score.leadNotes[stepIdx] * 0.5 else score.leadNotes[stepIdx] * 0.5
                     if (candidateHz > 20.0) lastLeadHz = candidateHz
                     leadPhase += twoPi * lastLeadHz / sampleRate
-                    leadPhase2 += twoPi * (lastLeadHz * 1.0035) / sampleRate
+                    leadPhase2 += twoPi * (lastLeadHz * 1.005) / sampleRate
                     if (leadPhase >= twoPi) leadPhase -= twoPi
                     if (leadPhase2 >= twoPi) leadPhase2 -= twoPi
                     val activeGain = if (candidateHz > 20.0) {
-                        (stepPos / 0.042).coerceIn(0.0, 1.0) * exp(-stepPos * (if (isRace) 3.8 else 2.2))
+                        (stepPos / 0.024).coerceIn(0.0, 1.0) * exp(-stepPos * (if (isRace) 3.4 else 2.8))
                     } else {
                         0.0
                     }
-                    val rawLead = (sin(leadPhase) * 0.62 + sin(leadPhase2) * 0.38)
-                    leadLp += (if (isRace) 0.11 else 0.10) * (rawLead * activeGain - leadLp)
-                    val lead = leadLp * (if (isRace) (0.22 + intensity * 0.08) else 0.26)
+                    val sawL = (leadPhase / twoPi) * 2.0 - 1.0
+                    val rawLead = (sin(leadPhase) * 0.42 + sin(leadPhase2) * 0.28 + sawL * 0.30)
+                    leadLp += (if (isRace) 0.16 else 0.18 * score.bright.toDouble()) * (rawLead * activeGain - leadLp)
+                    val lead = leadLp * (if (isRace) (0.30 + intensity * 0.10) else 0.34)
 
                     // Gentle airy shimmer sweep in menu bar 4 (removed harsh white-noise rasp)
                     var riser = 0.0

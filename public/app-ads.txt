@@ -1,0 +1,3 @@
+# Apex Blitz — AdMob authorized seller record
+# Replace pub-0000000000000000 with your real Google AdMob Publisher ID after approval.
+google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0

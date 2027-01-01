@@ -82,7 +82,10 @@ import com.example.ui.theme.PlasmaMagenta
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material3.IconButton
 import com.example.util.LocalAppStrings
+import com.example.util.SeasonalEvents
 import com.example.viewmodel.AppViewModel
 
 @Composable
@@ -189,8 +192,13 @@ fun CareerScreen(
         }
     }
 
+    val activeSeasonalEvent = remember { SeasonalEvents.getActiveEvent() }
+
     Box(modifier = modifier.fillMaxSize()) {
         FloatingAmbientBackdrop(accentA = tierAccent, accentB = NitroAmber)
+        if (activeSeasonalEvent != null) {
+            SeasonalParticleOverlay(event = activeSeasonalEvent)
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -238,6 +246,16 @@ fun CareerScreen(
                     }
                 }
                 HeaderStatPill(s.credits, "${profile.credits} CR", NitroAmber)
+                IconButton(
+                    onClick = { viewModel.openCreditShop() },
+                    modifier = Modifier.testTag("career_credit_shop_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ShoppingCart,
+                        contentDescription = "Boutique de Crédits",
+                        tint = NitroAmber
+                    )
+                }
             }
         }
 
@@ -574,7 +592,7 @@ fun CareerScreen(
                                                     )
                                                 }
                                             }
-                                            if (ev.mustFinishFirst || ev.noPowerUps) {
+                                            if (ev.noPowerUps) {
                                                 Box(
                                                     modifier = Modifier
                                                         .clip(RoundedCornerShape(5.dp))
@@ -583,11 +601,7 @@ fun CareerScreen(
                                                         .padding(horizontal = 5.dp, vertical = 1.dp)
                                                 ) {
                                                     Text(
-                                                        when {
-                                                            ev.mustFinishFirst && ev.noPowerUps -> "${s.careerMustWin} • ${s.careerNoPowerUps}"
-                                                            ev.mustFinishFirst -> s.careerMustWin
-                                                            else -> s.careerNoPowerUps
-                                                        },
+                                                        text = "TOP 3 • ${s.careerNoPowerUps} (1er:1★ 2e:2★ 3e:3★)",
                                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.ExtraBold),
                                                         color = Color(0xFFFFC1CC)
                                                     )
@@ -752,6 +766,27 @@ fun CareerScreen(
                 }
             }
         }
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (activeSeasonalEvent != null) {
+                SeasonalEventBanner(
+                    event = activeSeasonalEvent,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            NeonNativeAdCard(
+                compact = true,
+                title = "Sponsor Carrière",
+                subtitle = "Apex Blitz • Contenu partenaire",
+                modifier = Modifier.weight(if (activeSeasonalEvent != null) 0.85f else 1f)
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        AdBannerBar()
         }
     }
 }

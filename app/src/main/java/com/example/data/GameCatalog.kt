@@ -186,8 +186,7 @@ object GameCatalog {
 
                 val pureRace1 = when (mode) {
                     CareerMode.SPRINT_PUR -> true
-                    CareerMode.LEGENDES -> (sector % 2 == 0)
-                    CareerMode.HISTOIRE -> (sector % 3 == 0)
+                    CareerMode.HISTOIRE -> (sector % 5 == 0)
                     else -> false
                 }
                 add(
@@ -205,11 +204,11 @@ object GameCatalog {
                         rewardFans = baseFans + if (racersForEvent1 == 30) 35 else 0,
                         rewardXp = baseXp + if (pureRace1) 40 else 0,
                         targetTimeSec = targetSec,
-                        star1Label = if (pureRace1) "1er obligatoire (sans pouvoirs)" else "Terminer la course",
-                        star2Label = if (pureRace1) "Sans pouvoir • Finir 1er" else "Finir Top 3",
-                        star3Label = if (racersForEvent1 == 30) "Battre les 29 rivaux (1er)" else "Remporter la 1re place",
-                        star2MaxPos = if (pureRace1) 1 else 3,
-                        mustFinishFirst = pureRace1,
+                        star1Label = if (pureRace1) "1er: 1★ (Top 3 qualifié)" else "Terminer la course",
+                        star2Label = if (pureRace1) "2e: 2★ • Sans pouvoirs" else "Finir Top 3",
+                        star3Label = if (pureRace1) "3e: 3★ • Sans pouvoirs" else if (racersForEvent1 == 30) "Battre les 29 rivaux (1er)" else "Remporter la 1re place",
+                        star2MaxPos = 3,
+                        mustFinishFirst = false,
                         noPowerUps = pureRace1,
                         mode = mode,
                         totalRacers = racersForEvent1,
@@ -234,13 +233,13 @@ object GameCatalog {
                         rewardFans = baseFans + 25,
                         rewardXp = baseXp + 32,
                         targetTimeSec = targetSec - 15,
-                        star1Label = if (pureEvent2) "1er obligatoire (sans pouvoirs)" else "Terminer la course",
-                        star2Label = if (isDestruct) "Finir Top 3" else "Sous ${targetSec - 15}s ou Top 3",
-                        star3Label = if (isDestruct) "Top 2 + $koGoal K.O." else "1er + Dérapage $driftGoal pts",
-                        star2MaxPos = if (pureEvent2) 1 else 3,
+                        star1Label = if (pureEvent2) "1er: 1★ (Top 3 qualifié)" else "Terminer la course",
+                        star2Label = if (pureEvent2) "2e: 2★ • Sans pouvoirs" else if (isDestruct) "Finir Top 3" else "Sous ${targetSec - 15}s ou Top 3",
+                        star3Label = if (pureEvent2) "3e: 3★ • Sans pouvoirs" else if (isDestruct) "Top 2 + $koGoal K.O." else "1er + Dérapage $driftGoal pts",
+                        star2MaxPos = 3,
                         star3Takedowns = if (isDestruct) koGoal else 0,
                         star3DriftScore = if (isDestruct) 0 else driftGoal,
-                        mustFinishFirst = pureEvent2,
+                        mustFinishFirst = false,
                         noPowerUps = pureEvent2,
                         mode = mode,
                         totalRacers = racersForEvent2,
@@ -249,7 +248,7 @@ object GameCatalog {
                 )
 
                 val bossName = rivals[(sector - 1 + modeOffset) % rivals.size]
-                val pureBoss = (mode == CareerMode.SPRINT_PUR || mode == CareerMode.LEGENDES || sector % 2 == 0 || sector % 10 == 0 || sector == 50)
+                val pureBoss = (mode == CareerMode.SPRINT_PUR || (mode == CareerMode.LEGENDES && sector % 5 == 0) || sector == 50)
                 add(
                     CareerEventDef(
                         id = id3,
@@ -265,11 +264,11 @@ object GameCatalog {
                         rewardFans = baseFans + 55 + if (pureBoss) 25 else 0,
                         rewardXp = baseXp + 75 + if (pureBoss) 30 else 0,
                         targetTimeSec = targetSec,
-                        star1Label = if (pureBoss) "1er obligatoire (sans pouvoirs)" else "Terminer le duel",
-                        star2Label = if (pureBoss) "Battre $bossName sans pouvoir" else "Finir Top 2",
-                        star3Label = "Battre $bossName (1er)",
-                        star2MaxPos = if (pureBoss) 1 else 2,
-                        mustFinishFirst = pureBoss,
+                        star1Label = if (pureBoss) "1er: 1★ (Top 3 qualifié)" else "Terminer le duel",
+                        star2Label = if (pureBoss) "2e: 2★ • Sans pouvoirs" else "Finir Top 2",
+                        star3Label = if (pureBoss) "3e: 3★ • Sans pouvoirs" else "Battre $bossName (1er)",
+                        star2MaxPos = if (pureBoss) 3 else 2,
+                        mustFinishFirst = false,
                         noPowerUps = pureBoss,
                         mode = mode,
                         totalRacers = racersForEvent3

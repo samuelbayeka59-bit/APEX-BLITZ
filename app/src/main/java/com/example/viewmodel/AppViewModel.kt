@@ -3,7 +3,9 @@ package com.example.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.AdMobManager
 import com.example.data.AdSlot
+import com.example.data.AppUpdateManager
 import com.example.data.CarSpec
 import com.example.data.CareerMode
 import com.example.data.CareerResult
@@ -64,12 +66,48 @@ class AppViewModel(
     private val repository: GameRepository,
     val networkMonitor: NetworkMonitor,
     val currentUserId: String,
-    private val initialDisplayName: String?
+    private val initialDisplayName: String?,
+    val adMobManager: AdMobManager? = null,
+    val appUpdateManager: AppUpdateManager? = null
 ) : ViewModel() {
 
     val isOnline: StateFlow<Boolean> = networkMonitor.isOnline
 
     val audioEngine = AudioEngine()
+
+    private val _showCreditShop = MutableStateFlow(false)
+    val showCreditShop: StateFlow<Boolean> = _showCreditShop.asStateFlow()
+
+    fun openCreditShop() {
+        audioEngine.playUiClick()
+        _showCreditShop.value = true
+    }
+
+    fun closeCreditShop() {
+        audioEngine.playUiClick()
+        _showCreditShop.value = false
+    }
+
+    fun menuTrackFor(screen: AppScreen): AudioEngine.MenuMusicTrack = when (screen) {
+        AppScreen.HOME -> AudioEngine.MenuMusicTrack.HOME
+        AppScreen.CAREER -> AudioEngine.MenuMusicTrack.CAREER
+        AppScreen.GARAGE -> AudioEngine.MenuMusicTrack.GARAGE
+        AppScreen.MULTIPLAYER -> AudioEngine.MenuMusicTrack.MULTIPLAYER
+        AppScreen.RACE -> AudioEngine.MenuMusicTrack.HOME
+    }
+
+    fun claimDoubleRaceRewards(extraCredits: Int, extraFans: Int) {
+        viewModelScope.launch {
+            repository.awardAdDoubleBonus(currentUserId, extraCredits, extraFans)
+                .onSuccess {
+                    audioEngine.playPurchaseChime()
+                    _statusMessage.value = "+$extraCredits CR • +$extraFans Fans !"
+                }
+                .onFailure {
+                    _statusMessage.value = "Bonus indisponible pour l'instant."
+                }
+        }
+    }
 
     private val _currentScreen = MutableStateFlow(AppScreen.HOME)
     val currentScreen: StateFlow<AppScreen> = _currentScreen.asStateFlow()
@@ -413,7 +451,7 @@ class AppViewModel(
         audioEngine.playNavSwoosh()
         if (screen != AppScreen.RACE) {
             audioEngine.stopEngine()
-            audioEngine.startMenuMusic()
+            audioEngine.startMenuMusic(menuTrackFor(screen))
         }
         _currentScreen.value = screen
     }
@@ -436,8 +474,9 @@ class AppViewModel(
         _activeRaceConfig.value = null
         _activeRoomId.value = null
         audioEngine.stopEngine()
-        audioEngine.startMenuMusic()
-        _currentScreen.value = if (wasOnline) AppScreen.MULTIPLAYER else _previousScreen.value
+        val targetScreen = if (wasOnline) AppScreen.MULTIPLAYER else _previousScreen.value
+        audioEngine.startMenuMusic(menuTrackFor(targetScreen))
+        _currentScreen.value = targetScreen
         if (roomIdToLeave != null && wasOnline) {
             viewModelScope.launch {
                 if (!hadFinished) {
@@ -455,6 +494,7 @@ class AppViewModel(
         when (_currentScreen.value) {
             AppScreen.RACE -> quitRace()
             AppScreen.CAREER, AppScreen.GARAGE, AppScreen.MULTIPLAYER -> {
+                audioEngine.startMenuMusic(AudioEngine.MenuMusicTrack.HOME)
                 _currentScreen.value = AppScreen.HOME
             }
             AppScreen.HOME -> Unit
@@ -534,11 +574,7 @@ class AppViewModel(
         if (idx <= 0) return idx == 0
         val prevEvent = modeEvents[idx - 1]
         val prevRes = resultsMap[prevEvent.id] ?: return false
-        return if (prevEvent.mustFinishFirst) {
-            prevRes.bestPosition == 1L && prevRes.stars >= 1L
-        } else {
-            prevRes.stars >= 1L
-        }
+        return prevRes.stars >= 1L
     }
 
     fun launchQuickRace(trackId: TrackId = TrackId.NEON_BAY, weather: TimeOfDayWeather = TimeOfDayWeather.AUTO) {

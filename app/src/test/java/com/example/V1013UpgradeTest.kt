@@ -313,7 +313,7 @@ class V1013UpgradeTest {
         for (skill in listOf(0.78f, 0.84f, 0.92f, 0.99f, 1.25f)) {
             for (gap in listOf(-150f, -50f, 0f, 80f, 200f)) {
                 val mult = RaceEngine.computeAiSpeedMultiplier(skill, gap)
-                assertTrue("AI multiplier $mult exceeded 1.00f cap (skill=$skill, gap=$gap)", mult <= 1.00f)
+                assertTrue("AI multiplier $mult exceeded 1.02f cap (skill=$skill, gap=$gap)", mult <= 1.02f)
                 assertTrue("AI multiplier $mult must stay >= 0.74f (skill=$skill, gap=$gap)", mult >= 0.74f)
             }
         }
